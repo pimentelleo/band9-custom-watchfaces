@@ -390,7 +390,7 @@ object RetroLcdGenerator {
 
     // =========================================================================
     // NEW LAYOUT #2: STACKED_BIG (Nothing Dots, E-Ink Papel, Comic Pop, Arcade 8-bit)
-    // Top date/batt (y=12) + Giant Vertical HH/MM (y=40..198) + Chrono (y=230..255) + Steps/Kcal (y=264)
+    // Top date/batt (y=12) + Giant Vertical HH/MM (y=40..193) + Chrono (y=224..257) + Steps/Kcal (y=265)
     // =========================================================================
     private fun drawStackedBigFrame(bmp: Bitmap, canvas: Canvas, theme: ThemeStyle, p: ColorPalette, cfg: Config) {
         val paint = Paint().apply { isAntiAlias = false }
@@ -399,11 +399,11 @@ object RetroLcdGenerator {
                 // Ultra-minimal pitch black with fine rounded hero frame & signature red LED dot!
                 paint.style = Paint.Style.FILL; paint.color = p.panelBase
                 canvas.drawRoundRect(RectF(6f, 6f, 166f, 32f), 10f, 10f, paint)
-                canvas.drawRoundRect(RectF(6f, 36f, 166f, 214f), 16f, 16f, paint)
-                canvas.drawRoundRect(RectF(6f, 218f, 166f, 314f), 14f, 14f, paint)
+                canvas.drawRoundRect(RectF(6f, 36f, 166f, 211f), 16f, 16f, paint)
+                canvas.drawRoundRect(RectF(6f, 215f, 166f, 315f), 14f, 14f, paint)
                 paint.style = Paint.Style.STROKE; paint.color = p.panelBorder
-                canvas.drawRoundRect(RectF(6f, 36f, 166f, 214f), 16f, 16f, paint)
-                canvas.drawRoundRect(RectF(6f, 218f, 166f, 314f), 14f, 14f, paint)
+                canvas.drawRoundRect(RectF(6f, 36f, 166f, 211f), 16f, 16f, paint)
+                canvas.drawRoundRect(RectF(6f, 215f, 166f, 315f), 14f, 14f, paint)
                 // Signature red Nothing LED dot + vertical micro dot ladder on left edge
                 paint.style = Paint.Style.FILL; paint.color = p.accentPrimary
                 canvas.drawCircle(24f, 78f, 5f, paint)
@@ -411,7 +411,7 @@ object RetroLcdGenerator {
                 for (y in 96..184 step 10) canvas.drawCircle(24f, y.toFloat(), 1.5f, paint)
                 for (x in 46..126 step 6) canvas.drawCircle(x.toFloat(), 119f, 1.2f, paint)
                 // Vertical divider in bottom telemetry
-                for (y in 268..306 step 6) canvas.drawCircle(92f, y.toFloat(), 1.2f, paint)
+                for (y in 269..307 step 6) canvas.drawCircle(92f, y.toFloat(), 1.2f, paint)
             }
             ThemeStyle.EINK_PAPER -> {
                 // Crisp Bauhaus architectural matte paper layout with vertical primary color stripe!
@@ -419,27 +419,27 @@ object RetroLcdGenerator {
                 canvas.drawRect(4f, 4f, 168f, 316f, paint)
                 // Bold Bauhaus accent pillar on left side of stacked clock
                 paint.color = p.accentPrimary
-                canvas.drawRect(8f, 38f, 20f, 206f, paint)
+                canvas.drawRect(8f, 38f, 20f, 198f, paint)
                 paint.color = p.bannerBg
-                canvas.drawRect(8f, 202f, 164f, 214f, paint)
+                canvas.drawRect(8f, 198f, 164f, 210f, paint)
                 // Crisp 2px black architectural rules
                 paint.style = Paint.Style.STROKE; paint.strokeWidth = 2f; paint.color = p.panelBorder
                 canvas.drawRect(6f, 6f, 166f, 32f, paint)
-                canvas.drawRect(6f, 36f, 166f, 214f, paint)
-                canvas.drawRect(6f, 218f, 166f, 314f, paint)
+                canvas.drawRect(6f, 36f, 166f, 211f, paint)
+                canvas.drawRect(6f, 215f, 166f, 315f, paint)
                 paint.strokeWidth = 1f
                 paint.style = Paint.Style.FILL; paint.color = p.panelBorder
-                canvas.drawRect(91f, 262f, 93f, 312f, paint)
+                canvas.drawRect(91f, 265f, 93f, 313f, paint)
             }
             ThemeStyle.COMIC_POP -> {
                 // Bold comic-book panels with thick 3px ink frames & Ben-Day halftone side strips!
                 paint.style = Paint.Style.FILL; paint.color = p.panelBase
                 canvas.drawRect(6f, 6f, 166f, 32f, paint)
-                canvas.drawRect(6f, 36f, 166f, 214f, paint)
-                canvas.drawRect(6f, 218f, 166f, 314f, paint)
+                canvas.drawRect(6f, 36f, 166f, 211f, paint)
+                canvas.drawRect(6f, 215f, 166f, 315f, paint)
                 // Ben-Day halftone dot columns flanking the stacked giant clock!
                 paint.color = p.accentSecondary
-                for (dy in 44..194 step 8) {
+                for (dy in 44..190 step 8) {
                     canvas.drawCircle(16f, dy.toFloat(), 2.2f, paint)
                     canvas.drawCircle(24f, (dy + 4).toFloat(), 1.6f, paint)
                     canvas.drawCircle(156f, dy.toFloat(), 2.2f, paint)
@@ -447,31 +447,31 @@ object RetroLcdGenerator {
                 }
                 // Punchy red/magenta action bar under stacked clock
                 paint.color = p.bannerBg
-                canvas.drawRect(6f, 200f, 166f, 214f, paint)
+                canvas.drawRect(6f, 197f, 166f, 211f, paint)
                 paint.style = Paint.Style.STROKE; paint.strokeWidth = 3f; paint.color = p.panelBorder
                 canvas.drawRect(6f, 6f, 166f, 32f, paint)
-                canvas.drawRect(6f, 36f, 166f, 214f, paint)
-                canvas.drawRect(6f, 218f, 166f, 314f, paint)
+                canvas.drawRect(6f, 36f, 166f, 211f, paint)
+                canvas.drawRect(6f, 215f, 166f, 315f, paint)
                 paint.strokeWidth = 1f
                 paint.style = Paint.Style.FILL; paint.color = p.panelBorder
-                canvas.drawRect(91f, 260f, 94f, 314f, paint)
+                canvas.drawRect(91f, 264f, 94f, 315f, paint)
             }
             else -> {
                 // PIXEL_ARCADE: crisp stepped 8-bit cabinet scoreboard!
                 drawPixelBox(canvas, 6, 6, 166, 32, p.panelBase, p.panelBorder, p.accentPrimary)
-                drawPixelBox(canvas, 6, 36, 166, 214, p.panelBase, p.panelBorder, p.accentSecondary)
-                drawPixelBox(canvas, 6, 218, 166, 314, p.panelBase, p.panelBorder, p.accentPrimary)
+                drawPixelBox(canvas, 6, 36, 166, 211, p.panelBase, p.panelBorder, p.accentSecondary)
+                drawPixelBox(canvas, 6, 215, 166, 315, p.panelBase, p.panelBorder, p.accentPrimary)
                 paint.style = Paint.Style.FILL; paint.color = p.bannerBg
-                canvas.drawRect(10f, 200f, 162f, 211f, paint)
+                canvas.drawRect(10f, 197f, 162f, 208f, paint)
                 paint.color = p.accentSecondary
-                for (y in 268..306 step 6) canvas.drawRect(91f, y.toFloat(), 93f, (y + 2).toFloat(), paint)
+                for (y in 269..307 step 6) canvas.drawRect(91f, y.toFloat(), 93f, (y + 2).toFloat(), paint)
             }
         }
-        // Clean centered signature title at y=203 (between giant stacked MM and chrono bar)
+        // Clean centered signature title at y=201 (between giant stacked MM and chrono bar)
         val cleanTitle = cfg.title.trim().uppercase().take(12).ifBlank { theme.defaultTitle }
         val tw = textWidth(cleanTitle, FONT_3X5, spacing = 1)
         val titleCol = if (theme == ThemeStyle.MINIMAL_NOTHING) p.accentSecondary else p.bannerText
-        drawPixelText(bmp, cleanTitle, (172 - tw) / 2, 204, titleCol, FONT_3X5, spacing = 1)
+        drawPixelText(bmp, cleanTitle, (172 - tw) / 2, 201, titleCol, FONT_3X5, spacing = 1)
     }
 
     // =========================================================================
@@ -592,24 +592,24 @@ object RetroLcdGenerator {
         canvas.drawRoundRect(RectF(2f, 2f, 170f, 318f), 22f, 22f, paint)
         paint.strokeWidth = 1f
 
-        // Top clock + status window (y=6..108) & Bottom chrono + telemetry window (y=216..314)
+        // Top clock + status window (y=6..108) & Bottom chrono + telemetry window (y=215..315)
         paint.style = Paint.Style.FILL; paint.color = p.panelBase
         canvas.drawRoundRect(RectF(8f, 6f, 164f, 108f), 10f, 10f, paint)
-        canvas.drawRoundRect(RectF(8f, 216f, 164f, 314f), 10f, 10f, paint)
+        canvas.drawRoundRect(RectF(8f, 215f, 164f, 315f), 10f, 10f, paint)
         paint.style = Paint.Style.STROKE; paint.strokeWidth = 2f; paint.color = p.panelBorder
         canvas.drawRoundRect(RectF(8f, 6f, 164f, 108f), 10f, 10f, paint)
-        canvas.drawRoundRect(RectF(8f, 216f, 164f, 314f), 10f, 10f, paint)
+        canvas.drawRoundRect(RectF(8f, 215f, 164f, 315f), 10f, 10f, paint)
         paint.strokeWidth = 1f
         paint.style = Paint.Style.FILL; paint.color = p.rule
         canvas.drawLine(14f, 26f, 158f, 26f, paint)
-        canvas.drawLine(92f, 264f, 92f, 308f, paint)
+        canvas.drawLine(92f, 265f, 92f, 309f, paint)
 
         if (theme == ThemeStyle.POCKET_BOT) {
-            // GIANT POCKET BOT FACE SCREEN (y=114..184) + Handheld Console Controls (y=186..212)
+            // GIANT POCKET BOT FACE SCREEN (y=113..183) + Handheld Console Controls (y=187..211)
             paint.style = Paint.Style.FILL; paint.color = p.panelBase
-            canvas.drawRoundRect(RectF(10f, 114f, 162f, 184f), 10f, 10f, paint)
+            canvas.drawRoundRect(RectF(10f, 113f, 162f, 183f), 10f, 10f, paint)
             paint.style = Paint.Style.STROKE; paint.strokeWidth = 2f; paint.color = p.panelBorder
-            canvas.drawRoundRect(RectF(10f, 114f, 162f, 184f), 10f, 10f, paint)
+            canvas.drawRoundRect(RectF(10f, 113f, 162f, 183f), 10f, 10f, paint)
             paint.strokeWidth = 1f
 
             // Big expressive open eyes centered at (52, 145) & (120, 145) — aligned to ARM blink masks (42,136 20x18) & (110,136 20x18)!
@@ -630,24 +630,24 @@ object RetroLcdGenerator {
             canvas.drawRect(65f, 158f, 70f, 164f, paint)
             canvas.drawRect(102f, 158f, 107f, 164f, paint)
 
-            // Handheld console controls strip below face (y=188..212): Gold D-pad + Title + Toy Buttons!
+            // Handheld console controls strip below face (y=187..211): Gold D-pad + Title + Toy Buttons!
             paint.color = p.bannerBg
-            canvas.drawRoundRect(RectF(10f, 188f, 162f, 212f), 6f, 6f, paint)
+            canvas.drawRoundRect(RectF(10f, 187f, 162f, 211f), 6f, 6f, paint)
             paint.color = p.accentSecondary
-            canvas.drawRect(23f, 192f, 29f, 208f, paint)
-            canvas.drawRect(18f, 197f, 34f, 203f, paint)
+            canvas.drawRect(23f, 191f, 29f, 207f, paint)
+            canvas.drawRect(18f, 196f, 34f, 202f, paint)
             paint.color = p.accentPrimary
-            canvas.drawCircle(148f, 196f, 4.5f, paint)
+            canvas.drawCircle(148f, 195f, 4.5f, paint)
             paint.color = p.accentSecondary
-            canvas.drawCircle(136f, 203f, 3.8f, paint)
+            canvas.drawCircle(136f, 202f, 3.8f, paint)
             val cleanTitle = cfg.title.trim().uppercase().take(10).ifBlank { theme.defaultTitle }
-            drawPixelText(bmp, cleanTitle, (172 - textWidth(cleanTitle, FONT_5X7)) / 2, 196, p.bannerText, FONT_5X7)
+            drawPixelText(bmp, cleanTitle, (172 - textWidth(cleanTitle, FONT_5X7)) / 2, 195, p.bannerText, FONT_5X7)
         } else {
-            // VIRTUAL PET: Giant 90s Pixel-LCD Habitat Stage (y=114..212) with big original pixel kitten!
+            // VIRTUAL PET: Giant 90s Pixel-LCD Habitat Stage (y=113..211) with big original pixel kitten!
             paint.style = Paint.Style.FILL; paint.color = p.panelBase
-            canvas.drawRoundRect(RectF(10f, 114f, 162f, 212f), 12f, 12f, paint)
+            canvas.drawRoundRect(RectF(10f, 113f, 162f, 211f), 12f, 12f, paint)
             paint.style = Paint.Style.STROKE; paint.strokeWidth = 2f; paint.color = p.panelBorder
-            canvas.drawRoundRect(RectF(10f, 114f, 162f, 212f), 12f, 12f, paint)
+            canvas.drawRoundRect(RectF(10f, 113f, 162f, 211f), 12f, 12f, paint)
             paint.strokeWidth = 1f
             // Habitat ground grass dots along y=196..202
             paint.style = Paint.Style.FILL; paint.color = p.rule

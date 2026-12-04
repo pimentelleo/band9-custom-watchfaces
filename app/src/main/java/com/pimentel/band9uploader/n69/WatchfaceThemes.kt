@@ -68,7 +68,7 @@ object WatchfaceThemes {
             timeX = intArrayOf(50, 90, 50, 90),
             timeY = intArrayOf(40, 40, 122, 122),
             showColon = false, colonX = 0, colonY0 = 0, colonY1 = 0,
-            stepsY = 264, dateY = 12, wdayY = 230, barY = 244,
+            stepsY = 265, dateY = 12, wdayY = 235, barY = 246,
         ),
         TACHOMETER_TOP(
             label = "Painel Topo",
@@ -82,7 +82,7 @@ object WatchfaceThemes {
             timeX = intArrayOf(12, 47, 93, 128),
             timeY = intArrayOf(28, 28, 28, 28),
             showColon = true, colonX = 83, colonY0 = 47, colonY1 = 75,
-            stepsY = 264, dateY = 10, wdayY = 230, barY = 244,
+            stepsY = 265, dateY = 10, wdayY = 235, barY = 246,
         ),
     }
 
