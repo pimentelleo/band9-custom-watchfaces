@@ -3,16 +3,17 @@ package com.pimentel.band9uploader.service
 import android.app.Notification
 import android.content.ComponentName
 import android.content.Context
+import android.content.SharedPreferences
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
-import com.pimentel.band9uploader.features.AppPrefs
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * 100% event-driven NotificationListenerService.
- * Forwards ONLY user-selected app packages, skips ongoing/group-summary/progress spam,
- * deduplicates identical notifications within 3s, and supports bi-directional dismiss.
+ * 100% event-driven, zero-overhead NotificationListenerService.
+ * - Immediately short-circuits in nanoseconds when Band 9 Active is disconnected.
+ * - Caches filter preferences in memory via OnSharedPreferenceChangeListener (no disk/prefs alloc per event).
+ * - Deduplicates identical notifications within 3s and supports bi-directional dismiss.
  */
 class Band9NotificationListener : NotificationListenerService() {
 
@@ -32,26 +33,46 @@ class Band9NotificationListener : NotificationListenerService() {
     private val keyToUid = ConcurrentHashMap<String, Int>()
     private val uidToKey = ConcurrentHashMap<Int, String>()
 
+    private var sharedPrefs: SharedPreferences? = null
+    @Volatile
+    private var cachedEnabled: Boolean = true
+    @Volatile
+    private var cachedAllowedPackages: Set<String> = emptySet()
+
+    private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { sp, _ ->
+        reloadCachedPrefs(sp)
+    }
+
+    private fun reloadCachedPrefs(sp: SharedPreferences) {
+        cachedEnabled = sp.getBoolean("feat_notifications", true)
+        cachedAllowedPackages = sp.getStringSet("allowed_pkgs", emptySet())?.toSet() ?: emptySet()
+    }
+
     override fun onListenerConnected() {
         super.onListenerConnected()
         instance = this
+        val sp = applicationContext.getSharedPreferences("band9_uploader_prefs", Context.MODE_PRIVATE)
+        sharedPrefs = sp
+        reloadCachedPrefs(sp)
+        sp.registerOnSharedPreferenceChangeListener(prefListener)
         Band9CompanionService.instance?.onNotificationListenerConnected()
     }
 
     override fun onListenerDisconnected() {
         super.onListenerDisconnected()
+        sharedPrefs?.unregisterOnSharedPreferenceChangeListener(prefListener)
+        sharedPrefs = null
         if (instance === this) instance = null
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
+        // Fast-path short-circuit: zero work when band isn't connected or notifications are off
+        val svc = Band9CompanionService.instance ?: return
+        if (!svc.bleClient.isAuthenticated || !cachedEnabled) return
         sbn ?: return
         val pkg = sbn.packageName ?: return
         if (pkg == packageName) return
-
-        val prefs = AppPrefs(this)
-        if (!prefs.notificationsEnabled) return
-        val allowed = prefs.allowedPackages
-        if (!allowed.contains(pkg)) return
+        if (!cachedAllowedPackages.contains(pkg)) return
 
         val notif = sbn.notification ?: return
         val flags = notif.flags

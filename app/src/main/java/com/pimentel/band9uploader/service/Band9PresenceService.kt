@@ -34,12 +34,14 @@ class Band9PresenceService : CompanionDeviceService() {
         }
     }
 
+    @Deprecated("Fallback for Android 13-15; API 36 uses onDevicePresenceEvent")
     override fun onDeviceAppeared(associationInfo: AssociationInfo) {
         val mac = associationInfo.deviceMacAddress?.toString()?.uppercase()
         Log.d(TAG, "onDeviceAppeared: id=${associationInfo.id} mac=$mac")
         onBandPresent(mac)
     }
 
+    @Deprecated("Fallback for Android 13-15; API 36 uses onDevicePresenceEvent")
     override fun onDeviceDisappeared(associationInfo: AssociationInfo) {
         Log.d(TAG, "onDeviceDisappeared: id=${associationInfo.id}")
         onBandGone()
@@ -73,6 +75,6 @@ class Band9PresenceService : CompanionDeviceService() {
     }
 
     private fun onBandGone() {
-        Band9CompanionService.instance?.onLog("Companion OS: Band 9 Active saiu do alcance BLE.")
+        Band9CompanionService.instance?.onCompanionDeviceGone()
     }
 }

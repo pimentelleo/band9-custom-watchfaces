@@ -41,14 +41,18 @@ class MediaBridge(
     private var activeController: MediaController? = null
     private var started = false
     private var lastEmittedKey = ""
+    private val debouncedEmit = Runnable { emitCurrent(force = false) }
 
     private val controllerCallback = object : MediaController.Callback() {
         override fun onPlaybackStateChanged(state: PlaybackState?) {
-            emitCurrent(force = false)
+            // Debounce 150ms to coalesce track-transition / buffering bursts into 1 BLE packet
+            mainHandler.removeCallbacks(debouncedEmit)
+            mainHandler.postDelayed(debouncedEmit, 150L)
         }
 
         override fun onMetadataChanged(metadata: MediaMetadata?) {
-            emitCurrent(force = false)
+            mainHandler.removeCallbacks(debouncedEmit)
+            mainHandler.postDelayed(debouncedEmit, 150L)
         }
     }
 
@@ -74,6 +78,7 @@ class MediaBridge(
     fun stop() {
         if (!started) return
         started = false
+        mainHandler.removeCallbacks(debouncedEmit)
         try {
             mediaSessionManager.removeOnActiveSessionsChangedListener(sessionsListener)
         } catch (_: Exception) {

@@ -117,12 +117,18 @@ class Band9BleClient(
     private var targetMac: String? = null
     private var secretKey: ByteArray? = null
     private var keepReconnecting = false
+    private var deferReconnectToCompanionOs = false
     private var phoneNonce: ByteArray? = null
     private var sessionKeys: XiaomiSessionKeys? = null
     @Volatile
     var isAuthenticated = false
         private set
     private var mtuHandled = false
+    private val lowPowerRunnable = Runnable {
+        if (isAuthenticated && pendingUploadBytes == null) {
+            setConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_LOW_POWER, "LOW_POWER (idle)")
+        }
+    }
 
     // Upload state
     private var pendingUploadId: String? = null
@@ -222,7 +228,13 @@ class Band9BleClient(
         }
     }
 
-    fun connect(macAddress: String, authKeyHex: String, autoReconnect: Boolean = true, passiveAutoConnect: Boolean = false) {
+    fun connect(
+        macAddress: String,
+        authKeyHex: String,
+        autoReconnect: Boolean = true,
+        passiveAutoConnect: Boolean = false,
+        companionOsManaged: Boolean = false,
+    ) {
         stopScan()
         val parsedKey = try {
             XiaomiCrypto.parseAuthKey(authKeyHex)
@@ -248,8 +260,15 @@ class Band9BleClient(
             targetMac = cleanMac
             secretKey = parsedKey
             keepReconnecting = autoReconnect
+            deferReconnectToCompanionOs = companionOsManaged
             openGatt(cleanMac, passiveAutoConnect)
         }
+    }
+
+    private fun setConnectionPriority(priority: Int, label: String) {
+        val g = gatt ?: return
+        val ok = g.requestConnectionPriority(priority)
+        log("BLE ConnectionPriority -> $label (ok=$ok)")
     }
 
     private fun openGatt(cleanMac: String, autoConnect: Boolean) {
@@ -423,6 +442,8 @@ class Band9BleClient(
             nextPartIndex = 0
             uploadStartTimeMs = System.currentTimeMillis()
 
+            bleHandler.removeCallbacks(lowPowerRunnable)
+            setConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH, "HIGH (upload watchface)")
             setState(State.UPLOADING, "Preparando envio...")
             mainHandler.post { listener.onUploadProgress(0, "Solicitando permissão à pulseira...") }
             log("Iniciando instalação watchface ID=$faceId (${binBytes.size} bytes)...")
@@ -443,6 +464,7 @@ class Band9BleClient(
     // =========================================================================
     private fun disconnectInternal(notifyUi: Boolean, clearReconnect: Boolean) {
         bleHandler.removeCallbacks(writeTimeoutRunnable)
+        bleHandler.removeCallbacks(lowPowerRunnable)
         gattWriteQueue.clear()
         gattWriteInFlight = false
         clearUploadState()
@@ -479,13 +501,18 @@ class Band9BleClient(
 
     private fun schedulePassiveReconnectIfWanted() {
         val mac = targetMac
-        if (keepReconnecting && mac != null && secretKey != null) {
-            bleHandler.postDelayed({
-                if (keepReconnecting && gatt == null && bluetoothAdapter?.isEnabled == true) {
-                    openGatt(mac, autoConnect = true)
-                }
-            }, 2500L)
+        if (!keepReconnecting || mac == null || secretKey == null) return
+        if (deferReconnectToCompanionOs) {
+            // Let Android 16 CompanionDeviceManager wake Band9PresenceService when the band returns
+            setState(State.WAITING_RECONNECT, "Aguardando Companion OS")
+            log("Reconexão delegada ao Android Companion OS (sem GATT ocioso).")
+            return
         }
+        bleHandler.postDelayed({
+            if (keepReconnecting && gatt == null && bluetoothAdapter?.isEnabled == true) {
+                openGatt(mac, autoConnect = true)
+            }
+        }, 2500L)
     }
 
     private val gattCallback = object : BluetoothGattCallback() {
@@ -680,6 +707,9 @@ class Band9BleClient(
                 isAuthenticated = true
                 setState(State.READY, "Conectada")
                 log("Autenticado com sucesso na Band 9 Active!")
+                // Drop to LOW_POWER BLE interval once initial sync burst finishes (~3s)
+                bleHandler.removeCallbacks(lowPowerRunnable)
+                bleHandler.postDelayed(lowPowerRunnable, 3_000L)
             }
 
             is XiaomiProto.IncomingCommand.BatteryStatus -> {
@@ -868,7 +898,12 @@ class Band9BleClient(
 
     private fun finishUpload(success: Boolean, message: String) {
         clearUploadState()
-        if (isAuthenticated) setState(State.READY, "Conectada")
+        if (isAuthenticated) {
+            setState(State.READY, "Conectada")
+            // Immediately drop back to LOW_POWER after watchface upload finishes
+            bleHandler.removeCallbacks(lowPowerRunnable)
+            bleHandler.postDelayed(lowPowerRunnable, 1_500L)
+        }
         mainHandler.post {
             if (success) listener.onUploadProgress(100, "Concluído!")
             listener.onUploadFinished(success, message)

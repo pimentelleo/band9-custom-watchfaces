@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.bluetooth.BluetoothAdapter
+import android.companion.CompanionDeviceManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -175,9 +176,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
         }
         ContextCompat.registerReceiver(this, systemReceiver, filter, ContextCompat.RECEIVER_EXPORTED)
         receiversRegistered = true
-
-        mediaBridge.start()
-        callMonitor.start()
+        // MediaBridge and CallMonitor are NOT started here — they start ONLY while BLE is READY!
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -205,13 +204,36 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
         return START_STICKY
     }
 
+    private fun hasCompanionAssociationFor(mac: String): Boolean {
+        val cdm = getSystemService(CompanionDeviceManager::class.java) ?: return false
+        return cdm.myAssociations.any {
+            it.deviceMacAddress?.toString()?.equals(mac, ignoreCase = true) == true
+        }
+    }
+
     fun onCompanionDevicePresent(mac: String) {
         if (bleClient.isAuthenticated || connectionState == Band9BleClient.State.CONNECTING || connectionState == Band9BleClient.State.AUTHENTICATING) {
             return
         }
         if (mac.isBlank() || prefs.authKey.isBlank()) return
+        promoteForegroundIfAllowed()
         onLog("Companion OS: Band 9 Active detectada ($mac) — conectando...")
-        bleClient.connect(mac, prefs.authKey, autoReconnect = prefs.backgroundServiceEnabled, passiveAutoConnect = false)
+        bleClient.connect(
+            mac,
+            prefs.authKey,
+            autoReconnect = prefs.backgroundServiceEnabled,
+            passiveAutoConnect = false,
+            companionOsManaged = hasCompanionAssociationFor(mac),
+        )
+    }
+
+    fun onCompanionDeviceGone() {
+        onLog("Companion OS: Band 9 Active saiu do alcance BLE.")
+        if (!bleClient.isAuthenticated) {
+            mediaBridge.stop()
+            callMonitor.stop()
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        }
     }
 
     override fun onBind(intent: Intent?): IBinder = binder
@@ -240,27 +262,37 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
             ContextCompat.startForegroundService(this, Intent(this, Band9CompanionService::class.java))
             promoteForegroundIfAllowed()
         }
-        mediaBridge.start()
-        callMonitor.start()
-        bleClient.connect(mac, authKey, autoReconnect = prefs.backgroundServiceEnabled, passiveAutoConnect = false)
+        bleClient.connect(
+            mac,
+            authKey,
+            autoReconnect = prefs.backgroundServiceEnabled,
+            passiveAutoConnect = false,
+            companionOsManaged = hasCompanionAssociationFor(mac),
+        )
     }
 
     fun disconnectAndStopForeground() {
         phoneFinder.stop()
+        mediaBridge.stop()
+        callMonitor.stop()
         bleClient.disconnect()
         stopForeground(STOP_FOREGROUND_REMOVE)
     }
 
     fun onNotificationListenerConnected() {
         mainHandler.post {
-            mediaBridge.start()
-            mediaBridge.emitCurrent(force = true)
+            if (bleClient.isAuthenticated && prefs.musicEnabled) {
+                mediaBridge.start()
+                mediaBridge.emitCurrent(force = true)
+            }
         }
     }
 
     fun refreshPermissionsDependentBridges() {
-        mediaBridge.start()
-        callMonitor.start()
+        if (bleClient.isAuthenticated) {
+            if (prefs.musicEnabled) mediaBridge.start() else mediaBridge.stop()
+            if (prefs.callsEnabled) callMonitor.start() else callMonitor.stop()
+        }
     }
 
     fun forwardNotification(uid: Int, packageName: String, appName: String, title: String, body: String, whenMs: Long, key: String?) {
@@ -334,6 +366,9 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
         notifyUiState()
 
         if (state == Band9BleClient.State.READY) {
+            // Start event-driven OS bridges ONLY while connected!
+            if (prefs.musicEnabled) mediaBridge.start()
+            if (prefs.callsEnabled) callMonitor.start()
             // Single clean post-auth sync burst (event-driven, zero polling!)
             bleClient.syncTime()
             bleClient.requestBatteryAndInfo()
@@ -343,6 +378,13 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
             if (prefs.musicEnabled) mediaBridge.emitCurrent(force = true)
             if (prefs.weatherEnabled && prefs.hasWeatherCity()) {
                 refreshWeatherNow(forceNetwork = false)
+            }
+        } else if (state == Band9BleClient.State.DISCONNECTED || state == Band9BleClient.State.WAITING_RECONNECT) {
+            // Unregister listeners while disconnected so the phone sleeps with zero overhead
+            mediaBridge.stop()
+            callMonitor.stop()
+            if (state == Band9BleClient.State.WAITING_RECONNECT && detail == "Aguardando Companion OS") {
+                stopForeground(STOP_FOREGROUND_REMOVE)
             }
         }
     }
