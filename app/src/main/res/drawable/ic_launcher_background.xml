@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Deep Obsidian Titanium Backdrop -->
+    <path
+        android:fillColor="#0D1217"
+        android:pathData="M0,0 H108 V108 H0 Z" />
+    <!-- Subtle Inner Horological Glow Disc -->
+    <path
+        android:fillColor="#131B22"
+        android:pathData="M54,10 A44,44 0 1,1 53.99,10 Z" />
+    <!-- Subtle Precision Calibration Ring -->
+    <path
+        android:strokeColor="#1F2C36"
+        android:strokeWidth="1.2"
+        android:pathData="M54,15 A39,39 0 1,1 53.99,15 Z" />
+    <!-- Cardinal Micro Ticks -->
+    <path
+        android:fillColor="#2D3E4A"
+        android:pathData="M53.2,11 H54.8 V17 H53.2 Z M53.2,91 H54.8 V97 H53.2 Z M11,53.2 H17 V54.8 H11 Z M91,53.2 H97 V54.8 H91 Z" />
+</vector>

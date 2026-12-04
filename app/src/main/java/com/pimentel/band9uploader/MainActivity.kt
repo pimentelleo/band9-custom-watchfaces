@@ -341,8 +341,14 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
     }
 
     private fun setupTabs() {
-        listOf("Início", "Recursos", "Faces", "Config").forEach { title ->
-            tabLayout.addTab(tabLayout.newTab().setText(title))
+        val tabs = listOf(
+            "Início" to R.drawable.ic_stat_band,
+            "Recursos" to R.drawable.ic_ui_sliders,
+            "Faces" to R.drawable.ic_ui_studio,
+            "Config" to R.drawable.ic_ui_settings,
+        )
+        tabs.forEach { (title, iconRes) ->
+            tabLayout.addTab(tabLayout.newTab().setText(title).setIcon(iconRes))
         }
         tabLayout.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
             override fun onTabSelected(tab: TabLayout.Tab) {
@@ -916,27 +922,27 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         val disconnectedOrWaiting = state == Band9BleClient.State.DISCONNECTED || state == Band9BleClient.State.WAITING_RECONNECT
 
         val (pillLabel, pillBg, pillFg) = when (state) {
-            Band9BleClient.State.READY -> Triple("● Conectada", 0xFF1A3424.toInt(), 0xFF4ADE80.toInt())
+            Band9BleClient.State.READY -> Triple("● Conectada", 0xFF153021.toInt(), 0xFF5CE08C.toInt())
             Band9BleClient.State.UPLOADING ->
-                Triple("● Enviando ${s?.uploadPercent ?: 0}%", 0xFF362B16.toInt(), 0xFFFBBF24.toInt())
+                Triple("● Enviando ${s?.uploadPercent ?: 0}%", 0xFF332713.toInt(), 0xFFF5C156.toInt())
             Band9BleClient.State.CONNECTING, Band9BleClient.State.AUTHENTICATING ->
-                Triple("● Conectando", 0xFF362B16.toInt(), 0xFFFBBF24.toInt())
+                Triple("● Conectando", 0xFF332713.toInt(), 0xFFF5C156.toInt())
             Band9BleClient.State.WAITING_RECONNECT ->
-                Triple("● Passivo", 0xFF1E2A38.toInt(), 0xFF60A5FA.toInt())
+                Triple("● Passivo", 0xFF152538.toInt(), 0xFF6CB4FF.toInt())
             Band9BleClient.State.DISCONNECTED ->
-                Triple("● Offline", 0xFF232931.toInt(), 0xFF9AA4AF.toInt())
+                Triple("● Offline", 0xFF1D242C.toInt(), 0xFF8E9BA8.toInt())
         }
         setPill(badgeHeroState, pillLabel, pillBg, pillFg)
-        cardHeroBand.strokeColor = if (ready) 0xFF2D6A44.toInt() else 0xFF272E37.toInt()
+        cardHeroBand.strokeColor = if (ready) 0xFF36694A.toInt() else 0xFF283440.toInt()
 
         val fwInfo = if (!s?.firmwareVersion.isNullOrBlank()) "FW ${s?.firmwareVersion}" else ""
         val macTail = if (prefs.mac.length >= 5) "MAC ···${prefs.mac.takeLast(5)}" else "Não configurada"
         tvHeroMeta.text = listOf(fwInfo, macTail, if (!ready && detail.isNotBlank()) detail else "").filter { it.isNotBlank() }.joinToString(" · ")
-        tvStatus.text = if (ready) "Conectada · BLE LOW_POWER" else pillLabel.removePrefix("● ")
+        tvStatus.text = if (ready) "Conectada · BLE Low Power" else pillLabel.removePrefix("● ")
 
         val bat = s?.batteryPercent ?: -1
         val charge = if (s?.batteryChargeStatus == 1) " ⚡" else ""
-        setPill(tvBatteryBadge, if (bat >= 0) "🔋 $bat%$charge" else "🔋 --%", 0xFF232931.toInt(), 0xFFCEAB52.toInt())
+        setPill(tvBatteryBadge, if (bat >= 0) "$bat%$charge" else "--%", 0xFF1A222B.toInt(), 0xFFE3BC67.toInt())
 
         btnHeroToggleConnect.text = if (disconnectedOrWaiting) "Conectar" else "Desconectar"
         btnSyncFitness.isEnabled = ready

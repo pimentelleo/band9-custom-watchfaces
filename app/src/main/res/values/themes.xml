@@ -1,7 +1,58 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.Band9Uploader" parent="Theme.Material3.Dark.NoActionBar">
-        <item name="colorPrimary">#9CA989</item>
-        <item name="colorOnPrimary">#121417</item>
+        <item name="colorPrimary">@color/brand_mint</item>
+        <item name="colorOnPrimary">@color/brand_mint_on</item>
+        <item name="colorPrimaryContainer">@color/brand_mint_dim</item>
+        <item name="colorOnPrimaryContainer">@color/brand_mint</item>
+        <item name="colorSecondary">@color/brand_brass</item>
+        <item name="colorOnSecondary">@color/bg_canvas</item>
+        <item name="colorSecondaryContainer">@color/brand_brass_dim</item>
+        <item name="colorOnSecondaryContainer">@color/brand_brass</item>
+        <item name="colorSurface">@color/bg_surface</item>
+        <item name="colorSurfaceContainer">@color/bg_surface</item>
+        <item name="colorSurfaceContainerHigh">@color/bg_surface_elevated</item>
+        <item name="colorOnSurface">@color/text_primary</item>
+        <item name="colorOnSurfaceVariant">@color/text_secondary</item>
+        <item name="colorOutline">@color/stroke_subtle</item>
+        <item name="colorOutlineVariant">@color/stroke_subtle</item>
+        <item name="android:colorBackground">@color/bg_canvas</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+
+    <style name="Widget.Band9.Card" parent="Widget.Material3.CardView.Outlined">
+        <item name="cardBackgroundColor">@color/bg_surface</item>
+        <item name="cardCornerRadius">18dp</item>
+        <item name="strokeColor">@color/stroke_subtle</item>
+        <item name="strokeWidth">1dp</item>
+        <item name="cardElevation">0dp</item>
+    </style>
+
+    <style name="TextAppearance.Band9.Kicker" parent="TextAppearance.Material3.LabelSmall">
+        <item name="android:textColor">@color/brand_brass</item>
+        <item name="android:textSize">10.5sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">0.12</item>
+        <item name="android:textAllCaps">true</item>
+    </style>
+
+    <style name="Widget.Band9.Button.Primary" parent="Widget.Material3.Button">
+        <item name="cornerRadius">14dp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">0.02</item>
+    </style>
+
+    <style name="Widget.Band9.Button.Outlined" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="cornerRadius">12dp</item>
+        <item name="strokeColor">@color/stroke_subtle</item>
+        <item name="android:textColor">@color/text_primary</item>
+    </style>
+
+    <style name="Widget.Band9.Button.Tonal" parent="Widget.Material3.Button.TonalButton">
+        <item name="cornerRadius">12dp</item>
+        <item name="backgroundTint">@color/bg_surface_elevated</item>
+        <item name="android:textColor">@color/brand_mint</item>
     </style>
 </resources>

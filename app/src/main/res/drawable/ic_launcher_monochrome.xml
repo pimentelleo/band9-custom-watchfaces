@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Android 13-16 Material You Monochrome Themed Icon -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M43,21 H65 L63.5,27 H66 A7,7 0 0,1 73,34 V74 A7,7 0 0,1 66,81 H63.5 L65,87 H43 L44.5,81 H42 A7,7 0 0,1 35,74 V34 A7,7 0 0,1 42,27 H44.5 Z M43,32 A3,3 0 0,0 40,35 V73 A3,3 0 0,0 43,76 H65 A3,3 0 0,0 68,73 V35 A3,3 0 0,0 65,32 Z" />
+    <!-- Stylized '09' & chrono strip cutout -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M44,43 H51.5 A1.5,1.5 0 0,1 53,44.5 V60.5 A1.5,1.5 0 0,1 51.5,62 H44 A1.5,1.5 0 0,1 42.5,60.5 V44.5 A1.5,1.5 0 0,1 44,43 Z M45.5,46 V59 H50 V46 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M57.5,43 H64 A1.5,1.5 0 0,1 65.5,44.5 V60.5 A1.5,1.5 0 0,1 64,62 H56.5 V59 H62.5 V54 H57.5 A1.5,1.5 0 0,1 56,52.5 V44.5 A1.5,1.5 0 0,1 57.5,43 Z M59,46 V51 H62.5 V46 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M43,67 H58 V70.5 H43 Z" />
+</vector>

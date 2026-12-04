@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Chrono Atelier — Industrial Horology Dark Palette -->
+    <color name="bg_canvas">#0A0D10</color>
+    <color name="bg_header">#10151B</color>
+    <color name="bg_surface">#141A21</color>
+    <color name="bg_surface_elevated">#1A222B</color>
+    <color name="bg_recessed">#0C1015</color>
+    <color name="stroke_subtle">#222B36</color>
+    <color name="stroke_accent">#32453A</color>
+
+    <!-- Brand Accents: Chrono Mint (Retro LCD Heritage) & Horological Brass -->
+    <color name="brand_mint">#A8D59D</color>
+    <color name="brand_mint_dim">#203025</color>
+    <color name="brand_mint_on">#0B120D</color>
+    <color name="brand_brass">#E3BC67</color>
+    <color name="brand_brass_dim">#2C2414</color>
+
+    <!-- Typography -->
+    <color name="text_primary">#F0F5F2</color>
+    <color name="text_secondary">#94A3B4</color>
+    <color name="text_muted">#697787</color>
+
+    <!-- Semantic Status -->
+    <color name="status_ok_bg">#153021</color>
+    <color name="status_ok_fg">#5CE08C</color>
+    <color name="status_warn_bg">#332713</color>
+    <color name="status_warn_fg">#F5C156</color>
+    <color name="status_passive_bg">#152538</color>
+    <color name="status_passive_fg">#6CB4FF</color>
+    <color name="status_off_bg">#1D242C</color>
+    <color name="status_off_fg">#8E9BA8</color>
+</resources>

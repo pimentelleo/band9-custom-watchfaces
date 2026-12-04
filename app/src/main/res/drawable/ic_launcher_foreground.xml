@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Top & Bottom Silicone Strap Stubs (inside 66dp adaptive safe zone) -->
+    <path
+        android:fillColor="#1C242D"
+        android:pathData="M43,19 H65 L63,29 H45 Z" />
+    <path
+        android:fillColor="#1C242D"
+        android:pathData="M45,79 H63 L65,89 H43 Z" />
+    <!-- Outer Titanium Bezel Case -->
+    <path
+        android:fillColor="#2D3944"
+        android:pathData="M41,25 H67 A8,8 0 0,1 75,33 V75 A8,8 0 0,1 67,83 H41 A8,8 0 0,1 33,75 V33 A8,8 0 0,1 41,25 Z" />
+    <!-- Inner Matte Obsidian Glass Frame -->
+    <path
+        android:fillColor="#10151A"
+        android:pathData="M42,27.5 H66 A6,6 0 0,1 72,33.5 V74.5 A6,6 0 0,1 66,80.5 H42 A6,6 0 0,1 36,74.5 V33.5 A6,6 0 0,1 42,27.5 Z" />
+    <!-- Illuminated Retro-Mint Chrono Display -->
+    <path
+        android:fillColor="#A8D59D"
+        android:pathData="M42.5,31 H65.5 A3.5,3.5 0 0,1 69,34.5 V73.5 A3.5,3.5 0 0,1 65.5,77 H42.5 A3.5,3.5 0 0,1 39,73.5 V34.5 A3.5,3.5 0 0,1 42.5,31 Z" />
+    <!-- Subtle Top LCD Header Bar -->
+    <path
+        android:fillColor="#152019"
+        android:pathData="M42,34.5 H54 V37 H42 Z" />
+    <!-- Brass Status Indicator Dot (top right of dial) -->
+    <path
+        android:fillColor="#E3BC67"
+        android:pathData="M63.5,33.7 A2,2 0 1,1 63.49,33.7 Z" />
+    <!-- Bold Horological Geometric '09' Numerals (Band 9 Signature!) -->
+    <!-- Digit '0' (left) -->
+    <path
+        android:fillColor="#121C15"
+        android:fillType="evenOdd"
+        android:pathData="M43.5,42 H51.5 A2,2 0 0,1 53.5,44 V61 A2,2 0 0,1 51.5,63 H43.5 A2,2 0 0,1 41.5,61 V44 A2,2 0 0,1 43.5,42 Z M45,45.5 V59.5 H50 V45.5 Z" />
+    <!-- Digit '9' (right) -->
+    <path
+        android:fillColor="#121C15"
+        android:fillType="evenOdd"
+        android:pathData="M57.5,42 H64.5 A2,2 0 0,1 66.5,44 V61 A2,2 0 0,1 64.5,63 H56.5 V59.5 H63 V54 H57.5 A2,2 0 0,1 55.5,52 V44 A2,2 0 0,1 57.5,42 Z M59,45.5 V50.8 H63 V45.5 Z" />
+    <!-- Bottom Chronograph Live Progress Blocks -->
+    <path
+        android:fillColor="#152019"
+        android:pathData="M42,67.5 H46.5 V72 H42 Z M48.5,67.5 H53 V72 H48.5 Z M55,67.5 H59.5 V72 H55 Z" />
+    <path
+        android:fillColor="#7AA371"
+        android:pathData="M61.5,67.5 H66 V72 H61.5 Z" />
+    <!-- Subtle Specular Glass Edge Highlight (left bezel) -->
+    <path
+        android:fillColor="#485B6B"
+        android:pathData="M34.2,34 H35.3 V52 H34.2 Z" />
+</vector>

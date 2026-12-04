@@ -660,7 +660,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
             Band9BleClient.State.DISCONNECTED -> "Desconectada"
         }
         return NotificationCompat.Builder(this, CHANNEL_STATUS)
-            .setSmallIcon(R.drawable.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_band)
             .setContentTitle("Band 9 Companion")
             .setContentText(statusText)
             .setOngoing(true)
@@ -697,7 +697,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val n = NotificationCompat.Builder(this, CHANNEL_FIND)
-            .setSmallIcon(R.drawable.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_band)
             .setContentTitle("Band 9 Active está procurando seu celular")
             .setContentText("Toque para silenciar.")
             .setAutoCancel(true)
