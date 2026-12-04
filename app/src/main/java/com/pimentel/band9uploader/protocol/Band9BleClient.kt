@@ -539,6 +539,11 @@ class Band9BleClient(
             }
         }
 
+    fun sendCalendarEvents(events: List<XiaomiProto.CalendarEventItem>, disabled: Boolean = false) =
+        sendIfReady(if (disabled) "Limpando eventos do calendário na pulseira..." else "Sincronizando ${events.size} eventos do calendário...") {
+            sendEncryptedProto(XiaomiProto.buildCalendarSync(events, disabled = disabled))
+        }
+
     fun requestWatchfaceList() = sendIfReady(null) {
         sendEncryptedProto(XiaomiProto.buildWatchfaceListRequest())
     }

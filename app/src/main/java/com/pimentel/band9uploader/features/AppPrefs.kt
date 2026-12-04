@@ -65,6 +65,28 @@ class AppPrefs(context: Context) {
         get() = sp.getLong("weather_last_ms", 0L)
         set(v) = sp.edit().putLong("weather_last_ms", v).apply()
 
+    var calendarEnabled: Boolean
+        get() = sp.getBoolean("feat_calendar", false)
+        set(v) = sp.edit().putBoolean("feat_calendar", v).apply()
+
+    var calendarScheduleEnabled: Boolean
+        get() = sp.getBoolean("calendar_sched_on", true)
+        set(v) = sp.edit().putBoolean("calendar_sched_on", v).apply()
+
+    /** Minutes since midnight for daily sync slot #1 (default 00:00 = 0). */
+    var calendarSlot1Minutes: Int
+        get() = sp.getInt("calendar_slot1_min", 0)
+        set(v) = sp.edit().putInt("calendar_slot1_min", v.coerceIn(0, 1439)).apply()
+
+    /** Minutes since midnight for daily sync slot #2 (default 18:00 = 1080). */
+    var calendarSlot2Minutes: Int
+        get() = sp.getInt("calendar_slot2_min", 18 * 60)
+        set(v) = sp.edit().putInt("calendar_slot2_min", v.coerceIn(0, 1439)).apply()
+
+    var lastCalendarSummary: String
+        get() = sp.getString("calendar_last_summary", "") ?: ""
+        set(v) = sp.edit().putString("calendar_last_summary", v).apply()
+
     var onboardingDone: Boolean
         get() = sp.getBoolean("onboarding_done", false)
         set(v) = sp.edit().putBoolean("onboarding_done", v).apply()

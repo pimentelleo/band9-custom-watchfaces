@@ -78,7 +78,7 @@ object DigitRenderers {
         DigitStyle.COMIC_BOLD -> renderComicBoldTime(digit, ink, inkCore, shadow, ghostAll)
     }
 
-    /** Render 12x28 STEPS/KCAL telemetry digit tailored to the theme style. */
+    /** Render 12x28 STEPS/KCAL telemetry digit tailored to the theme style (uniform 22px height: y=2..23). */
     fun renderStepsDigit(
         style: DigitStyle,
         digit: Int,
@@ -87,16 +87,17 @@ object DigitRenderers {
         ghostAll: Boolean = false,
     ): Bitmap {
         val bmp = Bitmap.createBitmap(12, 28, Bitmap.Config.ARGB_8888)
-        if (style == DigitStyle.DOT_MATRIX && !ghostAll) {
+        if (style == DigitStyle.DOT_MATRIX) {
             val c = Canvas(bmp)
             val p = Paint().apply { isAntiAlias = false; color = ink }
-            val g = GRID_5X9_DIGITS[digit]!!
+            val g = GRID_5X9_DIGITS[if (ghostAll) 8 else digit]!!
+            // Uniform 10x22px optical box (x=1..10, y=2..23) matching all 7-seg styles
             for (r in 0 until 9) {
+                val cy = 2f + r * (20.5f / 8f)
                 for (col in 0 until 5) {
-                    if (g[r][col] == '1') {
-                        val cx = 1 + col * 2
-                        val cy = 3 + r * 2
-                        c.drawRect(cx.toFloat(), cy.toFloat(), (cx + 1.5f), (cy + 1.5f), p)
+                    if (ghostAll || g[r][col] == '1') {
+                        val cx = 1f + col * 2f
+                        c.drawRect(cx, cy, cx + 1.6f, cy + 1.6f, p)
                     }
                 }
             }
@@ -117,13 +118,13 @@ object DigitRenderers {
             )
         } else {
             mapOf(
-                'A' to ((2..8).map { it to 3 } + (3..7).map { it to 4 }),
+                'A' to ((2..8).map { it to 2 } + (3..7).map { it to 3 }),
                 'D' to ((3..7).map { it to 22 } + (2..8).map { it to 23 }),
-                'G' to ((3..7).map { it to 12 } + (2..8).map { it to 13 } + (3..7).map { it to 14 }),
-                'F' to ((4..11).map { 1 to it } + (5..11).map { 2 to it }),
-                'B' to ((4..11).map { 9 to it } + (5..11).map { 8 to it }),
-                'E' to ((15..22).map { 1 to it } + (15..21).map { 2 to it }),
-                'C' to ((15..22).map { 9 to it } + (15..21).map { 8 to it }),
+                'G' to ((3..7).map { it to 11 } + (2..8).map { it to 12 } + (3..7).map { it to 13 }),
+                'F' to ((3..11).map { 1 to it } + (4..11).map { 2 to it }),
+                'B' to ((3..11).map { 9 to it } + (4..11).map { 8 to it }),
+                'E' to ((14..22).map { 1 to it } + (14..21).map { 2 to it }),
+                'C' to ((14..22).map { 9 to it } + (14..21).map { 8 to it }),
             )
         }
         val coords = HashSet<Pair<Int, Int>>()
@@ -135,7 +136,7 @@ object DigitRenderers {
         return bmp
     }
 
-    /** Render 10x14 small digit (used for MM/DD, Battery %, AND live ARM digital :SS seconds!). */
+    /** Render 10x14 small digit (used for MM/DD, Battery %, AND live ARM digital :SS seconds; uniform y=1..11). */
     fun renderDateDigit(
         style: DigitStyle,
         digit: Int,
@@ -144,14 +145,18 @@ object DigitRenderers {
         ghostAll: Boolean = false,
     ): Bitmap {
         val bmp = Bitmap.createBitmap(10, 14, Bitmap.Config.ARGB_8888)
-        if (style == DigitStyle.DOT_MATRIX && !ghostAll) {
-            val g = PIXEL_5X7_DIGITS[digit]!!
+        if (style == DigitStyle.DOT_MATRIX) {
+            val g = PIXEL_5X7_DIGITS[if (ghostAll) 8 else digit]!!
+            // Uniform 8x11px optical box (x=1..8, y=1..11) matching 7-seg date/sec digits
+            val ys = intArrayOf(1, 3, 4, 6, 8, 9, 11)
+            val xs = intArrayOf(1, 2, 4, 6, 7)
             for (r in 0 until 7) {
                 for (col in 0 until 5) {
-                    if (g[r][col] == '1') {
-                        val px = col * 2
-                        val py = r * 2
-                        if (px < 10 && py < 14) bmp.setPixel(px, py, ink)
+                    if (ghostAll || g[r][col] == '1') {
+                        val px = xs[col]
+                        val py = ys[r]
+                        bmp.setPixel(px, py, ink)
+                        if (px + 1 <= 8) bmp.setPixel(px + 1, py, ink)
                     }
                 }
             }
@@ -176,9 +181,15 @@ object DigitRenderers {
         return bmp
     }
 
-    // -------------------------------------------------------------------------
-    // 8 Distinct 32x76 Main Clock Digit Geometries
-    // -------------------------------------------------------------------------
+    // =========================================================================
+    // Canonical 32x76 Main Clock Optical Bounds (shared by ALL 14 themes!)
+    // Outer main ink spans x = [2..29] (27px wide) and y = [3..71] (68px tall),
+    // leaving 2px right & 4px bottom headroom for optional drop shadows/halos.
+    // =========================================================================
+    private const val INK_L = 2f
+    private const val INK_R = 29f
+    private const val INK_T = 3f
+    private const val INK_B = 71f
 
     private fun render7SegTime(
         d: Int,
@@ -209,11 +220,11 @@ object DigitRenderers {
     }
 
     private fun build7SegPolys(t: Float, slant: Float, inset: Float = 0f): Map<Char, List<Pair<Float, Float>>> {
-        val x0 = 2f + inset
-        val x1 = 29f - inset
-        val y0 = 3f + inset
-        val ym = 37f
-        val y1 = 71f - inset
+        val x0 = INK_L + inset
+        val x1 = INK_R - inset
+        val y0 = INK_T + inset
+        val ym = (INK_T + INK_B) * 0.5f
+        val y1 = INK_B - inset
         val h = t * 0.5f
 
         fun sk(x: Float, y: Float): Pair<Float, Float> {
@@ -232,24 +243,23 @@ object DigitRenderers {
         )
     }
 
-    /** Nothing OS / Teenage Engineering circular 5x9 dot-matrix LED digits. */
+    /** Nothing OS / Teenage Engineering circular 5x9 dot-matrix LED digits (exact 27x68px box). */
     private fun renderDotMatrixTime(d: Int, ink: Int, shadow: Int?, ghostAll: Boolean): Bitmap {
         val bmp = Bitmap.createBitmap(32, 76, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val p = Paint().apply { isAntiAlias = false; style = Paint.Style.FILL }
         val grid = GRID_5X9_DIGITS[if (ghostAll) 8 else d]!!
-        // 5 cols * 6px pitch (x = 1..29), 9 rows * 8px pitch (y = 2..72)
+        val dotR = 2.3f
+        val xStep = ((INK_R - dotR) - (INK_L + dotR)) / 4f // 5.6f -> exact outer [2..29]
+        val yStep = ((INK_B - dotR) - (INK_T + dotR)) / 8f // 7.925f -> exact outer [3..71]
         for (r in 0 until 9) {
+            val cy = INK_T + dotR + r * yStep
             for (col in 0 until 5) {
+                val cx = INK_L + dotR + col * xStep
                 if (ghostAll || grid[r][col] == '1') {
-                    val cx = 4f + col * 6f
-                    val cy = 6f + r * 8f
                     p.color = ink
-                    c.drawCircle(cx, cy, 2.3f, p)
+                    c.drawCircle(cx, cy, dotR, p)
                 } else if (shadow != null && shadow != 0xFF000000.toInt()) {
-                    // Subtle unlit dot matrix hole on non-pure-black palettes
-                    val cx = 4f + col * 6f
-                    val cy = 6f + r * 8f
                     p.color = shadow
                     c.drawCircle(cx, cy, 1.2f, p)
                 }
@@ -258,7 +268,7 @@ object DigitRenderers {
         return bmp
     }
 
-    /** Cyberpunk sharp angular HUD digits with cut corners and bright neon core. */
+    /** Cyberpunk sharp angular HUD digits with cut corners and bright neon core (exact 27x68px box). */
     private fun renderCyberTime(d: Int, ink: Int, core: Int, shadow: Int?, ghostAll: Boolean): Bitmap {
         val bmp = Bitmap.createBitmap(32, 76, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
@@ -267,13 +277,13 @@ object DigitRenderers {
 
         fun drawRectSeg(ch: Char, pad: Float, dx: Float, dy: Float) {
             val r = when (ch) {
-                'A' -> RectF(4f + pad, 3f + pad, 28f - pad, 9f - pad)
-                'D' -> RectF(4f + pad, 65f + pad, 28f - pad, 71f - pad)
-                'G' -> RectF(6f + pad, 34f + pad, 26f - pad, 40f - pad)
-                'F' -> RectF(2f + pad, 7f + pad, 8f - pad, 35f - pad)
-                'B' -> RectF(24f + pad, 7f + pad, 30f - pad, 35f - pad)
-                'E' -> RectF(2f + pad, 39f + pad, 8f - pad, 67f - pad)
-                'C' -> RectF(24f + pad, 39f + pad, 30f - pad, 67f - pad)
+                'A' -> RectF(INK_L + 2f + pad, INK_T + pad, INK_R - 2f - pad, INK_T + 6f - pad)
+                'D' -> RectF(INK_L + 2f + pad, INK_B - 6f + pad, INK_R - 2f - pad, INK_B - pad)
+                'G' -> RectF(INK_L + 4f + pad, 34f + pad, INK_R - 4f - pad, 40f - pad)
+                'F' -> RectF(INK_L + pad, INK_T + 4f + pad, INK_L + 6f - pad, 35f - pad)
+                'B' -> RectF(INK_R - 6f + pad, INK_T + 4f + pad, INK_R - pad, 35f - pad)
+                'E' -> RectF(INK_L + pad, 39f + pad, INK_L + 6f - pad, INK_B - 4f - pad)
+                'C' -> RectF(INK_R - 6f + pad, 39f + pad, INK_R - pad, INK_B - 4f - pad)
                 else -> return
             }
             r.offset(dx, dy)
@@ -282,7 +292,7 @@ object DigitRenderers {
 
         if (shadow != null && !ghostAll) {
             p.color = shadow
-            for (ch in active) drawRectSeg(ch, -1f, 1f, 1f)
+            for (ch in active) drawRectSeg(ch, -0.5f, 1.5f, 1.5f)
         }
         p.color = ink
         for (ch in active) drawRectSeg(ch, 0f, 0f, 0f)
@@ -293,27 +303,32 @@ object DigitRenderers {
         return bmp
     }
 
-    /** CRT Terminal blocky monospace digits with horizontal scanline cuts + phosphor core. */
+    /** CRT Terminal blocky monospace digits with horizontal scanline cuts + phosphor core (exact 27x68px box). */
     private fun renderCrtTime(d: Int, ink: Int, core: Int, shadow: Int?, ghostAll: Boolean): Bitmap {
         val bmp = Bitmap.createBitmap(32, 76, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val p = Paint().apply { isAntiAlias = false; style = Paint.Style.FILL }
         val grid = GRID_5X9_DIGITS[if (ghostAll) 8 else d]!!
+        // 5 cols across [2..29] (each 4.6px wide, 1px gap), 9 rows across [3..71] (each 6.6px tall, 1px scanline gap)
+        val colW = 4.6f
+        val colStep = (27f - colW) / 4f
+        val rowH = 6.6f
+        val rowStep = (68f - rowH) / 8f
 
         for (r in 0 until 9) {
+            val y = INK_T + r * rowStep
             for (col in 0 until 5) {
                 if (grid[r][col] == '1') {
-                    val x = 1f + col * 6f
-                    val y = 2f + r * 8f
+                    val x = INK_L + col * colStep
                     if (shadow != null && !ghostAll) {
                         p.color = shadow
-                        c.drawRect(x - 1f, y - 1f, x + 6f, y + 8f, p)
+                        c.drawRect(x - 0.5f, y - 0.5f, x + colW + 1f, y + rowH + 1f, p)
                     }
                     p.color = ink
-                    c.drawRect(x, y, x + 5f, y + 7f, p)
+                    c.drawRect(x, y, x + colW, y + rowH, p)
                     if (!ghostAll) {
                         p.color = core
-                        c.drawRect(x + 1f, y + 2f, x + 4f, y + 5f, p)
+                        c.drawRect(x + 1f, y + 2f, x + colW - 1f, y + rowH - 2f, p)
                     }
                 }
             }
@@ -321,67 +336,24 @@ object DigitRenderers {
         return bmp
     }
 
-    /** Glowing Nixie / VFD vintage rounded filament tube digits with white-hot core. */
+    /** Glowing Nixie / VFD vintage rounded filament tube digits with white-hot core (exact 27x68px box). */
     private fun renderNixieTime(d: Int, ink: Int, core: Int, shadow: Int?, ghostAll: Boolean): Bitmap {
         val bmp = Bitmap.createBitmap(32, 76, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
+        val sw = 5.5f
         val p = Paint().apply {
             isAntiAlias = false
             style = Paint.Style.STROKE
             strokeCap = Paint.Cap.ROUND
             strokeJoin = Paint.Join.ROUND
         }
-
-        fun traceDigitPath(num: Int): Path {
-            val path = Path()
-            val l = 6f; val r = 26f; val cx = 16f
-            val t = 7f; val m = 37f; val b = 68f
-            when (num) {
-                0 -> path.addRoundRect(RectF(l, t, r, b), 10f, 10f, Path.Direction.CW)
-                1 -> {
-                    path.moveTo(11f, 16f); path.lineTo(17f, t); path.lineTo(17f, b)
-                    path.moveTo(10f, b); path.lineTo(24f, b)
-                }
-                2 -> {
-                    path.moveTo(l, 18f); path.cubicTo(l, t, r, t, r, 19f)
-                    path.cubicTo(r, 32f, l, 46f, l, b); path.lineTo(r, b)
-                }
-                3 -> {
-                    path.moveTo(l, 15f); path.cubicTo(l, t, r, t, r, 20f)
-                    path.cubicTo(r, 31f, 18f, m, 13f, m)
-                    path.cubicTo(20f, m, r, 43f, r, 54f)
-                    path.cubicTo(r, b, l, b, l, 58f)
-                }
-                4 -> {
-                    path.moveTo(22f, b); path.lineTo(22f, t); path.lineTo(l, 48f); path.lineTo(r + 1f, 48f)
-                }
-                5 -> {
-                    path.moveTo(r, t); path.lineTo(l + 1f, t); path.lineTo(l, 34f)
-                    path.cubicTo(l + 5f, 30f, r, 32f, r, 50f)
-                    path.cubicTo(r, b, l, b, l, 58f)
-                }
-                6 -> {
-                    path.moveTo(r - 2f, 14f); path.cubicTo(r - 4f, t, l, t, l, 30f)
-                    path.lineTo(l, 52f)
-                    path.addRoundRect(RectF(l, 34f, r, b), 10f, 10f, Path.Direction.CW)
-                }
-                7 -> {
-                    path.moveTo(l, t); path.lineTo(r, t); path.lineTo(13f, b)
-                }
-                8 -> {
-                    path.addRoundRect(RectF(l + 1f, t, r - 1f, m), 9f, 9f, Path.Direction.CW)
-                    path.addRoundRect(RectF(l, m, r, b), 10f, 10f, Path.Direction.CW)
-                }
-                9 -> {
-                    path.addRoundRect(RectF(l, t, r, 40f), 10f, 10f, Path.Direction.CW)
-                    path.moveTo(r, 24f); path.lineTo(r, 52f)
-                    path.cubicTo(r, b, l + 2f, b, l + 2f, 60f)
-                }
-            }
-            return path
-        }
-
-        val path = traceDigitPath(if (ghostAll) 8 else d)
+        val path = buildExactArcDigitPath(
+            num = if (ghostAll) 8 else d,
+            strokeWidth = sw,
+            cap = Paint.Cap.ROUND,
+            roundness = 1.0f,
+            serifOne = true,
+        )
         if (ghostAll) {
             p.color = ink
             p.strokeWidth = 3f
@@ -391,11 +363,11 @@ object DigitRenderers {
         // 3-layer glowing Nixie/VFD filament: outer halo -> neon body -> white-hot filament core
         if (shadow != null) {
             p.color = shadow
-            p.strokeWidth = 9f
+            p.strokeWidth = 8.5f
             c.drawPath(path, p)
         }
         p.color = ink
-        p.strokeWidth = 5.5f
+        p.strokeWidth = sw
         c.drawPath(path, p)
         p.color = core
         p.strokeWidth = 2f
@@ -403,21 +375,21 @@ object DigitRenderers {
         return bmp
     }
 
-    /** Crisp 8-bit Pixel Arcade digits with 2px retro drop shadow & top bevel highlight. */
+    /** Crisp 8-bit Pixel Arcade digits with 2px retro drop shadow & top bevel highlight (exact 27x68px box). */
     private fun renderPixelArcadeTime(d: Int, ink: Int, core: Int, shadow: Int?, ghostAll: Boolean): Bitmap {
         val bmp = Bitmap.createBitmap(32, 76, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val p = Paint().apply { isAntiAlias = false; style = Paint.Style.FILL }
         val grid = PIXEL_5X7_DIGITS[if (ghostAll) 8 else d]!!
-        // Each pixel block = 5x9px (5*5=25 wide, 7*9=63 tall -> centered x=3, y=6)
+        // Exact integer grid stops spanning x=[2..29] (27px) and y=[3..71] (68px) — zero shrinkage vs other themes!
+        val xs = floatArrayOf(2f, 7f, 13f, 18f, 24f, 29f)
+        val ys = floatArrayOf(3f, 13f, 22f, 32f, 42f, 51f, 61f, 71f)
         if (shadow != null && !ghostAll) {
             p.color = shadow
             for (r in 0 until 7) {
                 for (col in 0 until 5) {
                     if (grid[r][col] == '1') {
-                        val x = 3f + col * 5f + 3f
-                        val y = 6f + r * 9f + 3f
-                        c.drawRect(x, y, x + 5f, y + 9f, p)
+                        c.drawRect(xs[col] + 2f, ys[r] + 2f, xs[col + 1] + 2f, ys[r + 1] + 2f, p)
                     }
                 }
             }
@@ -425,13 +397,11 @@ object DigitRenderers {
         for (r in 0 until 7) {
             for (col in 0 until 5) {
                 if (grid[r][col] == '1') {
-                    val x = 3f + col * 5f
-                    val y = 6f + r * 9f
                     p.color = ink
-                    c.drawRect(x, y, x + 5f, y + 9f, p)
+                    c.drawRect(xs[col], ys[r], xs[col + 1], ys[r + 1], p)
                     if (!ghostAll && r < 2 && core != ink) {
                         p.color = core
-                        c.drawRect(x, y, x + 5f, y + 3f, p)
+                        c.drawRect(xs[col], ys[r], xs[col + 1], ys[r] + 3f, p)
                     }
                 }
             }
@@ -439,18 +409,19 @@ object DigitRenderers {
         return bmp
     }
 
-    /** Aviation MFD / Cockpit ISO-3098 technical rounded-rect instrument digits. */
+    /** Aviation MFD / Cockpit ISO-3098 technical rounded-rect instrument digits (exact 27x68px box). */
     private fun renderCockpitTime(d: Int, ink: Int, shadow: Int?, ghostAll: Boolean): Bitmap {
         val bmp = Bitmap.createBitmap(32, 76, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
+        val sw = 5f
         val p = Paint().apply {
             isAntiAlias = false
             style = Paint.Style.STROKE
-            strokeWidth = 5f
+            strokeWidth = sw
             strokeCap = Paint.Cap.SQUARE
-            strokeJoin = Paint.Join.MITER
+            strokeJoin = Paint.Join.BEVEL
         }
-        val path = buildGeometricSansPath(if (ghostAll) 8 else d, radius = 5f)
+        val path = buildExactArcDigitPath(if (ghostAll) 8 else d, sw, Paint.Cap.SQUARE, roundness = 0.5f, serifOne = true)
         if (shadow != null && !ghostAll) {
             p.color = shadow
             c.save(); c.translate(2f, 2f); c.drawPath(path, p); c.restore()
@@ -460,18 +431,19 @@ object DigitRenderers {
         return bmp
     }
 
-    /** Clean Swiss/Bauhaus high-contrast thick sans-serif digits for E-Ink Paper. */
+    /** Clean Swiss/Bauhaus high-contrast thick sans-serif digits for E-Ink Paper (exact 27x68px box). */
     private fun renderBauhausTime(d: Int, ink: Int, shadow: Int?, ghostAll: Boolean): Bitmap {
         val bmp = Bitmap.createBitmap(32, 76, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
+        val sw = 6.5f
         val p = Paint().apply {
             isAntiAlias = false
             style = Paint.Style.STROKE
-            strokeWidth = 6.5f
+            strokeWidth = sw
             strokeCap = Paint.Cap.BUTT
             strokeJoin = Paint.Join.ROUND
         }
-        val path = buildGeometricSansPath(if (ghostAll) 8 else d, radius = 9f)
+        val path = buildExactArcDigitPath(if (ghostAll) 8 else d, sw, Paint.Cap.BUTT, roundness = 0.85f, serifOne = false)
         if (shadow != null && !ghostAll) {
             p.color = shadow
             c.save(); c.translate(2f, 2f); c.drawPath(path, p); c.restore()
@@ -481,18 +453,19 @@ object DigitRenderers {
         return bmp
     }
 
-    /** Chunky friendly rounded toy-console digits for Pocket Bot. */
+    /** Chunky friendly rounded toy-console digits for Pocket Bot (exact 27x68px box). */
     private fun renderPocketRoundTime(d: Int, ink: Int, shadow: Int?, ghostAll: Boolean): Bitmap {
         val bmp = Bitmap.createBitmap(32, 76, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
+        val sw = 6.8f
         val p = Paint().apply {
             isAntiAlias = false
             style = Paint.Style.STROKE
-            strokeWidth = 7f
+            strokeWidth = sw
             strokeCap = Paint.Cap.ROUND
             strokeJoin = Paint.Join.ROUND
         }
-        val path = buildGeometricSansPath(if (ghostAll) 8 else d, radius = 10f)
+        val path = buildExactArcDigitPath(if (ghostAll) 8 else d, sw, Paint.Cap.ROUND, roundness = 1.0f, serifOne = true)
         if (shadow != null && !ghostAll) {
             p.color = shadow
             c.save(); c.translate(2f, 2f); c.drawPath(path, p); c.restore()
@@ -502,130 +475,188 @@ object DigitRenderers {
         return bmp
     }
 
-    /** Glowing sci-fi dimensional lab neon digits with double-layer bright plasma core. */
+    /** Glowing sci-fi dimensional lab neon digits with double-layer bright plasma core (exact 27x68px box). */
     private fun renderPortalNeonTime(d: Int, ink: Int, core: Int, shadow: Int?, ghostAll: Boolean): Bitmap {
         val bmp = Bitmap.createBitmap(32, 76, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
+        val sw = 6f
         val p = Paint().apply {
             isAntiAlias = false
             style = Paint.Style.STROKE
             strokeCap = Paint.Cap.ROUND
             strokeJoin = Paint.Join.ROUND
         }
-        val path = buildGeometricSansPath(if (ghostAll) 8 else d, radius = 8f)
+        val path = buildExactArcDigitPath(if (ghostAll) 8 else d, sw, Paint.Cap.ROUND, roundness = 0.85f, serifOne = true)
         if (ghostAll) {
             p.color = ink; p.strokeWidth = 3f; c.drawPath(path, p)
             return bmp
         }
         if (shadow != null) {
-            p.color = shadow; p.strokeWidth = 10f; c.drawPath(path, p)
+            p.color = shadow; p.strokeWidth = 9f; c.drawPath(path, p)
         }
-        p.color = ink; p.strokeWidth = 6f; c.drawPath(path, p)
-        p.color = core; p.strokeWidth = 2.5f; c.drawPath(path, p)
+        p.color = ink; p.strokeWidth = sw; c.drawPath(path, p)
+        p.color = core; p.strokeWidth = 2.4f; c.drawPath(path, p)
         return bmp
     }
 
-    /** 90s Virtual Pet crisp separated square-LCD pixel grid digits. */
+    /** 90s Virtual Pet crisp separated square-LCD pixel grid digits (exact 27x68px box). */
     private fun renderPetPixelTime(d: Int, ink: Int, shadow: Int?, ghostAll: Boolean): Bitmap {
         val bmp = Bitmap.createBitmap(32, 76, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val p = Paint().apply { isAntiAlias = false; style = Paint.Style.FILL }
         val grid = GRID_5X9_DIGITS[if (ghostAll) 8 else d]!!
-        // Distinct 4x6px LCD squares with 2px crisp grid gap (classic 90s virtual pet LCD feel!)
+        // Distinct 4.2x6.0px LCD squares across exact [2..29] x [3..71] optical box
+        val cellW = 4.2f
+        val colStep = (27f - cellW) / 4f
+        val cellH = 6.0f
+        val rowStep = (68f - cellH) / 8f
         for (r in 0 until 9) {
+            val y = INK_T + r * rowStep
             for (col in 0 until 5) {
                 if (grid[r][col] == '1') {
-                    val x = 2f + col * 6f
-                    val y = 3f + r * 8f
+                    val x = INK_L + col * colStep
                     if (shadow != null && !ghostAll) {
                         p.color = shadow
-                        c.drawRect(x + 1f, y + 1f, x + 5f, y + 7f, p)
+                        c.drawRect(x + 1f, y + 1f, x + cellW + 1f, y + cellH + 1f, p)
                     }
                     p.color = ink
-                    c.drawRect(x, y, x + 4f, y + 6f, p)
+                    c.drawRect(x, y, x + cellW, y + cellH, p)
                 }
             }
         }
         return bmp
     }
 
-    /** Bold graphic-novel / comic pop-art digits with punchy hard offset color shadow! */
+    /** Bold graphic-novel / comic pop-art digits with punchy hard offset color shadow (exact 27x68px box). */
     private fun renderComicBoldTime(d: Int, ink: Int, core: Int, shadow: Int?, ghostAll: Boolean): Bitmap {
         val bmp = Bitmap.createBitmap(32, 76, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
+        val sw = 7f
         val p = Paint().apply {
             isAntiAlias = false
             style = Paint.Style.STROKE
-            strokeWidth = 7.5f
+            strokeWidth = sw
             strokeCap = Paint.Cap.SQUARE
             strokeJoin = Paint.Join.BEVEL
         }
-        val path = buildGeometricSansPath(if (ghostAll) 8 else d, radius = 4f)
-        // Hard 3px comic-book cyan/magenta pop shadow!
+        val path = buildExactArcDigitPath(if (ghostAll) 8 else d, sw, Paint.Cap.SQUARE, roundness = 0.55f, serifOne = true)
+        // Hard 2.5px comic-book cyan/magenta pop shadow (fits cleanly inside 32x76 with zero clipping)
         if (shadow != null && !ghostAll) {
             p.color = shadow
-            c.save(); c.translate(3f, 3f); c.drawPath(path, p); c.restore()
+            c.save(); c.translate(2.5f, 2.5f); c.drawPath(path, p); c.restore()
         }
         p.color = ink
         c.drawPath(path, p)
-        // Crisp inner comic highlight accent
         if (!ghostAll && core != ink) {
             p.color = core
-            p.strokeWidth = 2.5f
+            p.strokeWidth = 2.4f
             c.drawPath(path, p)
         }
         return bmp
     }
 
-    private fun buildGeometricSansPath(num: Int, radius: Float): Path {
+    /**
+     * Exact arc-based stroked digit geometry (0..9) where EVERY single digit's outer stroke
+     * lands identically on [INK_L..INK_R] x [INK_T..INK_B] = 27x68px (zero Bezier undershoot,
+     * zero BUTT-cap shortening, zero horizontal overflow).
+     */
+    private fun buildExactArcDigitPath(
+        num: Int,
+        strokeWidth: Float,
+        cap: Paint.Cap,
+        roundness: Float,
+        serifOne: Boolean,
+    ): Path {
+        val half = strokeWidth * 0.5f
+        val l = INK_L + half
+        val r = INK_R - half
+        val t = INK_T + half
+        val b = INK_B - half
+        val m = (t + b) * 0.5f
+        val w = r - l
+        val cx = (l + r) * 0.5f
+        val rad = (w * 0.5f * roundness).coerceIn(3f, w * 0.5f)
+        // For Cap.BUTT, open endpoints don't add `half` beyond the coordinate; compensate so outer ink still reaches INK_T/INK_B
+        val buttExt = if (cap == Paint.Cap.BUTT) half else 0f
+
         val path = Path()
-        val l = 5f; val r = 27f
-        val t = 6f; val m = 37f; val b = 69f
         when (num) {
-            0 -> path.addRoundRect(RectF(l, t, r, b), radius, radius, Path.Direction.CW)
+            0 -> path.addRoundRect(RectF(l, t, r, b), rad, rad * 1.15f, Path.Direction.CW)
+
             1 -> {
-                path.moveTo(9f, 16f); path.lineTo(18f, t); path.lineTo(18f, b)
+                val stemX = if (serifOne) cx + 0.5f else cx + 1.5f
+                // Separate vertical stem so top & bottom hit exact INK_T..INK_B under all Join/Cap styles
+                path.moveTo(stemX, t - buttExt)
+                path.lineTo(stemX, b + buttExt)
+                path.moveTo(l + 2.5f, t + 10f)
+                path.lineTo(stemX, t + 1f)
+                if (serifOne) {
+                    path.moveTo(l + 1.5f, b)
+                    path.lineTo(r - 1.5f, b)
+                }
             }
+
             2 -> {
-                path.moveTo(l, 19f); path.cubicTo(l, t, r, t, r, 19f)
-                path.lineTo(r, 28f); path.lineTo(l, 56f); path.lineTo(l, b); path.lineTo(r, b)
+                // Exact top arch tangent to y=t (never undershoots!), crisp diagonal to full-width bottom bar at y=b
+                val archH = 26f
+                path.arcTo(RectF(l, t, r, t + archH), 195f, 185f, true)
+                path.lineTo(l, b - 4f)
+                path.lineTo(l, b)
+                path.lineTo(r + buttExt, b)
             }
+
             3 -> {
-                path.moveTo(l + 1f, 14f)
-                path.cubicTo(l + 2f, t, r, t, r, 19f)
-                path.cubicTo(r, 31f, 20f, m, 12f, m)
-                path.cubicTo(20f, m, r, 44f, r, 55f)
-                path.cubicTo(r, b, l + 2f, b, l + 1f, 60f)
+                // Exact symmetric upper & lower elliptical arcs tangent to y=t, y=m, y=b — identical height to 0 and 8
+                path.arcTo(RectF(l, t, r, m), 200f, 250f, true)
+                path.lineTo(cx - 2f, m)
+                path.moveTo(cx, m)
+                path.arcTo(RectF(l, m, r, b), 270f, 250f, false)
             }
+
             4 -> {
-                path.moveTo(23f, b); path.lineTo(23f, t); path.lineTo(l, 48f); path.lineTo(r + 1f, 48f)
+                // Separate vertical right stem so top & bottom hit exact INK_T..INK_B under all Join/Cap styles
+                val stemX = r - 3.5f
+                path.moveTo(stemX, t - buttExt)
+                path.lineTo(stemX, b + buttExt)
+                path.moveTo(stemX - 0.5f, t + 1f)
+                path.lineTo(l, m + 10f)
+                path.lineTo(r + buttExt, m + 10f)
             }
+
             5 -> {
-                path.moveTo(r, t); path.lineTo(l + 1f, t); path.lineTo(l, 34f)
-                path.lineTo(r - 6f, 34f)
-                path.cubicTo(r, 34f, r, 44f, r, 52f)
-                path.cubicTo(r, b, l + 4f, b, l, 62f)
+                // Crisp top bar at y=t + exact lower elliptical belly tangent to y=b!
+                path.moveTo(r + buttExt, t)
+                path.lineTo(l, t)
+                path.lineTo(l, m - 4f)
+                path.lineTo(cx, m - 4f)
+                path.arcTo(RectF(l, m - 4f, r, b), 270f, 245f, false)
             }
+
             6 -> {
-                // Smooth curved top arch descending into the bottom bowl (no flat top, no protruding leg!)
-                path.moveTo(r - 2f, 14f)
-                path.cubicTo(r - 4f, t, l, t, l, 26f)
-                path.lineTo(l, 52f)
-                path.addRoundRect(RectF(l, 35f, r, b), radius * 0.85f, radius * 0.85f, Path.Direction.CW)
+                // Smooth top arch tangent to y=t descending straight into closed bottom bowl tangent to y=b!
+                path.arcTo(RectF(l, t, r, t + 30f), 335f, -155f, true)
+                path.lineTo(l, b - rad)
+                path.addRoundRect(RectF(l, m - 3f, r, b), rad, rad * 1.1f, Path.Direction.CW)
             }
+
             7 -> {
-                path.moveTo(l, t); path.lineTo(r, t); path.lineTo(12f, b)
+                // Crisp top bar at y=t + clean diagonal down to exact y=b
+                path.moveTo(l - buttExt, t)
+                path.lineTo(r, t)
+                path.lineTo(cx - 3.5f, b + buttExt)
             }
+
             8 -> {
-                path.addRoundRect(RectF(l + 1f, t, r - 1f, m), radius * 0.7f, radius * 0.7f, Path.Direction.CW)
-                path.addRoundRect(RectF(l, m, r, b), radius * 0.75f, radius * 0.75f, Path.Direction.CW)
+                path.addRoundRect(RectF(l + 0.8f, t, r - 0.8f, m), rad * 0.85f, rad * 0.9f, Path.Direction.CW)
+                path.addRoundRect(RectF(l, m, r, b), rad * 0.9f, rad * 0.95f, Path.Direction.CW)
             }
+
             9 -> {
-                // Clean symmetric mirror of '6' (no protruding bottom-right corner!)
-                path.addRoundRect(RectF(l, t, r, 40f), radius * 0.85f, radius * 0.85f, Path.Direction.CW)
-                path.moveTo(r, 23f)
-                path.lineTo(r, 49f)
-                path.cubicTo(r, b, l + 4f, b, l + 2f, 61f)
+                // Exact symmetric mirror of 6: closed top bowl tangent to y=t + smooth descending tail tangent to y=b!
+                path.addRoundRect(RectF(l, t, r, m + 3f), rad, rad * 1.1f, Path.Direction.CW)
+                path.moveTo(r, t + rad)
+                path.lineTo(r, b - 15f)
+                path.arcTo(RectF(l, b - 30f, r, b), 0f, 155f, false)
             }
         }
         return path

@@ -26,6 +26,7 @@ class Band9BootReceiver : BroadcastReceiver() {
         if (action != Intent.ACTION_BOOT_COMPLETED && action != Intent.ACTION_MY_PACKAGE_REPLACED) return
 
         val prefs = AppPrefs(context)
+        com.pimentel.band9uploader.features.CalendarSyncManager.rescheduleDailySlots(context, prefs)
         if (!prefs.backgroundServiceEnabled || prefs.mac.isBlank() || prefs.authKey.isBlank()) return
 
         val hasCompanion = rearmCompanionPresence(context, prefs.mac)

@@ -23,6 +23,7 @@ import androidx.core.content.ContextCompat
 import com.pimentel.band9uploader.MainActivity
 import com.pimentel.band9uploader.R
 import com.pimentel.band9uploader.features.AppPrefs
+import com.pimentel.band9uploader.features.CalendarSyncManager
 import com.pimentel.band9uploader.features.CallMonitor
 import com.pimentel.band9uploader.features.CoarseLocationHelper
 import com.pimentel.band9uploader.features.MediaBridge
@@ -66,6 +67,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
         const val ACTION_STOP_FIND = "com.pimentel.band9uploader.ACTION_STOP_FIND"
         const val ACTION_CONNECT_FROM_PRESENCE = "com.pimentel.band9uploader.ACTION_CONNECT_FROM_PRESENCE"
         const val ACTION_AUTO_RECONNECT_BOOT = "com.pimentel.band9uploader.ACTION_AUTO_RECONNECT_BOOT"
+        const val ACTION_CALENDAR_SCHEDULED_SYNC = "com.pimentel.band9uploader.ACTION_CALENDAR_SCHEDULED_SYNC"
         const val EXTRA_MAC = "extra_mac"
 
         @Volatile
@@ -89,6 +91,8 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
     private lateinit var mediaBridge: MediaBridge
     private lateinit var callMonitor: CallMonitor
     private lateinit var phoneFinder: PhoneFinder
+    private lateinit var calendarSyncManager: CalendarSyncManager
+    private var lastSyncedCalendarEvents: List<XiaomiProto.CalendarEventItem>? = null
 
     private val uiObservers = CopyOnWriteArraySet<UiObserver>()
 
@@ -191,6 +195,14 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
             },
             onLog = { onLog(it) },
         )
+        calendarSyncManager = CalendarSyncManager(
+            context = this,
+            onEventsChanged = {
+                if (prefs.calendarEnabled && bleClient.isAuthenticated) {
+                    syncCalendarNow(force = false)
+                }
+            },
+        )
 
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_TIMEZONE_CHANGED)
@@ -234,6 +246,15 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
                         passiveAutoConnect = true,
                         companionOsManaged = hasCompanionAssociationFor(mac),
                     )
+                }
+                return START_STICKY
+            }
+            ACTION_CALENDAR_SCHEDULED_SYNC -> {
+                // Re-arm next day's inexact windows and sync if connected
+                CalendarSyncManager.rescheduleDailySlots(this, prefs)
+                if (prefs.calendarEnabled && bleClient.isAuthenticated) {
+                    onLog("Calendário: sincronização agendada disparada.")
+                    syncCalendarNow(force = true)
                 }
                 return START_STICKY
             }
@@ -284,6 +305,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
         phoneFinder.stop()
         mediaBridge.stop()
         callMonitor.stop()
+        calendarSyncManager.stop()
         if (receiversRegistered) {
             try {
                 unregisterReceiver(systemReceiver)
@@ -315,6 +337,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
         phoneFinder.stop()
         mediaBridge.stop()
         callMonitor.stop()
+        calendarSyncManager.stop()
         bleClient.disconnect()
         stopForeground(STOP_FOREGROUND_REMOVE)
     }
@@ -332,6 +355,41 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
         if (bleClient.isAuthenticated) {
             if (prefs.musicEnabled) mediaBridge.start() else mediaBridge.stop()
             if (prefs.callsEnabled) callMonitor.start() else callMonitor.stop()
+            if (prefs.calendarEnabled) calendarSyncManager.start() else calendarSyncManager.stop()
+        }
+        CalendarSyncManager.rescheduleDailySlots(this, prefs)
+    }
+
+    fun syncCalendarNow(force: Boolean = true) {
+        if (!prefs.calendarEnabled) {
+            lastSyncedCalendarEvents = null
+            if (bleClient.isAuthenticated) {
+                bleClient.sendCalendarEvents(emptyList(), disabled = true)
+            }
+            prefs.lastCalendarSummary = "Sincronização de calendário desativada."
+            notifyUiState()
+            return
+        }
+        if (!CalendarSyncManager.hasCalendarPermission(this)) {
+            onLog("Calendário: conceda permissão de leitura da Agenda (READ_CALENDAR).")
+            return
+        }
+        weatherExecutor.execute {
+            val events = CalendarSyncManager.queryUpcomingEvents(this)
+            if (!force && events == lastSyncedCalendarEvents) {
+                return@execute
+            }
+            lastSyncedCalendarEvents = events
+            val ts = timeFmt.format(Date())
+            prefs.lastCalendarSummary = "${events.size} eventos (próx. 7 dias) · sincronizado às $ts"
+            mainHandler.post {
+                if (bleClient.isAuthenticated) {
+                    bleClient.sendCalendarEvents(events, disabled = false)
+                } else {
+                    onLog("Calendário lido (${events.size} eventos); será enviado ao conectar.")
+                }
+                notifyUiState()
+            }
         }
     }
 
@@ -439,6 +497,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
             // Start event-driven OS bridges ONLY while connected!
             if (prefs.musicEnabled) mediaBridge.start()
             if (prefs.callsEnabled) callMonitor.start()
+            if (prefs.calendarEnabled) calendarSyncManager.start()
             // Single clean post-auth sync burst (event-driven, zero polling!)
             bleClient.syncTime()
             bleClient.requestBatteryAndInfo()
@@ -449,10 +508,15 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
             if (prefs.weatherEnabled && (prefs.hasWeatherCity() || prefs.weatherAutoLocation)) {
                 refreshWeatherNow(forceNetwork = false)
             }
+            if (prefs.calendarEnabled && CalendarSyncManager.hasCalendarPermission(this)) {
+                syncCalendarNow(force = false)
+            }
+            CalendarSyncManager.rescheduleDailySlots(this, prefs)
         } else if (state == Band9BleClient.State.DISCONNECTED || state == Band9BleClient.State.WAITING_RECONNECT) {
             // Unregister listeners while disconnected so the phone sleeps with zero overhead
             mediaBridge.stop()
             callMonitor.stop()
+            calendarSyncManager.stop()
             if (state == Band9BleClient.State.WAITING_RECONNECT && detail == "Aguardando Companion OS") {
                 stopForeground(STOP_FOREGROUND_REMOVE)
             }

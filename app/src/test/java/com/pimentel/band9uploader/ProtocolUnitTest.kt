@@ -212,6 +212,36 @@ class ProtocolUnitTest {
         assertEquals(0.0, zeroKm, 0.001)
         val travelKm = com.pimentel.band9uploader.features.CoarseLocationHelper.distanceKm(-12.9714, -38.5014, -12.8944, -38.3272)
         assertTrue("Expected ~20km between Salvador and Lauro de Freitas, got $travelKm", travelKm in 15.0..28.0)
+
+        // 6. Calendar sync protobuf check (wear_calendar.proto: type=12, subtype=1, field 14 -> calendarSync=2)
+        val calPacket = XiaomiProto.buildCalendarSync(
+            events = listOf(
+                XiaomiProto.CalendarEventItem(
+                    title = "Daily Standup",
+                    description = "Sprint review",
+                    location = "Meet",
+                    startEpochSec = 1_764_850_000L,
+                    endEpochSec = 1_764_853_600L,
+                    allDay = false,
+                    notifyMinutesBefore = 15,
+                )
+            ),
+            disabled = false,
+        )
+        val calTop = XiaomiProto.parseFields(calPacket)
+        assertEquals(XiaomiProto.TYPE_CALENDAR, calTop.first { it.number == 1 }.varint.toInt())
+        assertEquals(XiaomiProto.CALENDAR_SET, calTop.first { it.number == 2 }.varint.toInt())
+        val calPayload = XiaomiProto.parseFields(calTop.first { it.number == 14 }.bytes!!)
+        val calList = XiaomiProto.parseFields(calPayload.first { it.number == 2 }.bytes!!)
+        val evFields = XiaomiProto.parseFields(calList.first { it.number == 1 }.bytes!!)
+        assertEquals("Daily Standup", evFields.first { it.number == 1 }.bytes!!.toString(Charsets.UTF_8))
+        assertEquals(1_764_850_000L, evFields.first { it.number == 4 }.varint)
+        assertEquals(15L, evFields.first { it.number == 7 }.varint)
+
+        val calDisabled = XiaomiProto.buildCalendarSync(emptyList(), disabled = true)
+        val calDisPayload = XiaomiProto.parseFields(XiaomiProto.parseFields(calDisabled).first { it.number == 14 }.bytes!!)
+        val calDisList = XiaomiProto.parseFields(calDisPayload.first { it.number == 2 }.bytes!!)
+        assertEquals(1L, calDisList.first { it.number == 2 }.varint)
     }
 
     @Test

@@ -32,6 +32,8 @@ class Band9NotificationListener : NotificationListenerService() {
     private val recentDedup = ConcurrentHashMap<String, Long>()
     private val keyToUid = ConcurrentHashMap<String, Int>()
     private val uidToKey = ConcurrentHashMap<Int, String>()
+    private val appLabelCache = ConcurrentHashMap<String, String>()
+    private val trackedKeyOrder = ArrayDeque<String>()
 
     private var sharedPrefs: SharedPreferences? = null
     @Volatile
@@ -101,8 +103,17 @@ class Band9NotificationListener : NotificationListenerService() {
 
         val appName = resolveAppLabel(pkg)
         val uid = (sbn.key.hashCode() and 0x7FFFFFFF).let { if (it == 0) 1 else it }
-        keyToUid[sbn.key] = uid
-        uidToKey[uid] = sbn.key
+        synchronized(trackedKeyOrder) {
+            if (!keyToUid.containsKey(sbn.key)) {
+                trackedKeyOrder.addLast(sbn.key)
+                while (trackedKeyOrder.size > 150) {
+                    val oldestKey = trackedKeyOrder.removeFirst()
+                    keyToUid.remove(oldestKey)?.let { uidToKey.remove(it) }
+                }
+            }
+            keyToUid[sbn.key] = uid
+            uidToKey[uid] = sbn.key
+        }
 
         Band9CompanionService.instance?.forwardNotification(
             uid = uid,
@@ -139,12 +150,13 @@ class Band9NotificationListener : NotificationListenerService() {
         }
     }
 
-    private fun resolveAppLabel(pkg: String): String {
-        return try {
-            val pm = packageManager
-            pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
-        } catch (_: Exception) {
-            pkg
+    private fun resolveAppLabel(pkg: String): String =
+        appLabelCache.getOrPut(pkg) {
+            try {
+                val pm = packageManager
+                pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+            } catch (_: Exception) {
+                pkg
+            }
         }
-    }
 }

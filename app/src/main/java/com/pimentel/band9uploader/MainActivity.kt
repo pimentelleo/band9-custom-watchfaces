@@ -101,6 +101,12 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
     private lateinit var btnSearchCity: MaterialButton
     private lateinit var tvWeatherSummary: TextView
     private lateinit var btnSendWeatherNow: MaterialButton
+    private lateinit var swEnableCalendar: MaterialSwitch
+    private lateinit var swCalendarSchedule: MaterialSwitch
+    private lateinit var btnCalendarSlot1: MaterialButton
+    private lateinit var btnCalendarSlot2: MaterialButton
+    private lateinit var tvCalendarSummary: TextView
+    private lateinit var btnSyncCalendarNow: MaterialButton
     private lateinit var btnAddAlarm: MaterialButton
     private lateinit var btnRefreshAlarms: MaterialButton
     private lateinit var containerAlarms: LinearLayout
@@ -171,6 +177,14 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         } else if (grants.containsKey(Manifest.permission.ACCESS_COARSE_LOCATION)) {
             prefs.weatherAutoLocation = false
             swWeatherAutoLocation.isChecked = false
+        }
+        if (grants[Manifest.permission.READ_CALENDAR] == true) {
+            prefs.calendarEnabled = true
+            swEnableCalendar.isChecked = true
+            service?.syncCalendarNow(force = true)
+        } else if (grants.containsKey(Manifest.permission.READ_CALENDAR)) {
+            prefs.calendarEnabled = false
+            swEnableCalendar.isChecked = false
         }
         service?.refreshPermissionsDependentBridges()
         refreshPermissionStatus()
@@ -288,6 +302,12 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         btnSearchCity = findViewById(R.id.btnSearchCity)
         tvWeatherSummary = findViewById(R.id.tvWeatherSummary)
         btnSendWeatherNow = findViewById(R.id.btnSendWeatherNow)
+        swEnableCalendar = findViewById(R.id.swEnableCalendar)
+        swCalendarSchedule = findViewById(R.id.swCalendarSchedule)
+        btnCalendarSlot1 = findViewById(R.id.btnCalendarSlot1)
+        btnCalendarSlot2 = findViewById(R.id.btnCalendarSlot2)
+        tvCalendarSummary = findViewById(R.id.tvCalendarSummary)
+        btnSyncCalendarNow = findViewById(R.id.btnSyncCalendarNow)
         btnAddAlarm = findViewById(R.id.btnAddAlarm)
         btnRefreshAlarms = findViewById(R.id.btnRefreshAlarms)
         containerAlarms = findViewById(R.id.containerAlarms)
@@ -343,8 +363,11 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         swEnableWeather.isChecked = prefs.weatherEnabled
         swWeatherAutoLocation.isChecked = prefs.weatherAutoLocation
         if (etWeatherCity.text.isNullOrBlank()) etWeatherCity.setText(prefs.weatherCity)
+        swEnableCalendar.isChecked = prefs.calendarEnabled
+        swCalendarSchedule.isChecked = prefs.calendarScheduleEnabled
         updatePickAppsLabel()
         updateWeatherLabel()
+        updateCalendarLabel()
     }
 
     private fun setupListeners() {
@@ -425,6 +448,41 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
 
         btnSearchCity.setOnClickListener { searchWeatherCity() }
         btnSendWeatherNow.setOnClickListener { service?.refreshWeatherNow(forceNetwork = true) }
+
+        swEnableCalendar.setOnCheckedChangeListener { _, checked ->
+            if (checked) {
+                if (!hasPerm(Manifest.permission.READ_CALENDAR)) {
+                    permissionLauncher.launch(arrayOf(Manifest.permission.READ_CALENDAR))
+                } else {
+                    prefs.calendarEnabled = true
+                    service?.refreshPermissionsDependentBridges()
+                    service?.syncCalendarNow(force = true)
+                    refreshAllUi()
+                }
+            } else {
+                prefs.calendarEnabled = false
+                service?.refreshPermissionsDependentBridges()
+                service?.syncCalendarNow(force = true)
+                refreshAllUi()
+            }
+        }
+        swCalendarSchedule.setOnCheckedChangeListener { _, checked ->
+            prefs.calendarScheduleEnabled = checked
+            service?.refreshPermissionsDependentBridges()
+            updateCalendarLabel()
+        }
+        btnCalendarSlot1.setOnClickListener { pickCalendarSlotTime(slot = 1) }
+        btnCalendarSlot2.setOnClickListener { pickCalendarSlotTime(slot = 2) }
+        btnSyncCalendarNow.setOnClickListener {
+            if (!hasPerm(Manifest.permission.READ_CALENDAR)) {
+                permissionLauncher.launch(arrayOf(Manifest.permission.READ_CALENDAR))
+            } else {
+                prefs.calendarEnabled = true
+                swEnableCalendar.isChecked = true
+                service?.syncCalendarNow(force = true)
+            }
+        }
+
         btnAddAlarm.setOnClickListener { showAddAlarmDialog() }
         btnRefreshAlarms.setOnClickListener { service?.bleClient?.requestAlarms() }
 
@@ -810,6 +868,32 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         btnPickApps.text = "Apps permitidos (${prefs.allowedPackages.size})"
     }
 
+    private fun pickCalendarSlotTime(slot: Int) {
+        val cur = if (slot == 1) prefs.calendarSlot1Minutes else prefs.calendarSlot2Minutes
+        TimePickerDialog(this, { _, hour, minute ->
+            val mins = hour * 60 + minute
+            if (slot == 1) prefs.calendarSlot1Minutes = mins else prefs.calendarSlot2Minutes = mins
+            com.pimentel.band9uploader.features.CalendarSyncManager.rescheduleDailySlots(this, prefs)
+            updateCalendarLabel()
+            toast("Horário $slot atualizado para %02d:%02d ✓".format(Locale.US, hour, minute))
+        }, cur / 60, cur % 60, true).show()
+    }
+
+    private fun updateCalendarLabel() {
+        val t1 = com.pimentel.band9uploader.features.CalendarSyncManager.formatMinutes(prefs.calendarSlot1Minutes)
+        val t2 = com.pimentel.band9uploader.features.CalendarSyncManager.formatMinutes(prefs.calendarSlot2Minutes)
+        btnCalendarSlot1.text = "Horário 1: $t1"
+        btnCalendarSlot2.text = "Horário 2: $t2"
+        btnCalendarSlot1.isEnabled = prefs.calendarEnabled && prefs.calendarScheduleEnabled
+        btnCalendarSlot2.isEnabled = prefs.calendarEnabled && prefs.calendarScheduleEnabled
+        swCalendarSchedule.isEnabled = prefs.calendarEnabled
+        tvCalendarSummary.text = when {
+            !prefs.calendarEnabled -> "Calendário desativado."
+            prefs.lastCalendarSummary.isNotBlank() -> prefs.lastCalendarSummary
+            else -> "Ativo (ao conectar, em alterações e às $t1 / $t2)."
+        }
+    }
+
     private fun updateWeatherLabel() {
         val summary = when {
             prefs.lastWeatherSummary.isNotBlank() -> prefs.lastWeatherSummary
@@ -891,6 +975,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         }
 
         updateWeatherLabel()
+        updateCalendarLabel()
         renderAlarms(s?.installedAlarms.orEmpty())
         renderWatchfaces(s?.installedWatchfaces.orEmpty())
     }

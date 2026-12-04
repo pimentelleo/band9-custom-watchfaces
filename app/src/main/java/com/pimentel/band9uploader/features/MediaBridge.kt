@@ -41,10 +41,16 @@ class MediaBridge(
     private var activeController: MediaController? = null
     private var started = false
     private var lastEmittedKey = ""
+    private var lastRawPbState: Int = PlaybackState.STATE_NONE
+    private val appLabelCache = HashMap<String, String>()
     private val debouncedEmit = Runnable { emitCurrent(force = false) }
 
     private val controllerCallback = object : MediaController.Callback() {
         override fun onPlaybackStateChanged(state: PlaybackState?) {
+            // Fast-path skip noisy position-only ticks (Spotify/YouTube) when play/pause state didn't change
+            val rawState = state?.state ?: PlaybackState.STATE_NONE
+            if (rawState == lastRawPbState) return
+            lastRawPbState = rawState
             // Debounce 150ms to coalesce track-transition / buffering bursts into 1 BLE packet
             mainHandler.removeCallbacks(debouncedEmit)
             mainHandler.postDelayed(debouncedEmit, 150L)
@@ -189,14 +195,16 @@ class MediaBridge(
         } catch (_: Exception) {
         }
         activeController = null
+        lastRawPbState = PlaybackState.STATE_NONE
     }
 
-    private fun resolveAppLabel(pkg: String): String {
-        return try {
-            val pm = context.packageManager
-            pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
-        } catch (_: Exception) {
-            pkg
+    private fun resolveAppLabel(pkg: String): String =
+        appLabelCache.getOrPut(pkg) {
+            try {
+                val pm = context.packageManager
+                pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+            } catch (_: Exception) {
+                pkg
+            }
         }
-    }
 }

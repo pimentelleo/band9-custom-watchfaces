@@ -50,6 +50,8 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
     }
 
     private val worker = Executors.newSingleThreadExecutor()
+    private val previewHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val debouncedPreviewRunnable = Runnable { renderLivePreview() }
     private var service: Band9CompanionService? = null
     private var serviceBound = false
 
@@ -144,6 +146,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
 
     override fun onDestroy() {
         super.onDestroy()
+        previewHandler.removeCallbacks(debouncedPreviewRunnable)
         worker.shutdownNow()
         if (serviceBound) {
             service?.removeUiObserver(this)
@@ -251,16 +254,20 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         etStudioTitle.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                if (!programmaticTextUpdate) userEditedTitle = true
-                renderLivePreview()
+                if (!programmaticTextUpdate) {
+                    userEditedTitle = true
+                    scheduleDebouncedPreview()
+                }
             }
             override fun afterTextChanged(s: Editable?) {}
         })
         etStudioSubtitle.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                if (!programmaticTextUpdate) userEditedSubtitle = true
-                renderLivePreview()
+                if (!programmaticTextUpdate) {
+                    userEditedSubtitle = true
+                    scheduleDebouncedPreview()
+                }
             }
             override fun afterTextChanged(s: Editable?) {}
         })
@@ -354,6 +361,11 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         enableAnimation = swStudioAnim.isChecked && customPhoto == null,
         customPhoto = customPhoto,
     )
+
+    private fun scheduleDebouncedPreview() {
+        previewHandler.removeCallbacks(debouncedPreviewRunnable)
+        previewHandler.postDelayed(debouncedPreviewRunnable, 120L)
+    }
 
     private fun renderLivePreview() {
         val cfg = currentConfig()

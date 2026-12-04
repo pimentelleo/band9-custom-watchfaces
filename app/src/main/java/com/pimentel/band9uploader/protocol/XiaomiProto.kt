@@ -24,6 +24,7 @@ object XiaomiProto {
     const val TYPE_NOTIFICATION = 7
     const val TYPE_FITNESS = 8
     const val TYPE_WEATHER = 10
+    const val TYPE_CALENDAR = 12
     const val TYPE_CLOCK = 17
     const val TYPE_MEDIA = 18
     const val TYPE_MASS = 22
@@ -66,6 +67,9 @@ object XiaomiProto {
     const val WEATHER_SET_LOCATIONS = 6
     const val WEATHER_ADD_CITY_KEY = 7
     const val WEATHER_SET_CONFIG = 10
+
+    // Calendar IDs (wear_calendar.proto: type=12, subtype=1, Command field=14)
+    const val CALENDAR_SET = 1
 
     // Clock (Alarm) IDs
     const val CLOCK_GET_LIST = 0
@@ -677,6 +681,43 @@ object XiaomiProto {
                                 writeString(1, h.windDirDeg.toString())
                                 writeSint32(2, h.windBeaufort)
                             }
+                        }
+                    }
+                }
+            }
+        }
+        .toByteArray()
+
+    // =========================================================================
+    // Builders — Calendar Events (type=12, subtype=1, field=14, wear_calendar.proto)
+    // =========================================================================
+    data class CalendarEventItem(
+        val title: String,
+        val description: String,
+        val location: String,
+        val startEpochSec: Long,
+        val endEpochSec: Long,
+        val allDay: Boolean,
+        val notifyMinutesBefore: Int,
+    )
+
+    fun buildCalendarSync(events: List<CalendarEventItem>, disabled: Boolean = false): ByteArray = Writer()
+        .writeVarint(1, TYPE_CALENDAR)
+        .writeVarint(2, CALENDAR_SET)
+        .writeMessage(14) { // Calendar
+            writeMessage(2) { // CalendarInfo.List
+                if (disabled) {
+                    writeBool(2, true)
+                } else {
+                    for (ev in events.take(50)) {
+                        writeMessage(1) { // CalendarInfo
+                            writeString(1, ev.title)
+                            writeString(2, ev.description)
+                            writeString(3, ev.location)
+                            writeVarint(4, ev.startEpochSec)
+                            writeVarint(5, ev.endEpochSec)
+                            writeBool(6, ev.allDay)
+                            writeVarint(7, ev.notifyMinutesBefore)
                         }
                     }
                 }
