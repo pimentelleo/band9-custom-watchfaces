@@ -23,8 +23,6 @@ import android.os.IBinder
 import android.os.ParcelUuid
 import android.provider.OpenableColumns
 import android.provider.Settings
-import android.text.Editable
-import android.text.TextWatcher
 import android.view.View
 import android.widget.ArrayAdapter
 import android.widget.Button
@@ -46,6 +44,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.google.android.material.tabs.TabLayout
+import com.pimentel.band9uploader.features.AppPickerDialog
 import com.pimentel.band9uploader.features.AppPrefs
 import com.pimentel.band9uploader.features.WeatherClient
 import com.pimentel.band9uploader.n69.N69Watchface
@@ -76,6 +75,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
     private lateinit var btnConnect: Button
     private lateinit var btnDisconnect: Button
     private lateinit var btnCompanionAssociate: Button
+    private lateinit var btnOpenOnboarding: Button
     private lateinit var btnSyncFitness: Button
     private lateinit var tvFitnessStats: TextView
     private lateinit var btnSyncTime: Button
@@ -182,6 +182,12 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         }
         prefs = AppPrefs(this)
 
+        if (!prefs.onboardingDone) {
+            startActivity(Intent(this, OnboardingActivity::class.java))
+            finish()
+            return
+        }
+
         bindViews()
         applyEdgeToEdgeInsets()
         setupTabs()
@@ -243,6 +249,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         btnConnect = findViewById(R.id.btnConnect)
         btnDisconnect = findViewById(R.id.btnDisconnect)
         btnCompanionAssociate = findViewById(R.id.btnCompanionAssociate)
+        btnOpenOnboarding = findViewById(R.id.btnOpenOnboarding)
         btnSyncFitness = findViewById(R.id.btnSyncFitness)
         tvFitnessStats = findViewById(R.id.tvFitnessStats)
         btnSyncTime = findViewById(R.id.btnSyncTime)
@@ -339,6 +346,10 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
             associateCompanionWatch()
         }
 
+        btnOpenOnboarding.setOnClickListener {
+            startActivity(Intent(this, OnboardingActivity::class.java))
+        }
+
         btnSyncFitness.setOnClickListener { service?.bleClient?.requestBasicFitness() }
         btnSyncTime.setOnClickListener { service?.bleClient?.syncTime() }
         btnFindBand.setOnClickListener { service?.bleClient?.findBand(true) }
@@ -428,70 +439,9 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
     // Dialogs — App Notification Filter, Weather City, New Alarm, BLE Scan
     // =========================================================================
     private fun showAppFilterDialog() {
-        val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val resolved = packageManager.queryIntentActivities(launcherIntent, 0)
-        data class AppEntry(val label: String, val pkg: String)
-
-        val allApps = resolved
-            .mapNotNull { it.activityInfo?.packageName?.let { p -> AppEntry(it.loadLabel(packageManager).toString(), p) } }
-            .filter { it.pkg != packageName }
-            .distinctBy { it.pkg }
-            .sortedBy { it.label.lowercase() }
-
-        val selected = prefs.allowedPackages.toMutableSet()
-
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(32, 16, 32, 8)
+        AppPickerDialog.show(this, prefs) {
+            updatePickAppsLabel()
         }
-        val searchBox = EditText(this).apply { hint = "Filtrar por nome ou pacote..." }
-        val scroll = ScrollView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 820)
-        }
-        val listLayout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        scroll.addView(listLayout)
-        root.addView(searchBox)
-        root.addView(scroll)
-
-        fun renderList(query: String) {
-            listLayout.removeAllViews()
-            val q = query.trim().lowercase()
-            val filtered = allApps
-                .filter { q.isEmpty() || it.label.lowercase().contains(q) || it.pkg.lowercase().contains(q) }
-                .sortedWith(compareByDescending<AppEntry> { selected.contains(it.pkg) }.thenBy { it.label.lowercase() })
-            for (app in filtered) {
-                val cb = CheckBox(this).apply {
-                    text = "${app.label}\n${app.pkg}"
-                    isChecked = selected.contains(app.pkg)
-                    setOnCheckedChangeListener { _, isChecked ->
-                        if (isChecked) selected.add(app.pkg) else selected.remove(app.pkg)
-                    }
-                }
-                listLayout.addView(cb)
-            }
-        }
-
-        searchBox.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = renderList(s?.toString().orEmpty())
-            override fun afterTextChanged(s: Editable?) {}
-        })
-        renderList("")
-
-        AlertDialog.Builder(this)
-            .setTitle("Apps permitidos (${allApps.size} encontrados)")
-            .setView(root)
-            .setPositiveButton("Salvar") { _, _ ->
-                prefs.allowedPackages = selected
-                updatePickAppsLabel()
-                toast("${selected.size} apps salvos no filtro.")
-            }
-            .setNeutralButton("Limpar todos") { _, _ ->
-                prefs.allowedPackages = emptySet()
-                updatePickAppsLabel()
-            }
-            .setNegativeButton("Cancelar", null)
-            .show()
     }
 
     private fun searchWeatherCity() {

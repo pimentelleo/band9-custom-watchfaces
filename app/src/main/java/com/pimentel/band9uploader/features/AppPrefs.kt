@@ -61,5 +61,9 @@ class AppPrefs(context: Context) {
         get() = sp.getLong("weather_last_ms", 0L)
         set(v) = sp.edit().putLong("weather_last_ms", v).apply()
 
+    var onboardingDone: Boolean
+        get() = sp.getBoolean("onboarding_done", false)
+        set(v) = sp.edit().putBoolean("onboarding_done", v).apply()
+
     fun hasWeatherCity(): Boolean = weatherCity.isNotBlank() && (weatherLat != 0.0 || weatherLon != 0.0)
 }
