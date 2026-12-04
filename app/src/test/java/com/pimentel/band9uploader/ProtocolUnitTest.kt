@@ -242,8 +242,8 @@ class ProtocolUnitTest {
         assertTrue(com.pimentel.band9uploader.n69.Dial15LiveHook.canPatch(fakeBin))
         assertTrue(com.pimentel.band9uploader.n69.Dial15LiveHook.applyInPlace(fakeBin, 0xFF181F16.toInt()))
         assertEquals(0xF8, fakeBin[0x1000 + 0x43C2].toInt() and 0xFF)
-        assertEquals(0x00000363, bb.getInt(0x1000 + 0x5800))
-        assertEquals(0x00000E49, bb.getInt(0x1000 + 0x4EA4))
+        assertEquals(0x00000365, bb.getInt(0x1000 + 0x5800))
+        assertEquals(0x00000E4B, bb.getInt(0x1000 + 0x4EA4))
         assertEquals(0x18E2, bb.getShort(0x1000 + 0x6750).toInt() and 0xFFFF)
 
         val expectedAppCrc = com.pimentel.band9uploader.n69.Dial15LiveHook.crc16Xmodem(fakeBin, 0x1000, 0x7D6C)

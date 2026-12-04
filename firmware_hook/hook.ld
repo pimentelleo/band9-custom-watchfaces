@@ -1,12 +1,11 @@
 _elf_base = 0x0;
 
 SECTIONS {
-    .hook_code 0x5a64 : SUBALIGN(2) {
+    .hook_code 0x5a64 : SUBALIGN(4) {
         KEEP(*(.text.entry_style_init))
         *(.text.on_create_ext)
         *(.text.on_tick_ext)
         *(.text.helpers)
-        . = ALIGN(4);
         *(.text.get_base)
         *(.text*)
         *(.rodata.str*)

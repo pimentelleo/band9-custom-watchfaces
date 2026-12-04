@@ -191,8 +191,7 @@ void on_tick_ext(void) {
         isrc(ctx->sec_img[1], dtbl[sec - s10 * 10U]);
     }
 
-    uint32_t wday = (uint32_t)rtc->wday;
-    if (wday > 6U) wday = 0U;
+    uint32_t wday = (uint32_t)rtc->wday; if (wday > 6U) wday = 0U;
     for (int d = 0; d < 7; d++) setv(ctx->wday_bars[d], d == (int)wday);
 
     uint8_t *us = ((fn_u8p_t)got[G_USER_STATE])();
@@ -250,7 +249,7 @@ void on_create_ext(void) {
     }
 
     if (cfg->flags & 1U) {
-        for (int i = 0; i < 2; i++) ctx->colon[i] = mk(got, cfg->colon_x, i ? cfg->colon_y1 : cfg->colon_y0, WH(6, 8, 0));
+        ctx->colon[0] = mk(got, cfg->colon_x, cfg->colon_y0, WH(6, 8, 0)); ctx->colon[1] = mk(got, cfg->colon_x, cfg->colon_y1, WH(6, 8, 0));
     }
 
     uint32_t am = cfg->anim_mode;
@@ -266,5 +265,6 @@ void on_create_ext(void) {
     ((fn_v1_t)got[G_GET_RTC])((void *)(base + VADDR_G_RTC));
     on_tick_ext();
 }
+
 
 
