@@ -24,6 +24,7 @@ import com.pimentel.band9uploader.MainActivity
 import com.pimentel.band9uploader.R
 import com.pimentel.band9uploader.features.AppPrefs
 import com.pimentel.band9uploader.features.CallMonitor
+import com.pimentel.band9uploader.features.CoarseLocationHelper
 import com.pimentel.band9uploader.features.MediaBridge
 import com.pimentel.band9uploader.features.PhoneFinder
 import com.pimentel.band9uploader.features.WeatherClient
@@ -345,8 +346,9 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
     }
 
     fun refreshWeatherNow(forceNetwork: Boolean = true) {
-        if (!prefs.hasWeatherCity()) {
-            onLog("Clima: escolha uma cidade primeiro na aba Recursos.")
+        val useAutoLoc = prefs.weatherAutoLocation && CoarseLocationHelper.hasCoarsePermission(this)
+        if (!prefs.hasWeatherCity() && !useAutoLoc) {
+            onLog("Clima: escolha uma cidade ou ative a localização automática na aba Recursos.")
             return
         }
         val staleMs = maxOf(1, prefs.weatherAutoHours) * 3_600_000L
@@ -359,12 +361,33 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
         }
         if (weatherInFlight) return
         weatherInFlight = true
-        val city = prefs.weatherCity
-        val lat = prefs.weatherLat
-        val lon = prefs.weatherLon
-        onLog("Consultando Open-Meteo para $city (sem GPS)...")
+        onLog(if (useAutoLoc) "Atualizando clima por localização aproximada (sem GPS)..." else "Consultando Open-Meteo para ${prefs.weatherCity} (sem GPS)...")
         weatherExecutor.execute {
             try {
+                var city = prefs.weatherCity
+                var lat = prefs.weatherLat
+                var lon = prefs.weatherLon
+                if (useAutoLoc) {
+                    val resolved = CoarseLocationHelper.resolveCurrentCity(this, prefs)
+                    if (resolved != null) {
+                        city = resolved.cityName
+                        lat = resolved.lat
+                        lon = resolved.lon
+                        prefs.weatherCity = city
+                        prefs.weatherLat = lat
+                        prefs.weatherLon = lon
+                        if (resolved.changedCity) {
+                            mainHandler.post { onLog("Cidade detectada (Wi-Fi/rede): $city") }
+                        }
+                    }
+                }
+                if (city.isBlank() && lat == 0.0 && lon == 0.0) {
+                    mainHandler.post {
+                        weatherInFlight = false
+                        onLog("Clima: não foi possível obter localização aproximada ainda; informe uma cidade.")
+                    }
+                    return@execute
+                }
                 val snap = WeatherClient.fetchWeather(city, lat, lon)
                 cachedWeather = snap
                 prefs.lastWeatherFetchMs = System.currentTimeMillis()
@@ -423,7 +446,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
             bleClient.requestAlarms()
             bleClient.requestWatchfaceList()
             if (prefs.musicEnabled) mediaBridge.emitCurrent(force = true)
-            if (prefs.weatherEnabled && prefs.hasWeatherCity()) {
+            if (prefs.weatherEnabled && (prefs.hasWeatherCity() || prefs.weatherAutoLocation)) {
                 refreshWeatherNow(forceNetwork = false)
             }
         } else if (state == Band9BleClient.State.DISCONNECTED || state == Band9BleClient.State.WAITING_RECONNECT) {
@@ -518,7 +541,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
     }
 
     override fun onWatchWeatherRequested() {
-        if (prefs.weatherEnabled && prefs.hasWeatherCity()) {
+        if (prefs.weatherEnabled && (prefs.hasWeatherCity() || prefs.weatherAutoLocation)) {
             val now = System.currentTimeMillis()
             // Cooldown prevents watch from spamming repeated weather requests every second
             if (now - lastWeatherBlePushMs < 30_000L) return

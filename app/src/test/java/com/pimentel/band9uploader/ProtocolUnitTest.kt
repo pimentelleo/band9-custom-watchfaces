@@ -206,6 +206,12 @@ class ProtocolUnitTest {
         assertTrue(XiaomiProto.buildWeatherSetLocations(snap.cityName).size > 10)
         assertTrue(XiaomiProto.buildWeatherDailyForecast(snap).size > 20)
         assertTrue(XiaomiProto.buildWeatherHourlyForecast(snap).size > 20)
+
+        // 5. Coarse location Haversine distance check (same point ~0km; Salvador <-> Lauro de Freitas ~22km)
+        val zeroKm = com.pimentel.band9uploader.features.CoarseLocationHelper.distanceKm(-12.9714, -38.5014, -12.9714, -38.5014)
+        assertEquals(0.0, zeroKm, 0.001)
+        val travelKm = com.pimentel.band9uploader.features.CoarseLocationHelper.distanceKm(-12.9714, -38.5014, -12.8944, -38.3272)
+        assertTrue("Expected ~20km between Salvador and Lauro de Freitas, got $travelKm", travelKm in 15.0..28.0)
     }
 
     @Test

@@ -28,9 +28,10 @@
     <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
     <uses-permission android:name="android.permission.READ_CONTACTS" />
 
-    <!-- Find phone vibration & Open-Meteo weather (only when Weather feature is used) -->
+    <!-- Find phone vibration, Open-Meteo weather & optional zero-GPS coarse city detection (Wi-Fi/cell only, never GPS) -->
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
     <!-- Discover launchable user apps for the notification filter without QUERY_ALL_PACKAGES -->
     <queries>

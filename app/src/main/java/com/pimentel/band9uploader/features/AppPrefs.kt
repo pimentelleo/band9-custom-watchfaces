@@ -37,6 +37,10 @@ class AppPrefs(context: Context) {
         get() = sp.getBoolean("feat_weather", false)
         set(v) = sp.edit().putBoolean("feat_weather", v).apply()
 
+    var weatherAutoLocation: Boolean
+        get() = sp.getBoolean("weather_auto_loc", false)
+        set(v) = sp.edit().putBoolean("weather_auto_loc", v).apply()
+
     var weatherAutoHours: Int
         get() = sp.getInt("weather_auto_hours", 3)
         set(v) = sp.edit().putInt("weather_auto_hours", v).apply()

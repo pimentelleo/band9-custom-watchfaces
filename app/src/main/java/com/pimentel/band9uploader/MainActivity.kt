@@ -96,6 +96,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
     private lateinit var swEnableMusic: MaterialSwitch
     private lateinit var swEnableCalls: MaterialSwitch
     private lateinit var swEnableWeather: MaterialSwitch
+    private lateinit var swWeatherAutoLocation: MaterialSwitch
     private lateinit var etWeatherCity: TextInputEditText
     private lateinit var btnSearchCity: MaterialButton
     private lateinit var tvWeatherSummary: TextView
@@ -161,8 +162,19 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
     ) { grants ->
         val grantedCount = grants.values.count { it }
         toast("$grantedCount/${grants.size} permissões concedidas.")
+        if (grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true) {
+            prefs.weatherAutoLocation = true
+            prefs.weatherEnabled = true
+            swWeatherAutoLocation.isChecked = true
+            swEnableWeather.isChecked = true
+            service?.refreshWeatherNow(forceNetwork = true)
+        } else if (grants.containsKey(Manifest.permission.ACCESS_COARSE_LOCATION)) {
+            prefs.weatherAutoLocation = false
+            swWeatherAutoLocation.isChecked = false
+        }
         service?.refreshPermissionsDependentBridges()
         refreshPermissionStatus()
+        refreshAllUi()
     }
 
     private val pickFileLauncher = registerForActivityResult(
@@ -271,6 +283,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         swEnableMusic = findViewById(R.id.swEnableMusic)
         swEnableCalls = findViewById(R.id.swEnableCalls)
         swEnableWeather = findViewById(R.id.swEnableWeather)
+        swWeatherAutoLocation = findViewById(R.id.swWeatherAutoLocation)
         etWeatherCity = findViewById(R.id.etWeatherCity)
         btnSearchCity = findViewById(R.id.btnSearchCity)
         tvWeatherSummary = findViewById(R.id.tvWeatherSummary)
@@ -328,6 +341,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         swEnableCalls.isChecked = prefs.callsEnabled
         swEnableMusic.isChecked = prefs.musicEnabled
         swEnableWeather.isChecked = prefs.weatherEnabled
+        swWeatherAutoLocation.isChecked = prefs.weatherAutoLocation
         if (etWeatherCity.text.isNullOrBlank()) etWeatherCity.setText(prefs.weatherCity)
         updatePickAppsLabel()
         updateWeatherLabel()
@@ -371,6 +385,22 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
             service?.refreshPermissionsDependentBridges()
         }
         swEnableWeather.setOnCheckedChangeListener { _, checked -> prefs.weatherEnabled = checked }
+        swWeatherAutoLocation.setOnCheckedChangeListener { _, checked ->
+            if (checked) {
+                if (!hasPerm(Manifest.permission.ACCESS_COARSE_LOCATION)) {
+                    permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION))
+                } else {
+                    prefs.weatherAutoLocation = true
+                    prefs.weatherEnabled = true
+                    swEnableWeather.isChecked = true
+                    service?.refreshWeatherNow(forceNetwork = true)
+                    refreshAllUi()
+                }
+            } else {
+                prefs.weatherAutoLocation = false
+                refreshAllUi()
+            }
+        }
 
         btnPickApps.setOnClickListener {
             AppPickerDialog.show(this, prefs) { updatePickAppsLabel() }
@@ -784,10 +814,14 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         val summary = when {
             prefs.lastWeatherSummary.isNotBlank() -> prefs.lastWeatherSummary
             prefs.hasWeatherCity() -> "Cidade: ${prefs.weatherCity} (toque em Enviar)"
+            prefs.weatherAutoLocation -> "Localização automática ativa (toque em Enviar)"
             else -> "Nenhuma cidade definida."
         }
         tvWeatherSummary.text = summary
         tvHomeWeather.text = summary
+        if (prefs.weatherCity.isNotBlank() && !etWeatherCity.hasFocus()) {
+            etWeatherCity.setText(prefs.weatherCity)
+        }
     }
 
     private fun refreshAllUi() {
@@ -824,7 +858,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         btnSyncFitness.isEnabled = ready
         btnSyncTime.isEnabled = ready
         btnFindBand.isEnabled = ready
-        btnQuickWeather.isEnabled = ready && prefs.hasWeatherCity()
+        btnQuickWeather.isEnabled = ready && (prefs.hasWeatherCity() || prefs.weatherAutoLocation)
         btnRefreshBattery.isEnabled = ready
         btnUpload.isEnabled = ready && selectedWatchface != null
         btnUpload.text = if (s?.uploadInProgress == true) "Enviando ${s.uploadPercent}%..." else "Enviar Watchface"

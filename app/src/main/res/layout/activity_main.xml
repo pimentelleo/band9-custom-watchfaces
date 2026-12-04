@@ -469,6 +469,14 @@
                             android:text="Ativar clima na Band 9 Active"
                             android:textColor="#E8EFE5" />
 
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/swWeatherAutoLocation"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="Localização automática (Wi-Fi/rede, sem GPS)"
+                            android:textColor="#E8EFE5" />
+
                         <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
