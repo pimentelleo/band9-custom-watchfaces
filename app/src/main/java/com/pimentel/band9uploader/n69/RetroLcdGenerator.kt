@@ -78,6 +78,7 @@ object RetroLcdGenerator {
         '.' to listOf("00000", "00000", "00000", "00000", "00000", "01100", "01100"),
         '/' to listOf("00001", "00010", "00010", "00100", "01000", "01000", "10000"),
         ':' to listOf("00000", "00100", "00100", "00000", "00100", "00100", "00000"),
+        '!' to listOf("00100", "00100", "00100", "00100", "00100", "00000", "00100"),
         '%' to listOf("11001", "11010", "00010", "00100", "01000", "01011", "10011"),
         ' ' to listOf("000", "000", "000", "000", "000", "000", "000"),
     )
@@ -123,6 +124,7 @@ object RetroLcdGenerator {
         '.' to listOf("000", "000", "000", "000", "010"),
         '·' to listOf("000", "000", "010", "000", "000"),
         ':' to listOf("000", "010", "000", "010", "000"),
+        '!' to listOf("010", "010", "010", "000", "010"),
         '/' to listOf("001", "001", "010", "100", "100"),
         ' ' to listOf("00", "00", "00", "00", "00"),
     )
@@ -229,6 +231,10 @@ object RetroLcdGenerator {
                 ThemeStyle.AVIATION_COCKPIT -> drawAviationCockpitFrame(bmp, canvas, p, cfg)
                 ThemeStyle.RACING_DASH -> drawRacingDashFrame(bmp, canvas, p, cfg)
                 ThemeStyle.EINK_PAPER -> drawEinkPaperFrame(bmp, canvas, p, cfg)
+                ThemeStyle.POCKET_BOT -> drawPocketBotFrame(bmp, canvas, p, cfg)
+                ThemeStyle.PORTAL_SCIFI -> drawPortalScifiFrame(bmp, canvas, p, cfg)
+                ThemeStyle.VIRTUAL_PET -> drawVirtualPetFrame(bmp, canvas, p, cfg)
+                ThemeStyle.COMIC_POP -> drawComicPopFrame(bmp, canvas, p, cfg)
             }
 
             // Live ARM Row 1 (D S T Q Q S S + 24H + SEC) & Row 2 (0..60 Chronograph Bar)
@@ -582,6 +588,193 @@ object RetroLcdGenerator {
         paint.color = p.panelBorder
         canvas.drawRect(91f, 10f, 93f, 68f, paint)
         drawBannerText(bmp, p, cfg, xOffset = 4)
+    }
+
+    // ---- 11. POCKET BOT (Original cute teal handheld robot-console with D-pad, toy buttons & smiling face!) ----
+    private fun drawPocketBotFrame(bmp: Bitmap, canvas: Canvas, p: ColorPalette, cfg: Config) {
+        val paint = Paint().apply { isAntiAlias = false }
+        // Rounded handheld toy console shell highlight
+        paint.style = Paint.Style.STROKE; paint.strokeWidth = 2f; paint.color = p.panelBorder
+        canvas.drawRoundRect(RectF(2f, 2f, 170f, 318f), 20f, 20f, paint)
+        paint.strokeWidth = 1f
+        // Top & main pastel console screens
+        paint.style = Paint.Style.FILL; paint.color = p.panelBase
+        canvas.drawRoundRect(RectF(8f, 8f, 164f, 70f), 10f, 10f, paint)
+        canvas.drawRoundRect(RectF(8f, 121f, 164f, 312f), 12f, 12f, paint)
+        paint.style = Paint.Style.STROKE; paint.strokeWidth = 2f; paint.color = p.panelBorder
+        canvas.drawRoundRect(RectF(8f, 8f, 164f, 70f), 10f, 10f, paint)
+        canvas.drawRoundRect(RectF(8f, 121f, 164f, 312f), 12f, 12f, paint)
+        paint.strokeWidth = 1f
+        paint.style = Paint.Style.FILL; paint.color = p.rule
+        canvas.drawLine(92f, 15f, 92f, 64f, paint)
+
+        // Middle console control strip (y=75..116): Left gold D-pad + Center cute smiling pixel face + Right toy buttons!
+        paint.color = p.bannerBg
+        canvas.drawRoundRect(RectF(8f, 75f, 164f, 116f), 8f, 8f, paint)
+        // Left D-Pad cross (gold)
+        paint.color = p.accentSecondary
+        canvas.drawRect(22f, 85f, 28f, 105f, paint)
+        canvas.drawRect(15f, 92f, 35f, 98f, paint)
+        paint.color = p.panelBorder
+        canvas.drawRect(24f, 94f, 26f, 96f, paint)
+        // Cute original smiling pixel robot face capsule in center (x=46..126, y=79..112)
+        paint.color = p.panelBase
+        canvas.drawRoundRect(RectF(46f, 79f, 126f, 112f), 6f, 6f, paint)
+        paint.style = Paint.Style.STROKE; paint.color = p.panelBorder
+        canvas.drawRoundRect(RectF(46f, 79f, 126f, 112f), 6f, 6f, paint)
+        // Smiling eyes (^ ^) + smile + tiny rosy cheeks + title
+        paint.style = Paint.Style.FILL; paint.color = p.ink
+        canvas.drawCircle(60f, 89f, 2.5f, paint)
+        canvas.drawCircle(112f, 89f, 2.5f, paint)
+        // Crisp pixel smile arc between eyes
+        canvas.drawRect(78f, 92f, 94f, 94f, paint)
+        canvas.drawRect(75f, 89f, 78f, 92f, paint)
+        canvas.drawRect(94f, 89f, 97f, 92f, paint)
+        // Rosy blush pixels
+        paint.color = p.accentPrimary
+        canvas.drawRect(54f, 93f, 58f, 95f, paint)
+        canvas.drawRect(114f, 93f, 118f, 95f, paint)
+        // Tiny custom title below smile
+        val cleanTitle = cfg.title.trim().uppercase().take(10).ifBlank { cfg.theme.defaultTitle }
+        val tw = textWidth(cleanTitle, FONT_3X5)
+        drawPixelText(bmp, cleanTitle, (172 - tw) / 2, 102, p.ink, FONT_3X5)
+        // Right action buttons (coral circle + blue triangle/square!)
+        paint.color = p.accentPrimary
+        canvas.drawCircle(149f, 90f, 5f, paint)
+        paint.color = p.accentSecondary
+        canvas.drawCircle(139f, 102f, 4f, paint)
+        paint.color = p.panelBase
+        canvas.drawRect(148f, 99f, 156f, 104f, paint)
+    }
+
+    // ---- 12. PORTAL SCI-FI (Original glowing dimensional vortex rings & cosmic lab aesthetic!) ----
+    private fun drawPortalScifiFrame(bmp: Bitmap, canvas: Canvas, p: ColorPalette, cfg: Config) {
+        val paint = Paint().apply { isAntiAlias = false }
+        // Subtle cosmic star pixels in outer space margin
+        paint.color = p.accentSecondary
+        for ((sx, sy) in listOf(4 to 14, 167 to 26, 3 to 108, 168 to 140, 4 to 240, 167 to 290)) {
+            canvas.drawRect(sx.toFloat(), sy.toFloat(), (sx + 2).toFloat(), (sy + 2).toFloat(), paint)
+        }
+        // Top & main dark lab panels with glowing dimensional border
+        paint.color = p.panelBase
+        canvas.drawRoundRect(RectF(7f, 8f, 165f, 70f), 10f, 10f, paint)
+        canvas.drawRoundRect(RectF(7f, 121f, 165f, 312f), 12f, 12f, paint)
+        paint.style = Paint.Style.STROKE; paint.strokeWidth = 2f; paint.color = p.panelBorder
+        canvas.drawRoundRect(RectF(7f, 8f, 165f, 70f), 10f, 10f, paint)
+        canvas.drawRoundRect(RectF(7f, 121f, 165f, 312f), 12f, 12f, paint)
+        paint.strokeWidth = 1f
+        paint.style = Paint.Style.FILL; paint.color = p.accentPrimary
+        canvas.drawRect(91f, 15f, 93f, 63f, paint)
+
+        // Banner with twin swirling dimensional vortex portals flanking the lab title!
+        paint.color = p.bannerBg
+        canvas.drawRoundRect(RectF(7f, 76f, 165f, 115f), 8f, 8f, paint)
+        paint.style = Paint.Style.STROKE; paint.color = p.accentPrimary
+        canvas.drawRoundRect(RectF(7f, 76f, 165f, 115f), 8f, 8f, paint)
+        // Left & right concentric sci-fi vortex rings
+        for (vx in floatArrayOf(24f, 148f)) {
+            paint.style = Paint.Style.STROKE; paint.strokeWidth = 2f
+            paint.color = p.accentPrimary; canvas.drawCircle(vx, 95f, 12f, paint)
+            paint.color = p.ink; canvas.drawCircle(vx, 95f, 8f, paint)
+            paint.color = p.inkCore; canvas.drawCircle(vx, 95f, 4f, paint)
+            paint.style = Paint.Style.FILL; paint.color = p.accentSecondary
+            canvas.drawCircle(vx, 95f, 2f, paint)
+        }
+        paint.strokeWidth = 1f
+        drawBannerText(bmp, p, cfg)
+    }
+
+    // ---- 13. VIRTUAL PET (Original 90s pastel candy shell + cute pixel pet creature & pixel heart!) ----
+    private fun drawVirtualPetFrame(bmp: Bitmap, canvas: Canvas, p: ColorPalette, cfg: Config) {
+        val paint = Paint().apply { isAntiAlias = false }
+        // Candy shell inner contour
+        paint.style = Paint.Style.STROKE; paint.strokeWidth = 2f; paint.color = p.panelBorder
+        canvas.drawRoundRect(RectF(3f, 3f, 169f, 317f), 24f, 24f, paint)
+        paint.strokeWidth = 1f
+        // Top & main classic 90s monochrome pixel-LCD windows
+        paint.style = Paint.Style.FILL; paint.color = p.panelBase
+        canvas.drawRoundRect(RectF(9f, 9f, 163f, 69f), 8f, 8f, paint)
+        canvas.drawRoundRect(RectF(9f, 121f, 163f, 310f), 10f, 10f, paint)
+        paint.style = Paint.Style.STROKE; paint.strokeWidth = 2f; paint.color = p.panelBorder
+        canvas.drawRoundRect(RectF(9f, 9f, 163f, 69f), 8f, 8f, paint)
+        canvas.drawRoundRect(RectF(9f, 121f, 163f, 310f), 10f, 10f, paint)
+        paint.strokeWidth = 1f
+        paint.style = Paint.Style.FILL; paint.color = p.rule
+        canvas.drawLine(92f, 15f, 92f, 63f, paint)
+
+        // Banner strip: Cute original 8-bit pixel pet buddy on left + title + pixel heart on right!
+        paint.color = p.bannerBg
+        canvas.drawRoundRect(RectF(9f, 75f, 163f, 115f), 8f, 8f, paint)
+        // Original 9x8 pixel-art pet kitten silhouette (left, x=17, y=86, 2x scale)
+        val petSprite = listOf(
+            "1000001",
+            "1100011",
+            "1111111",
+            "1011101",
+            "1110111",
+            "0111110",
+            "0100010",
+        )
+        paint.color = p.accentSecondary
+        for (r in petSprite.indices) {
+            for (col in petSprite[r].indices) {
+                if (petSprite[r][col] == '1') {
+                    canvas.drawRect((16 + col * 2).toFloat(), (88 + r * 2).toFloat(), (18 + col * 2).toFloat(), (90 + r * 2).toFloat(), paint)
+                }
+            }
+        }
+        // Cute 7x6 pixel heart (right, x=140, y=89, 2x scale)
+        val heartSprite = listOf(
+            "0110110",
+            "1111111",
+            "1111111",
+            "0111110",
+            "0011100",
+            "0001000",
+        )
+        paint.color = p.accentSecondary
+        for (r in heartSprite.indices) {
+            for (col in heartSprite[r].indices) {
+                if (heartSprite[r][col] == '1') {
+                    canvas.drawRect((140 + col * 2).toFloat(), (89 + r * 2).toFloat(), (142 + col * 2).toFloat(), (91 + r * 2).toFloat(), paint)
+                }
+            }
+        }
+        drawBannerText(bmp, p, cfg)
+    }
+
+    // ---- 14. COMIC POP-ART (Thick black ink comic panels + Ben-Day halftone dots!) ----
+    private fun drawComicPopFrame(bmp: Bitmap, canvas: Canvas, p: ColorPalette, cfg: Config) {
+        val paint = Paint().apply { isAntiAlias = false }
+        // Bold comic panel backgrounds with thick 3px ink frames
+        paint.style = Paint.Style.FILL; paint.color = p.panelBase
+        canvas.drawRect(6f, 7f, 166f, 70f, paint)
+        canvas.drawRect(6f, 121f, 166f, 313f, paint)
+        // Subtle Ben-Day halftone dot strip at top of main panel
+        paint.color = p.panelAlt
+        for (hx in 10..162 step 6) {
+            canvas.drawCircle(hx.toFloat(), 126f, 1.5f, paint)
+            canvas.drawCircle((hx + 3).toFloat(), 130f, 1.2f, paint)
+        }
+        // Punchy comic action banner with Ben-Day corner dots & thick black border
+        paint.color = p.bannerBg
+        canvas.drawRect(6f, 75f, 166f, 116f, paint)
+        paint.color = p.accentSecondary
+        for (dy in 80..110 step 6) {
+            canvas.drawCircle(13f, dy.toFloat(), 1.8f, paint)
+            canvas.drawCircle(19f, (dy + 3).toFloat(), 1.5f, paint)
+            canvas.drawCircle(159f, dy.toFloat(), 1.8f, paint)
+            canvas.drawCircle(153f, (dy + 3).toFloat(), 1.5f, paint)
+        }
+        // Thick 3px black comic-book ink borders around every panel
+        paint.style = Paint.Style.STROKE; paint.strokeWidth = 3f; paint.color = p.panelBorder
+        canvas.drawRect(6f, 7f, 166f, 70f, paint)
+        canvas.drawRect(6f, 75f, 166f, 116f, paint)
+        canvas.drawRect(6f, 121f, 166f, 313f, paint)
+        paint.strokeWidth = 1f
+        paint.style = Paint.Style.FILL; paint.color = p.panelBorder
+        canvas.drawRect(91f, 7f, 94f, 70f, paint)
+        drawBannerText(bmp, p, cfg)
     }
 
     // =========================================================================

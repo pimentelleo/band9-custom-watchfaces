@@ -142,7 +142,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="TEMA (10 ESTILOS)"
+                        android:text="TEMA (14 ESTILOS)"
                         android:textColor="#CEAB52"
                         android:textSize="11sp"
                         android:textStyle="bold" />

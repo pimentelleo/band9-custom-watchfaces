@@ -72,6 +72,10 @@ object DigitRenderers {
         DigitStyle.COCKPIT_TECH -> renderCockpitTime(digit, ink, shadow, ghostAll)
         DigitStyle.RACING_ITALIC -> render7SegTime(digit, ink, shadow, ghostAll, thickness = 6.5f, slant = 3.5f, core = inkCore)
         DigitStyle.BAUHAUS_SANS -> renderBauhausTime(digit, ink, shadow, ghostAll)
+        DigitStyle.POCKET_ROUND -> renderPocketRoundTime(digit, ink, shadow, ghostAll)
+        DigitStyle.PORTAL_NEON -> renderPortalNeonTime(digit, ink, inkCore, shadow, ghostAll)
+        DigitStyle.PET_PIXEL -> renderPetPixelTime(digit, ink, shadow, ghostAll)
+        DigitStyle.COMIC_BOLD -> renderComicBoldTime(digit, ink, inkCore, shadow, ghostAll)
     }
 
     /** Render 12x28 STEPS/KCAL telemetry digit tailored to the theme style. */
@@ -99,7 +103,8 @@ object DigitRenderers {
             return bmp
         }
         val active = if (ghostAll) "ABCDEFG" else SEG_MAP[digit]!!
-        val bold = style == DigitStyle.BOLD_SPORT || style == DigitStyle.PIXEL_8BIT || style == DigitStyle.BAUHAUS_SANS
+        val bold = style == DigitStyle.BOLD_SPORT || style == DigitStyle.PIXEL_8BIT ||
+            style == DigitStyle.BAUHAUS_SANS || style == DigitStyle.COMIC_BOLD || style == DigitStyle.POCKET_ROUND
         val map = if (bold) {
             mapOf(
                 'A' to ((1..9).map { it to 2 } + (1..9).map { it to 3 } + (2..8).map { it to 4 }),
@@ -473,6 +478,102 @@ object DigitRenderers {
         }
         p.color = ink
         c.drawPath(path, p)
+        return bmp
+    }
+
+    /** Chunky friendly rounded toy-console digits for Pocket Bot. */
+    private fun renderPocketRoundTime(d: Int, ink: Int, shadow: Int?, ghostAll: Boolean): Bitmap {
+        val bmp = Bitmap.createBitmap(32, 76, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val p = Paint().apply {
+            isAntiAlias = false
+            style = Paint.Style.STROKE
+            strokeWidth = 7f
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        val path = buildGeometricSansPath(if (ghostAll) 8 else d, radius = 10f)
+        if (shadow != null && !ghostAll) {
+            p.color = shadow
+            c.save(); c.translate(2f, 2f); c.drawPath(path, p); c.restore()
+        }
+        p.color = ink
+        c.drawPath(path, p)
+        return bmp
+    }
+
+    /** Glowing sci-fi dimensional lab neon digits with double-layer bright plasma core. */
+    private fun renderPortalNeonTime(d: Int, ink: Int, core: Int, shadow: Int?, ghostAll: Boolean): Bitmap {
+        val bmp = Bitmap.createBitmap(32, 76, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val p = Paint().apply {
+            isAntiAlias = false
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        val path = buildGeometricSansPath(if (ghostAll) 8 else d, radius = 8f)
+        if (ghostAll) {
+            p.color = ink; p.strokeWidth = 3f; c.drawPath(path, p)
+            return bmp
+        }
+        if (shadow != null) {
+            p.color = shadow; p.strokeWidth = 10f; c.drawPath(path, p)
+        }
+        p.color = ink; p.strokeWidth = 6f; c.drawPath(path, p)
+        p.color = core; p.strokeWidth = 2.5f; c.drawPath(path, p)
+        return bmp
+    }
+
+    /** 90s Virtual Pet crisp separated square-LCD pixel grid digits. */
+    private fun renderPetPixelTime(d: Int, ink: Int, shadow: Int?, ghostAll: Boolean): Bitmap {
+        val bmp = Bitmap.createBitmap(32, 76, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val p = Paint().apply { isAntiAlias = false; style = Paint.Style.FILL }
+        val grid = GRID_5X9_DIGITS[if (ghostAll) 8 else d]!!
+        // Distinct 4x6px LCD squares with 2px crisp grid gap (classic 90s virtual pet LCD feel!)
+        for (r in 0 until 9) {
+            for (col in 0 until 5) {
+                if (grid[r][col] == '1') {
+                    val x = 2f + col * 6f
+                    val y = 3f + r * 8f
+                    if (shadow != null && !ghostAll) {
+                        p.color = shadow
+                        c.drawRect(x + 1f, y + 1f, x + 5f, y + 7f, p)
+                    }
+                    p.color = ink
+                    c.drawRect(x, y, x + 4f, y + 6f, p)
+                }
+            }
+        }
+        return bmp
+    }
+
+    /** Bold graphic-novel / comic pop-art digits with punchy hard offset color shadow! */
+    private fun renderComicBoldTime(d: Int, ink: Int, core: Int, shadow: Int?, ghostAll: Boolean): Bitmap {
+        val bmp = Bitmap.createBitmap(32, 76, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val p = Paint().apply {
+            isAntiAlias = false
+            style = Paint.Style.STROKE
+            strokeWidth = 7.5f
+            strokeCap = Paint.Cap.SQUARE
+            strokeJoin = Paint.Join.BEVEL
+        }
+        val path = buildGeometricSansPath(if (ghostAll) 8 else d, radius = 4f)
+        // Hard 3px comic-book cyan/magenta pop shadow!
+        if (shadow != null && !ghostAll) {
+            p.color = shadow
+            c.save(); c.translate(3f, 3f); c.drawPath(path, p); c.restore()
+        }
+        p.color = ink
+        c.drawPath(path, p)
+        // Crisp inner comic highlight accent
+        if (!ghostAll && core != ink) {
+            p.color = core
+            p.strokeWidth = 2.5f
+            c.drawPath(path, p)
+        }
         return bmp
     }
 

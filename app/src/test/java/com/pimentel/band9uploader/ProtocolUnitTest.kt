@@ -255,14 +255,14 @@ class ProtocolUnitTest {
     }
 
     @Test
-    fun watchfaceStudioCatalogHasTenDistinctThemesAndUniquePalettes() {
+    fun watchfaceStudioCatalogHasFourteenDistinctThemesAndUniquePalettes() {
         val themes = com.pimentel.band9uploader.n69.WatchfaceThemes.ThemeStyle.entries
-        assertEquals(10, themes.size)
+        assertEquals(14, themes.size)
         // Every theme must use its own distinct digit style
-        assertEquals(10, themes.map { it.digitStyle }.toSet().size)
+        assertEquals(14, themes.map { it.digitStyle }.toSet().size)
 
         val allPalettes = themes.flatMap { it.palettes }
-        assertTrue("Expected >= 40 palettes across 10 themes", allPalettes.size >= 40)
+        assertTrue("Expected >= 56 palettes across 14 themes", allPalettes.size >= 56)
         assertEquals(allPalettes.size, allPalettes.map { it.id }.toSet().size)
         for (pal in allPalettes) {
             val rgb565 = com.pimentel.band9uploader.n69.Dial15LiveHook.argbToRgb565(pal.liveBarInk)
