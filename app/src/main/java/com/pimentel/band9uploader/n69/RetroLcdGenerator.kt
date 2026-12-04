@@ -125,8 +125,9 @@ object RetroLcdGenerator {
     data class Config(
         val preset: ThemePreset = ThemePreset.CASIO_CLASSIC,
         val title: String = "LCD-91",
-        val subtitle: String = "ALARM CHRONOGRAPH",
+        val subtitle: String = "CHRONO LIVE",
         val showGhosts: Boolean = true,
+        val liveArmMode: Boolean = true,
         val customPhoto: Bitmap? = null,
     )
 
@@ -279,7 +280,7 @@ object RetroLcdGenerator {
         c.drawBitmap(lblSteps, 18f, 47f, null)
         "0345".forEachIndexed { idx, ch -> c.drawBitmap(frames["dl15_steps_$ch"]!!, (112 + idx * 12).toFloat(), 16f, null) }
         c.drawBitmap(lblKcal, 118f, 45f, null)
-        listOf(12, 47, 93, 128).zip("1008".toList()).forEach { (tx, ch) ->
+        listOf(12, 47, 93, 128).zip("1035".toList()).forEach { (tx, ch) ->
             c.drawBitmap(frames["dl15_time_$ch"]!!, tx.toFloat(), 204f, null)
         }
         listOf(14, 24, 40, 50).zip("1204".toList()).forEach { (dx, ch) ->
@@ -290,6 +291,22 @@ object RetroLcdGenerator {
         }
         c.drawBitmap(frames["dl15_battery_icon_8"]!!, 134f, 293f, null)
 
+        // Simulate the live ARMv8-M widgets in the preview (sec=28 -> 7 blocks, wday=3 'Q', 24H ON, colon ON)
+        if (cfg.liveArmMode && cfg.customPhoto == null) {
+            val livePaint = Paint().apply { isAntiAlias = false; color = inkColor }
+            for (i in 0 until 7) {
+                val bx = 19 + i * 9
+                c.drawRect(bx.toFloat(), 168f, (bx + 7).toFloat(), 179f, livePaint)
+            }
+            c.drawBitmap(frames["dl15_date_2"]!!, 134f, 134f, null)
+            c.drawBitmap(frames["dl15_date_8"]!!, 145f, 134f, null)
+            val wdayX = 14 + 3 * 12
+            c.drawRect(wdayX.toFloat(), 144f, (wdayX + 9).toFloat(), 148f, livePaint)
+            c.drawRect(102f, 144f, 120f, 148f, livePaint)
+            c.drawRect(83f, 223f, 89f, 231f, livePaint)
+            c.drawRect(83f, 251f, 89f, 259f, livePaint)
+        }
+
         frames["dl15_preview"] = Bitmap.createScaledBitmap(preview, 124, 222, true)
         return GeneratedPack(frames, preview)
     }
@@ -299,6 +316,7 @@ object RetroLcdGenerator {
         val bmp = Bitmap.createBitmap(172, 320, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
         val paint = Paint().apply { isAntiAlias = false }
+        val isLive = cfg.liveArmMode && cfg.customPhoto == null
 
         if (cfg.customPhoto != null) {
             drawCenterCropPhoto(canvas, cfg.customPhoto, 172, 320)
@@ -313,7 +331,7 @@ object RetroLcdGenerator {
             canvas.drawRoundRect(RectF(1f, 1f, 170f, 318f), 22f, 22f, paint)
             paint.style = Paint.Style.FILL
 
-            // 1. Top LCD panel
+            // 1. Top LCD panel (Real STEPS + Real KCAL)
             drawLcdPanel(bmp, 7, 8, 164, 70, p)
             paint.color = p.lcdRule
             canvas.drawLine(92f, 14f, 92f, 66f, paint)
@@ -321,105 +339,83 @@ object RetroLcdGenerator {
                 canvas.drawLine(91f, ty.toFloat(), 94f, ty.toFloat(), paint)
             }
 
-            // 2. Classic Casio middle faceplate (y=76..131)
+            // 2. Slim clean Retro faceplate (y=76..115) — zero fake ALM/SIG/DST/SYNC badges!
             paint.style = Paint.Style.FILL
             paint.color = CASE_MID
-            canvas.drawRoundRect(RectF(6f, 76f, 165f, 131f), 5f, 5f, paint)
+            canvas.drawRoundRect(RectF(6f, 76f, 165f, 115f), 5f, 5f, paint)
             paint.style = Paint.Style.STROKE
             paint.color = p.accentOuter
-            canvas.drawRoundRect(RectF(6f, 76f, 165f, 131f), 5f, 5f, paint)
+            canvas.drawRoundRect(RectF(6f, 76f, 165f, 115f), 5f, 5f, paint)
 
             paint.style = Paint.Style.FILL
             paint.color = CASE_DARK
-            canvas.drawRoundRect(RectF(8f, 78f, 163f, 129f), 4f, 4f, paint)
+            canvas.drawRoundRect(RectF(8f, 78f, 163f, 113f), 4f, 4f, paint)
             paint.style = Paint.Style.STROKE
             paint.color = p.accentInner
-            canvas.drawRoundRect(RectF(8f, 78f, 163f, 129f), 4f, 4f, paint)
+            canvas.drawRoundRect(RectF(8f, 78f, 163f, 113f), 4f, 4f, paint)
             paint.style = Paint.Style.FILL
-
-            drawPixelText(bmp, "QUARTZ", 14, 83, TEXT_SILVER, FONT_3X5)
-            val wrW = textWidth("WR", FONT_3X5)
-            val atmW = textWidth("5ATM", FONT_3X5)
-            val atmX = 158 - atmW
-            val wrX1 = atmX - 3
-            val wrX0 = wrX1 - wrW - 3
-            paint.color = p.accentBadge
-            canvas.drawRect(wrX0.toFloat(), 82f, (wrX1 + 1).toFloat(), 89f, paint)
-            drawPixelText(bmp, "WR", wrX0 + 2, 83, TEXT_SILVER, FONT_3X5)
-            drawPixelText(bmp, "5ATM", atmX, 83, TEXT_SILVER, FONT_3X5)
-
-            paint.color = 0xFF443A22.toInt()
-            canvas.drawLine(13f, 92f, 159f, 92f, paint)
 
             val cleanTitle = cfg.title.trim().uppercase().take(12).ifBlank { "LCD-91" }
             val cleanSub = cfg.subtitle.trim().uppercase().take(22)
             val tw = textWidth(cleanTitle, FONT_5X7, spacing = 2)
-            drawPixelText(bmp, cleanTitle, (172 - tw) / 2, 97, TEXT_SILVER, FONT_5X7, spacing = 2)
+            drawPixelText(bmp, cleanTitle, (172 - tw) / 2, 85, TEXT_SILVER, FONT_5X7, spacing = 2)
             if (cleanSub.isNotBlank()) {
                 val sw = textWidth(cleanSub, FONT_3X5)
-                drawPixelText(bmp, cleanSub, (172 - sw) / 2, 108, p.accentInner, FONT_3X5)
+                drawPixelText(bmp, cleanSub, (172 - sw) / 2, 99, p.accentInner, FONT_3X5)
             }
 
-            drawPixelText(bmp, "< LIGHT", 14, 119, TEXT_MUTED, FONT_3X5)
-            val mw = textWidth("MODE", FONT_3X5)
-            drawPixelText(bmp, "MODE", (172 - mw) / 2, 119, p.accentOuter, FONT_3X5)
-            val rw = textWidth("24H >", FONT_3X5)
-            drawPixelText(bmp, "24H >", 158 - rw, 119, TEXT_MUTED, FONT_3X5)
+            // 3. Expanded main reflective LCD panel (y=121..312) — 100% REAL FUNCTIONAL WIDGETS!
+            drawLcdPanel(bmp, 7, 121, 164, 312, p)
 
-            // 3. Main reflective LCD panel (y=137..312)
-            drawLcdPanel(bmp, 7, 137, 164, 312, p)
+            if (isLive) {
+                // Row 1 (y=132..155): Real D S T Q Q S S weekday bar + Real 24H + Real SEC (00..59)
+                val days = charArrayOf('D', 'S', 'T', 'Q', 'Q', 'S', 'S')
+                for (d in days.indices) {
+                    val bx = 14 + d * 12
+                    drawPixelText(bmp, days[d].toString(), bx + 2, 133, p.lcdInk, FONT_5X7, spacing = 0)
+                    paint.color = p.lcdGhost
+                    canvas.drawRect(bx.toFloat(), 144f, (bx + 9).toFloat(), 148f, paint)
+                }
 
-            // Sub-LCD status row
-            paint.color = p.lcdInk
-            canvas.drawLine(16f, 146f, 16f, 153f, paint)
-            canvas.drawLine(18f, 147f, 18f, 152f, paint)
-            canvas.drawLine(20f, 148f, 20f, 151f, paint)
-            drawPixelText(bmp, "ALM", 24, 147, p.lcdInk, FONT_3X5, shadow = p.lcdDrop)
-            drawPixelText(bmp, "SIG", 50, 147, p.lcdGhost, FONT_3X5)
-            drawPixelText(bmp, "DST", 72, 147, p.lcdGhost, FONT_3X5)
+                drawPixelText(bmp, "24H", 105, 135, p.lcdRule, FONT_3X5)
+                paint.color = p.lcdGhost
+                canvas.drawRect(102f, 144f, 120f, 148f, paint)
 
-            paint.style = Paint.Style.STROKE
-            paint.color = p.lcdDrop
-            canvas.drawRect(99f, 146f, 118f, 154f, paint)
-            paint.color = p.lcdInk
-            canvas.drawRect(98f, 145f, 117f, 153f, paint)
-            paint.style = Paint.Style.FILL
-            drawPixelText(bmp, "24H", 101, 147, p.lcdInk, FONT_3X5)
+                if (cfg.showGhosts) {
+                    val ghostSec = renderDateDigit(8, p.lcdGhostSoft, null, ghostAll = true)
+                    canvas.drawBitmap(ghostSec, 134f, 134f, null)
+                    canvas.drawBitmap(ghostSec, 145f, 134f, null)
+                }
+                drawPixelText(bmp, "SEC", 139, 150, p.lcdRule, FONT_3X5)
 
-            val syncW = textWidth("SYNC", FONT_3X5)
-            val sx0 = 157 - (syncW + 6)
-            paint.color = p.lcdDrop
-            canvas.drawRect((sx0 + 1).toFloat(), 146f, 159f, 155f, paint)
-            paint.color = p.lcdInk
-            canvas.drawRect(sx0.toFloat(), 145f, 158f, 154f, paint)
-            drawPixelText(bmp, "SYNC", sx0 + 3, 147, p.lcdBase, FONT_3X5)
+                paint.color = p.lcdRule
+                canvas.drawLine(13f, 157f, 159f, 157f, paint)
 
-            // 15-block chronograph scale
-            for ((idx, lbl) in listOf(0 to "0", 3 to "15", 7 to "30", 11 to "45", 14 to "60")) {
-                val bx = 19 + idx * 9 + 3
-                drawPixelText(bmp, lbl, bx - textWidth(lbl, FONT_3X5) / 2, 160, p.lcdRule, FONT_3X5)
-            }
-            for (i in 0 until 15) {
-                val bx = 19 + i * 9
-                if (i < 8) {
-                    paint.color = p.lcdDrop
-                    canvas.drawRect((bx + 1).toFloat(), 169f, (bx + 8).toFloat(), 180f, paint)
-                    paint.color = p.lcdInk
-                    canvas.drawRect(bx.toFloat(), 168f, (bx + 7).toFloat(), 179f, paint)
-                } else {
+                // Row 2 (y=159..187): Real 60-second chronograph bar (15 unlit ghost blocks at 19+i*9, 168, 7x11)
+                for ((idx, lbl) in listOf(0 to "0", 3 to "15", 7 to "30", 11 to "45", 14 to "60")) {
+                    val bx = 19 + idx * 9 + 3
+                    drawPixelText(bmp, lbl, bx - textWidth(lbl, FONT_3X5) / 2, 160, p.lcdRule, FONT_3X5)
+                }
+                for (i in 0 until 15) {
+                    val bx = 19 + i * 9
                     paint.color = p.lcdGhost
                     canvas.drawRect(bx.toFloat(), 168f, (bx + 7).toFloat(), 179f, paint)
+                    paint.color = p.lcdRule
+                    val tickH = if (i == 0 || i == 4 || i == 7 || i == 11 || i == 14) 3 else 2
+                    canvas.drawLine((bx + 3).toFloat(), 181f, (bx + 3).toFloat(), (181 + tickH).toFloat(), paint)
                 }
-                paint.color = p.lcdRule
-                canvas.drawLine((bx + 3).toFloat(), 181f, (bx + 3).toFloat(), 184f, paint)
+            } else {
+                // Static non-ARM clean sub-header (honest model spec, zero fake active indicators)
+                val info = "BAND 9 ACTIVE · 5ATM"
+                drawPixelText(bmp, info, (172 - textWidth(info, FONT_3X5)) / 2, 154, p.lcdRule, FONT_3X5)
             }
 
             paint.color = p.lcdRule
-            canvas.drawLine(13f, 191f, 159f, 191f, paint)
+            canvas.drawLine(13f, 189f, 159f, 189f, paint)
             canvas.drawLine(13f, 286f, 159f, 286f, paint)
             canvas.drawLine(74f, 290f, 74f, 308f, paint)
             paint.color = p.lcdLight
-            canvas.drawLine(13f, 192f, 159f, 192f, paint)
+            canvas.drawLine(13f, 190f, 159f, 190f, paint)
             canvas.drawLine(13f, 287f, 159f, 287f, paint)
         }
 
@@ -439,12 +435,17 @@ object RetroLcdGenerator {
             }
         }
 
-        // Colon ':' between HH and MM (x=83..88)
+        // Colon ':' between HH and MM (x=83..88): ghosted in Live ARM mode (blinks via ARM code!), solid otherwise
         for (cy in intArrayOf(223, 251)) {
-            paint.color = dropColor
-            canvas.drawRect(85f, (cy + 2).toFloat(), 91f, (cy + 10).toFloat(), paint)
-            paint.color = inkColor
-            canvas.drawRect(83f, cy.toFloat(), 89f, (cy + 8).toFloat(), paint)
+            if (isLive) {
+                paint.color = p.lcdGhost
+                canvas.drawRect(83f, cy.toFloat(), 89f, (cy + 8).toFloat(), paint)
+            } else {
+                paint.color = dropColor
+                canvas.drawRect(85f, (cy + 2).toFloat(), 91f, (cy + 10).toFloat(), paint)
+                paint.color = inkColor
+                canvas.drawRect(83f, cy.toFloat(), 89f, (cy + 8).toFloat(), paint)
+            }
         }
 
         // Date slash '/' in gap x=34..39

@@ -163,10 +163,19 @@
                     </HorizontalScrollView>
 
                     <com.google.android.material.materialswitch.MaterialSwitch
-                        android:id="@+id/swStudioGhosts"
+                        android:id="@+id/swStudioLiveArm"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="6dp"
+                        android:checked="true"
+                        android:text="Widgets Live ARM (segundos, barra 0..60 e dia da semana)"
+                        android:textColor="#E8EFE5" />
+
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/swStudioGhosts"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
                         android:checked="true"
                         android:text="Segmentos fantasma 88:88 no LCD"
                         android:textColor="#E8EFE5" />
@@ -251,7 +260,7 @@
                             android:layout_height="wrap_content"
                             android:inputType="textCapCharacters"
                             android:maxLength="22"
-                            android:text="ALARM CHRONOGRAPH"
+                            android:text="CHRONO LIVE"
                             android:textColor="#FFFFFF" />
                     </com.google.android.material.textfield.TextInputLayout>
                 </LinearLayout>

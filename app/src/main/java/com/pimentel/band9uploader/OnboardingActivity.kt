@@ -133,12 +133,12 @@ class OnboardingActivity : AppCompatActivity(), Band9CompanionService.UiObserver
             val s = (binder as Band9CompanionService.LocalBinder).service()
             service = s
             serviceBound = true
-            s.uiObserver = this@OnboardingActivity
+            s.addUiObserver(this@OnboardingActivity)
             refreshAllIndicators()
         }
 
         override fun onServiceDisconnected(name: ComponentName) {
-            service?.uiObserver = null
+            service?.removeUiObserver(this@OnboardingActivity)
             service = null
             serviceBound = false
         }
@@ -209,7 +209,7 @@ class OnboardingActivity : AppCompatActivity(), Band9CompanionService.UiObserver
         scanDialog?.dismiss()
         bgExecutor.shutdownNow()
         if (serviceBound) {
-            service?.uiObserver = null
+            service?.removeUiObserver(this)
             unbindService(serviceConn)
             serviceBound = false
         }

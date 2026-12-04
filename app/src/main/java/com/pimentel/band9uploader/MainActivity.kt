@@ -144,13 +144,13 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
             val s = (binder as Band9CompanionService.LocalBinder).service()
             service = s
             serviceBound = true
-            s.uiObserver = this@MainActivity
+            s.addUiObserver(this@MainActivity)
             tvLog.text = s.getLogText().let { if (it.isNotEmpty()) "$it\n" else "" }
             refreshAllUi()
         }
 
         override fun onServiceDisconnected(name: ComponentName) {
-            service?.uiObserver = null
+            service?.removeUiObserver(this@MainActivity)
             service = null
             serviceBound = false
         }
@@ -222,6 +222,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
 
     override fun onResume() {
         super.onResume()
+        service?.addUiObserver(this)
         hydrateSavedPrefs()
         refreshPermissionStatus()
         refreshCompanionStatus()
@@ -234,7 +235,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         scanDialog?.dismiss()
         bgExecutor.shutdownNow()
         if (serviceBound) {
-            service?.uiObserver = null
+            service?.removeUiObserver(this)
             unbindService(serviceConn)
             serviceBound = false
         }
@@ -790,7 +791,9 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
 
         val (pillLabel, pillBg, pillFg) = when (state) {
             Band9BleClient.State.READY -> Triple("● Conectada", 0xFF1A3424.toInt(), 0xFF4ADE80.toInt())
-            Band9BleClient.State.CONNECTING, Band9BleClient.State.AUTHENTICATING, Band9BleClient.State.UPLOADING ->
+            Band9BleClient.State.UPLOADING ->
+                Triple("● Enviando ${s?.uploadPercent ?: 0}%", 0xFF362B16.toInt(), 0xFFFBBF24.toInt())
+            Band9BleClient.State.CONNECTING, Band9BleClient.State.AUTHENTICATING ->
                 Triple("● Conectando", 0xFF362B16.toInt(), 0xFFFBBF24.toInt())
             Band9BleClient.State.WAITING_RECONNECT ->
                 Triple("● Passivo", 0xFF1E2A38.toInt(), 0xFF60A5FA.toInt())
@@ -816,9 +819,21 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         btnQuickWeather.isEnabled = ready && prefs.hasWeatherCity()
         btnRefreshBattery.isEnabled = ready
         btnUpload.isEnabled = ready && selectedWatchface != null
+        btnUpload.text = if (s?.uploadInProgress == true) "Enviando ${s.uploadPercent}%..." else "Enviar Watchface"
         btnRefreshFaces.isEnabled = ready
         btnAddAlarm.isEnabled = ready
         btnRefreshAlarms.isEnabled = ready
+
+        // Hydrate live or completed watchface upload progress so UI never gets stuck on "Aguardando..."
+        if (s != null) {
+            if (s.uploadInProgress) {
+                progressUpload.progress = s.uploadPercent.coerceIn(0, 100)
+                tvProgress.text = "${s.uploadPercent}% · ${s.uploadDetail.ifBlank { "Enviando..." }}"
+            } else if (s.lastUploadMessage.isNotBlank()) {
+                progressUpload.progress = s.uploadPercent.coerceIn(0, 100)
+                tvProgress.text = s.lastUploadMessage
+            }
+        }
 
         s?.lastFitness?.let { f ->
             tvFitnessStats.text = "Passos: ${f.steps}  ·  Kcal: ${f.calories}\nDistância: ${f.distanceMeters} m  ·  BPM: ${if (f.heartRate > 0) "${f.heartRate} bpm" else "--"}"
@@ -933,12 +948,17 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
     }
 
     override fun onUploadProgress(percent: Int, detail: String) {
-        progressUpload.progress = percent.coerceIn(0, 100)
-        tvProgress.text = "$percent% · $detail"
+        val p = percent.coerceIn(0, 100)
+        progressUpload.progress = p
+        tvProgress.text = "$p% · $detail"
+        btnUpload.text = "Enviando $p%..."
+        setPill(badgeHeroState, "● Enviando $p%", 0xFF362B16.toInt(), 0xFFFBBF24.toInt())
+        tvStatus.text = "Enviando watchface ($p%)"
     }
 
     override fun onUploadFinished(success: Boolean, message: String) {
-        tvProgress.text = message
+        progressUpload.progress = if (success) 100 else 0
+        tvProgress.text = if (success) "✓ $message" else "✗ $message"
         toast(message)
         refreshAllUi()
     }

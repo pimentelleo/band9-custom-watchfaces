@@ -46,12 +46,16 @@ class N69ElfFace private constructor(
         images.containsKey("dl15_bg") && images.containsKey("dl15_time_0") && images.containsKey("dl15_steps_0")
 
     /**
-     * Builds a new valid N69 .bin replacing any provided image frames and patching the Face ID / name.
+     * Builds a new valid N69 .bin replacing any provided image frames, optionally applying our
+     * verified ARMv8-M live-widget hook (`Dial15LiveHook`), patching Face ID / name, and
+     * recalculating both container CRC-16/XMODEM checksums (0x0100 & 0x014c).
      */
     fun build(
         replacements: Map<String, Bitmap>,
         newFaceId: Long? = null,
         newName: String? = null,
+        enableLiveArmHook: Boolean = false,
+        liveInkArgb: Int = 0xFF181F16.toInt(),
     ): ByteArray {
         val out = data.copyOf()
 
@@ -87,6 +91,12 @@ class N69ElfFace private constructor(
             val nb = newName.toByteArray(Charsets.UTF_8)
             val len = minOf(nb.size, N69Watchface.NAME_END - N69Watchface.NAME_OFFSET - 1)
             System.arraycopy(nb, 0, out, N69Watchface.NAME_OFFSET, len)
+        }
+
+        if (enableLiveArmHook) {
+            Dial15LiveHook.applyInPlace(out, liveInkArgb)
+        } else {
+            Dial15LiveHook.updateContainerChecksums(out)
         }
 
         return out

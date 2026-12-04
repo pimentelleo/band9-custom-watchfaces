@@ -648,6 +648,7 @@ class Band9BleClient(
                 is XiaomiPacketV2.Packet.Ack -> {
                     if (sentDataFrames.remove(pkt.seq) != null) {
                         unackedDataCount = sentDataFrames.size
+                        emitUploadProgressIfActive()
                         maybeSendMoreUploadParts()
                     }
                 }
@@ -772,6 +773,7 @@ class Band9BleClient(
                     finishUpload(false, "Pulseira recusou preparo: ${XiaomiProto.prepareStatusName(cmd.status)}")
                     return
                 }
+                mainHandler.post { listener.onUploadProgress(1, "Pulseira aceitou! Negociando blocos...") }
                 val md5 = XiaomiCrypto.md5(bytes)
                 sendEncryptedProto(XiaomiProto.buildMassPrepareRequest(XiaomiProto.MASS_DATA_TYPE_WATCHFACE, md5, bytes.size))
             }
@@ -783,6 +785,7 @@ class Band9BleClient(
                     finishUpload(false, "Pulseira recusou upload: ${XiaomiProto.prepareStatusName(cmd.status)}")
                     return
                 }
+                mainHandler.post { listener.onUploadProgress(2, "Iniciando envio dos dados...") }
                 prepareDataPartsAndStart(bytes, cmd.resumePos, cmd.chunkSize)
             }
 
@@ -849,10 +852,28 @@ class Band9BleClient(
         maybeSendMoreUploadParts()
     }
 
+    private fun emitUploadProgressIfActive() {
+        val total = totalPartsCount
+        val bytes = pendingUploadBytes ?: return
+        if (total <= 0) return
+        val acked = (nextPartIndex - sentDataFrames.size).coerceIn(0, total)
+        val pct = ((acked * 98) / total).coerceIn(1, 99)
+        val elapsedSec = maxOf(0.1, (System.currentTimeMillis() - uploadStartTimeMs) / 1000.0)
+        val kbAcked = bytes.size * (acked.toDouble() / total) / 1024.0
+        val speed = kbAcked / elapsedSec
+        val detail = if (acked >= total) {
+            "Ativando na pulseira..."
+        } else {
+            String.format(Locale.ROOT, "Parte %d/%d (%.1f KB/s)", acked, total, speed)
+        }
+        mainHandler.post { listener.onUploadProgress(pct, detail) }
+    }
+
     private fun maybeSendMoreUploadParts() {
         val faceId = pendingUploadId ?: return
         if (uploadParts.isEmpty()) return
 
+        var enqueuedAny = false
         while (nextPartIndex < totalPartsCount && unackedDataCount < MAX_IN_FLIGHT_DATA && gattWriteQueue.size < 16) {
             val partBytes = uploadParts[nextPartIndex]
             val seq = nextSeq()
@@ -867,20 +888,14 @@ class Band9BleClient(
             unackedDataCount = sentDataFrames.size
             nextPartIndex++
             enqueueBleFrame(frame)
-
-            val pct = (nextPartIndex * 100) / totalPartsCount
-            val elapsedSec = maxOf(0.1, (System.currentTimeMillis() - uploadStartTimeMs) / 1000.0)
-            val kbSent = (pendingUploadBytes?.size ?: 0) * (nextPartIndex.toDouble() / totalPartsCount) / 1024.0
-            val speed = kbSent / elapsedSec
-            mainHandler.post {
-                listener.onUploadProgress(pct, String.format(Locale.ROOT, "Parte %d/%d (%.1f KB/s)", nextPartIndex, totalPartsCount, speed))
-            }
+            enqueuedAny = true
         }
+        if (enqueuedAny) emitUploadProgressIfActive()
 
         if (nextPartIndex >= totalPartsCount && gattWriteQueue.isEmpty() && !gattWriteInFlight && sentDataFrames.isEmpty()) {
             log("Todas as $totalPartsCount partes confirmadas! Ativando watchface ID=$faceId...")
             sendEncryptedProto(XiaomiProto.buildWatchfaceSet(faceId))
-            finishUpload(true, "Upload concluído! Watchface ID=$faceId enviada.")
+            finishUpload(true, "Watchface instalada! (ID=$faceId)")
             bleHandler.postDelayed({
                 if (isAuthenticated) sendEncryptedProto(XiaomiProto.buildWatchfaceListRequest())
             }, 1200L)

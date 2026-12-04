@@ -32,6 +32,7 @@ import com.pimentel.band9uploader.protocol.XiaomiProto
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.Executors
 
 /**
@@ -87,13 +88,30 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
     private lateinit var callMonitor: CallMonitor
     private lateinit var phoneFinder: PhoneFinder
 
-    var uiObserver: UiObserver? = null
+    private val uiObservers = CopyOnWriteArraySet<UiObserver>()
+
+    fun addUiObserver(observer: UiObserver) {
+        uiObservers.add(observer)
+    }
+
+    fun removeUiObserver(observer: UiObserver) {
+        uiObservers.remove(observer)
+    }
 
     // Cached live state for instant UI hydration when Activity opens
     var connectionState: Band9BleClient.State = Band9BleClient.State.DISCONNECTED
         private set
     var stateDetail: String = ""
         private set
+    var uploadInProgress: Boolean = false
+        private set
+    var uploadPercent: Int = 0
+        private set
+    var uploadDetail: String = ""
+        private set
+    var lastUploadMessage: String = ""
+        private set
+    private var lastNotifiedUploadBucket: Int = -1
     var batteryPercent: Int = -1
         private set
     var batteryChargeStatus: Int = 0
@@ -356,12 +374,18 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
         val line = "[${timeFmt.format(Date())}] $message"
         logLines.addLast(line)
         while (logLines.size > 250) logLines.removeFirst()
-        uiObserver?.onLogAppended(line)
+        for (obs in uiObservers) obs.onLogAppended(line)
     }
 
     override fun onStateChanged(state: Band9BleClient.State, detail: String) {
         connectionState = state
         stateDetail = detail
+        if (state == Band9BleClient.State.UPLOADING) {
+            uploadInProgress = true
+        } else if (state == Band9BleClient.State.DISCONNECTED || state == Band9BleClient.State.WAITING_RECONNECT) {
+            uploadInProgress = false
+            lastNotifiedUploadBucket = -1
+        }
         updateStatusNotification()
         notifyUiState()
 
@@ -390,7 +414,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
     }
 
     override fun onDeviceFound(device: Band9BleClient.DiscoveredDevice) {
-        uiObserver?.onDeviceFound(device)
+        for (obs in uiObservers) obs.onDeviceFound(device)
     }
 
     override fun onBatteryUpdated(percent: Int, chargeStatus: Int) {
@@ -423,11 +447,25 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
     }
 
     override fun onUploadProgress(percent: Int, detail: String) {
-        uiObserver?.onUploadProgress(percent, detail)
+        uploadInProgress = true
+        uploadPercent = percent.coerceIn(0, 100)
+        uploadDetail = detail
+        val bucket = uploadPercent / 10
+        if (bucket != lastNotifiedUploadBucket) {
+            lastNotifiedUploadBucket = bucket
+            updateStatusNotification()
+        }
+        for (obs in uiObservers) obs.onUploadProgress(uploadPercent, detail)
     }
 
     override fun onUploadFinished(success: Boolean, message: String) {
-        uiObserver?.onUploadFinished(success, message)
+        uploadInProgress = false
+        uploadPercent = if (success) 100 else 0
+        uploadDetail = ""
+        lastUploadMessage = message
+        lastNotifiedUploadBucket = -1
+        updateStatusNotification()
+        for (obs in uiObservers) obs.onUploadFinished(success, message)
     }
 
     override fun onWatchFindPhone(start: Boolean) {
@@ -468,7 +506,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
     // Notifications
     // =========================================================================
     private fun notifyUiState() {
-        uiObserver?.onServiceStateChanged()
+        for (obs in uiObservers) obs.onServiceStateChanged()
     }
 
     private fun createNotificationChannels() {
@@ -503,7 +541,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
             Band9BleClient.State.READY -> {
                 if (batteryPercent >= 0) "Conectada · Bateria $batteryPercent%" else "Conectada e pronta"
             }
-            Band9BleClient.State.UPLOADING -> "Enviando watchface..."
+            Band9BleClient.State.UPLOADING -> "Enviando watchface ($uploadPercent%)..."
             Band9BleClient.State.CONNECTING, Band9BleClient.State.AUTHENTICATING -> "Conectando na Band 9 Active..."
             Band9BleClient.State.WAITING_RECONNECT -> "Aguardando pulseira por perto (modo passivo)"
             Band9BleClient.State.DISCONNECTED -> "Desconectada"

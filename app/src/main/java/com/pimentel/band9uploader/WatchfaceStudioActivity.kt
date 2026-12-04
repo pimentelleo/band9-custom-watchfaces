@@ -58,6 +58,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
     private lateinit var tvStudioBaseHint: TextView
     private lateinit var btnImportBase: MaterialButton
     private lateinit var chipGroupPresets: ChipGroup
+    private lateinit var swStudioLiveArm: MaterialSwitch
     private lateinit var swStudioGhosts: MaterialSwitch
     private lateinit var btnStudioPhoto: MaterialButton
     private lateinit var btnStudioClearPhoto: MaterialButton
@@ -79,12 +80,12 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
             val s = (binder as Band9CompanionService.LocalBinder).service()
             service = s
             serviceBound = true
-            s.uiObserver = this@WatchfaceStudioActivity
+            s.addUiObserver(this@WatchfaceStudioActivity)
             updateActionButtons()
         }
 
         override fun onServiceDisconnected(name: ComponentName) {
-            service?.uiObserver = null
+            service?.removeUiObserver(this@WatchfaceStudioActivity)
             service = null
             serviceBound = false
         }
@@ -137,7 +138,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         super.onDestroy()
         worker.shutdownNow()
         if (serviceBound) {
-            service?.uiObserver = null
+            service?.removeUiObserver(this)
             unbindService(serviceConn)
             serviceBound = false
         }
@@ -163,6 +164,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         tvStudioBaseHint = findViewById(R.id.tvStudioBaseHint)
         btnImportBase = findViewById(R.id.btnImportBase)
         chipGroupPresets = findViewById(R.id.chipGroupPresets)
+        swStudioLiveArm = findViewById(R.id.swStudioLiveArm)
         swStudioGhosts = findViewById(R.id.swStudioGhosts)
         btnStudioPhoto = findViewById(R.id.btnStudioPhoto)
         btnStudioClearPhoto = findViewById(R.id.btnStudioClearPhoto)
@@ -193,6 +195,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
 
     private fun setupListeners() {
         btnImportBase.setOnClickListener { pickBaseLauncher.launch(arrayOf("*/*")) }
+        swStudioLiveArm.setOnCheckedChangeListener { _, _ -> renderLivePreview() }
         swStudioGhosts.setOnCheckedChangeListener { _, _ -> renderLivePreview() }
         btnStudioPhoto.setOnClickListener { pickPhotoLauncher.launch("image/*") }
         btnStudioClearPhoto.setOnClickListener {
@@ -270,13 +273,21 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
 
     private fun updateActionButtons() {
         val hasBase = cachedBaseFace != null
-        val bleReady = service?.connectionState == Band9BleClient.State.READY
-        btnStudioExport.isEnabled = hasBase
-        btnStudioBuildAndSend.isEnabled = hasBase && bleReady
+        val s = service
+        val bleReady = s?.connectionState == Band9BleClient.State.READY
+        val uploading = s?.uploadInProgress == true
+        btnStudioExport.isEnabled = hasBase && !uploading
+        btnStudioBuildAndSend.isEnabled = hasBase && bleReady && !uploading
         btnStudioBuildAndSend.text = when {
             !hasBase -> "Importe a base dial15_nine acima primeiro"
+            uploading -> "Enviando ${s?.uploadPercent ?: 0}%..."
             !bleReady -> "Conecte na Band 9 Active (aba Início) para enviar"
             else -> "Gerar .bin e Enviar para a Band 9 Active"
+        }
+        if (uploading) {
+            val svc = s!!
+            studioProgress.progress = svc.uploadPercent.coerceIn(0, 100)
+            tvStudioStatus.text = "Enviando ${svc.uploadPercent}% · ${svc.uploadDetail}"
         }
     }
 
@@ -285,6 +296,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         title = etStudioTitle.text?.toString().orEmpty(),
         subtitle = etStudioSubtitle.text?.toString().orEmpty(),
         showGhosts = swStudioGhosts.isChecked,
+        liveArmMode = swStudioLiveArm.isChecked && customPhoto == null,
         customPhoto = customPhoto,
     )
 
@@ -308,7 +320,8 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
             toast("Conecte na Band 9 Active primeiro.")
             return
         }
-        val pack = lastPack ?: RetroLcdGenerator.generate(currentConfig())
+        val cfg = currentConfig()
+        val pack = lastPack ?: RetroLcdGenerator.generate(cfg)
         val faceId = (300_000L..999_999L).random()
         val faceName = "Studio_${etStudioTitle.text?.toString()?.trim()?.take(16).orEmpty().ifBlank { "LCD91" }}"
 
@@ -318,7 +331,13 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
 
         worker.execute {
             try {
-                val binBytes = base.build(pack.frames, newFaceId = faceId, newName = faceName)
+                val binBytes = base.build(
+                    replacements = pack.frames,
+                    newFaceId = faceId,
+                    newName = faceName,
+                    enableLiveArmHook = cfg.liveArmMode && cfg.customPhoto == null,
+                    liveInkArgb = cfg.preset.lcdInk,
+                )
                 runOnUiThread {
                     tvStudioStatus.text = "Compilado (${binBytes.size} B, ID=$faceId). Enviando via BLE..."
                     svc.bleClient.startWatchfaceUpload(faceId.toString(), binBytes)
@@ -337,7 +356,8 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
             toast("Importe a base dial15_nine primeiro.")
             return
         }
-        val pack = lastPack ?: RetroLcdGenerator.generate(currentConfig())
+        val cfg = currentConfig()
+        val pack = lastPack ?: RetroLcdGenerator.generate(cfg)
         val faceId = (300_000L..999_999L).random()
         val slug = (etStudioTitle.text?.toString()?.trim()?.lowercase() ?: "lcd91")
             .replace(Regex("[^a-z0-9]+"), "_")
@@ -347,7 +367,13 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         tvStudioStatus.text = "Compilando .bin para exportar..."
         worker.execute {
             try {
-                val binBytes = base.build(pack.frames, newFaceId = faceId, newName = "Studio_$slug")
+                val binBytes = base.build(
+                    replacements = pack.frames,
+                    newFaceId = faceId,
+                    newName = "Studio_$slug",
+                    enableLiveArmHook = cfg.liveArmMode && cfg.customPhoto == null,
+                    liveInkArgb = cfg.preset.lcdInk,
+                )
                 runOnUiThread {
                     pendingExportBytes = binBytes
                     exportBinLauncher.launch("band9_${slug}_${faceId}.bin")

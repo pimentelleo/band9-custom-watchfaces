@@ -217,4 +217,40 @@ class ProtocolUnitTest {
             assertTrue("Index $idx out of palette bounds", idx in 1 until 32)
         }
     }
+
+    @Test
+    fun dial15LiveHookChecksumRgb565AndIdempotentPatch() {
+        // Standard CRC-16/XMODEM check value for "123456789" is 0x31C3
+        val xmodem = com.pimentel.band9uploader.n69.Dial15LiveHook.crc16Xmodem("123456789".toByteArray(Charsets.US_ASCII))
+        assertEquals(0x31C3, xmodem)
+
+        // Casio olive dark ink #181F16 -> RGB565 0x18E2
+        assertEquals(0x18E2, com.pimentel.band9uploader.n69.Dial15LiveHook.argbToRgb565(0xFF181F16.toInt()))
+
+        // Synthetic dial15_nine container with stock app.so signatures
+        val fakeBin = ByteArray(0x9000)
+        val bb = ByteBuffer.wrap(fakeBin).order(ByteOrder.LITTLE_ENDIAN)
+        bb.putInt(0x0104, 0x1000) // appOff
+        bb.putInt(0x0108, 0x7D6C) // appSize
+        bb.putInt(0x0150, 0x8D6C) // resOff
+        bb.putInt(0x0154, 0x0200) // resSize
+        fakeBin[0x1000 + 0x43C2] = 0x6C
+        fakeBin[0x1000 + 0x43C3] = 0x20
+        bb.putInt(0x1000 + 0x5800, 0xFFFFF445.toInt())
+        bb.putInt(0x1000 + 0x4EA4, 0xFFFFFD3B.toInt())
+
+        assertTrue(com.pimentel.band9uploader.n69.Dial15LiveHook.canPatch(fakeBin))
+        assertTrue(com.pimentel.band9uploader.n69.Dial15LiveHook.applyInPlace(fakeBin, 0xFF181F16.toInt()))
+        assertEquals(0xE0, fakeBin[0x1000 + 0x43C2].toInt() and 0xFF)
+        assertEquals(0x000003A9, bb.getInt(0x1000 + 0x5800))
+        assertEquals(0x00000E23, bb.getInt(0x1000 + 0x4EA4))
+        assertEquals(0x18E2, bb.getShort(0x1000 + 0x5EA8).toInt() and 0xFFFF)
+
+        val expectedAppCrc = com.pimentel.band9uploader.n69.Dial15LiveHook.crc16Xmodem(fakeBin, 0x1000, 0x7D6C)
+        assertEquals(expectedAppCrc, bb.getInt(0x0100))
+
+        // Re-patching with Amber ink (#FFAA2B -> 0xFD45) must succeed idempotently!
+        assertTrue(com.pimentel.band9uploader.n69.Dial15LiveHook.applyInPlace(fakeBin, 0xFFFFAA2B.toInt()))
+        assertEquals(0xFD45, bb.getShort(0x1000 + 0x5EA8).toInt() and 0xFFFF)
+    }
 }
