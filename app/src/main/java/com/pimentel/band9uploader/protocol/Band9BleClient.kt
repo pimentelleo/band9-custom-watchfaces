@@ -83,10 +83,13 @@ class Band9BleClient(
         val TX_UUID: UUID = UUID.fromString("0000005f-0000-1000-8000-00805f9b34fb")
         val CCCD_UUID: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
 
-        private const val MAX_IN_FLIGHT_DATA = 8
+        private const val DEFAULT_TX_WIN = 3
+        private const val MAX_TX_WIN = 4
         private const val WRITE_TIMEOUT_MS = 4000L
         private const val HANDSHAKE_PHASE_TIMEOUT_MS = 12_000L
-        private const val UPLOAD_STALL_TIMEOUT_MS = 12_000L
+        private const val UPLOAD_WINDOW_RETRY_MS = 3_500L
+        private const val MAX_UPLOAD_WINDOW_RETRIES = 5
+        private const val UPLOAD_STALL_TIMEOUT_MS = 25_000L
         private const val MAX_WRITE_BUSY_RETRIES = 6
         private const val XIAOMI_MANUFACTURER_ID = 0x038F
         private const val HUAMI_MANUFACTURER_ID = 0x0157
@@ -132,12 +135,25 @@ class Band9BleClient(
 
     private val uploadStallRunnable = Runnable {
         if (pendingUploadBytes != null) {
-            log("Upload travado (sem resposta da pulseira há ${UPLOAD_STALL_TIMEOUT_MS / 1000}s) — abortando com segurança.")
+            log("Upload travado (sem progresso há ${UPLOAD_STALL_TIMEOUT_MS / 1000}s; pendentes=${sentDataFrames.keys}) — abortando.")
             finishUpload(false, "Tempo limite no envio da watchface (tente novamente).")
         }
     }
 
+    private var uploadWindowRetries = 0
+    private val uploadWindowRetryRunnable = Runnable {
+        if (pendingUploadBytes != null && sentDataFrames.isNotEmpty() && gattWriteQueue.isEmpty() && !gattWriteInFlight) {
+            if (++uploadWindowRetries <= MAX_UPLOAD_WINDOW_RETRIES) {
+                log("Sem ACK há ${UPLOAD_WINDOW_RETRY_MS / 1000.0}s — reenviando janela ${sentDataFrames.keys} (tentativa $uploadWindowRetries/$MAX_UPLOAD_WINDOW_RETRIES)...")
+                for (frame in sentDataFrames.values) enqueueBleFrame(frame)
+                armUploadWindowRetry()
+            }
+        }
+    }
+
     private var pendingReconnectRunnable: Runnable? = null
+
+    private var peerTxWin = DEFAULT_TX_WIN
 
     private var seqCounter = 0
     private var targetMac: String? = null
@@ -314,8 +330,17 @@ class Band9BleClient(
         bleHandler.postDelayed(uploadStallRunnable, UPLOAD_STALL_TIMEOUT_MS)
     }
 
+    private fun armUploadWindowRetry() {
+        bleHandler.removeCallbacks(uploadWindowRetryRunnable)
+        if (sentDataFrames.isNotEmpty()) {
+            bleHandler.postDelayed(uploadWindowRetryRunnable, UPLOAD_WINDOW_RETRY_MS)
+        }
+    }
+
     private fun cancelUploadWatchdog() {
         bleHandler.removeCallbacks(uploadStallRunnable)
+        bleHandler.removeCallbacks(uploadWindowRetryRunnable)
+        uploadWindowRetries = 0
     }
 
     private fun cancelPendingReconnect() {
@@ -338,6 +363,7 @@ class Band9BleClient(
         mtuHandled = false
         seqCounter = 0
         maxWriteChunk = 20
+        peerTxWin = DEFAULT_TX_WIN
         writeBusyRetries = 0
         streamDecoder.reset()
         gattWriteQueue.clear()
@@ -553,7 +579,8 @@ class Band9BleClient(
 
     private inline fun sendIfReady(logMsg: String?, crossinline block: () -> Unit) {
         bleHandler.post {
-            if (!isAuthenticated) return@post
+            // Do not interleave non-essential notifications/media/weather mid-upload (keeps V2 seq clean)
+            if (!isAuthenticated || pendingUploadBytes != null) return@post
             if (logMsg != null) log(logMsg)
             block()
         }
@@ -819,20 +846,26 @@ class Band9BleClient(
         for (pkt in packets) {
             when (pkt) {
                 is XiaomiPacketV2.Packet.SessionConfig -> {
-                    log("SESSION_CONFIG OK (maxPkt=${pkt.maxPacketSize}, txWin=${pkt.txWin}). Autenticando...")
+                    peerTxWin = (pkt.txWin ?: DEFAULT_TX_WIN).coerceIn(1, MAX_TX_WIN)
+                    log("SESSION_CONFIG OK (maxPkt=${pkt.maxPacketSize}, txWin=${pkt.txWin} -> janela=$peerTxWin). Autenticando...")
                     startAuthHandshake()
                 }
                 is XiaomiPacketV2.Packet.Ack -> {
-                    if (sentDataFrames.remove(pkt.seq) != null) {
+                    if (ackSentFramesUpTo(pkt.seq)) {
+                        uploadWindowRetries = 0
                         unackedDataCount = sentDataFrames.size
                         armUploadWatchdog()
+                        armUploadWindowRetry()
                         emitUploadProgressIfActive()
                         maybeSendMoreUploadParts()
                     }
                 }
                 is XiaomiPacketV2.Packet.Nack -> {
                     log("NACK seq=${pkt.seq}; retransmitindo...")
-                    if (pendingUploadBytes != null) armUploadWatchdog()
+                    if (pendingUploadBytes != null) {
+                        armUploadWatchdog()
+                        armUploadWindowRetry()
+                    }
                     retransmitFromSeq(pkt.seq)
                 }
                 is XiaomiPacketV2.Packet.Data -> {
@@ -1054,12 +1087,27 @@ class Band9BleClient(
         mainHandler.post { listener.onUploadProgress(pct, detail) }
     }
 
+    /**
+     * Cumulative sliding-window ACK: removes [ackSeq] and any older unacked frames before it.
+     * Prevents window deadlock when the band coalesces ACKs.
+     */
+    private fun ackSentFramesUpTo(ackSeq: Int): Boolean {
+        if (!sentDataFrames.containsKey(ackSeq)) return false
+        val it = sentDataFrames.keys.iterator()
+        while (it.hasNext()) {
+            val k = it.next()
+            it.remove()
+            if (k == ackSeq) break
+        }
+        return true
+    }
+
     private fun maybeSendMoreUploadParts() {
         val faceId = pendingUploadId ?: return
         if (uploadParts.isEmpty()) return
 
         var enqueuedAny = false
-        while (nextPartIndex < totalPartsCount && unackedDataCount < MAX_IN_FLIGHT_DATA && gattWriteQueue.size < 16) {
+        while (nextPartIndex < totalPartsCount && unackedDataCount < peerTxWin && gattWriteQueue.size < 12) {
             val partBytes = uploadParts[nextPartIndex]
             val seq = nextSeq()
             val frame = XiaomiPacketV2.encodeDataPacket(
@@ -1075,9 +1123,13 @@ class Band9BleClient(
             enqueueBleFrame(frame)
             enqueuedAny = true
         }
-        if (enqueuedAny) emitUploadProgressIfActive()
+        if (enqueuedAny) {
+            armUploadWindowRetry()
+            emitUploadProgressIfActive()
+        }
 
         if (nextPartIndex >= totalPartsCount && gattWriteQueue.isEmpty() && !gattWriteInFlight && sentDataFrames.isEmpty()) {
+            cancelUploadWatchdog()
             log("Todas as $totalPartsCount partes confirmadas! Ativando watchface ID=$faceId...")
             sendEncryptedProto(XiaomiProto.buildWatchfaceSet(faceId))
             finishUpload(true, "Watchface instalada! (ID=$faceId)")
