@@ -105,6 +105,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
     private lateinit var containerAlarms: LinearLayout
 
     // Tab 2 — Watchfaces
+    private lateinit var btnOpenStudio: MaterialButton
     private lateinit var btnPickBin: MaterialButton
     private lateinit var tvBinInfo: TextView
     private lateinit var etFaceId: TextInputEditText
@@ -277,6 +278,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         btnRefreshAlarms = findViewById(R.id.btnRefreshAlarms)
         containerAlarms = findViewById(R.id.containerAlarms)
 
+        btnOpenStudio = findViewById(R.id.btnOpenStudio)
         btnPickBin = findViewById(R.id.btnPickBin)
         tvBinInfo = findViewById(R.id.tvBinInfo)
         etFaceId = findViewById(R.id.etFaceId)
@@ -396,6 +398,9 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         btnRefreshAlarms.setOnClickListener { service?.bleClient?.requestAlarms() }
 
         // Tab 2 — Watchfaces
+        btnOpenStudio.setOnClickListener {
+            startActivity(Intent(this, WatchfaceStudioActivity::class.java))
+        }
         btnPickBin.setOnClickListener { pickFileLauncher.launch(arrayOf("*/*")) }
         btnRandomId.setOnClickListener {
             etFaceId.setText((200_000L..999_999L).random().toString())
@@ -608,6 +613,13 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
                 ?: error("Não foi possível ler o arquivo.")
             val wf = N69Watchface.parse(name, bytes)
             selectedWatchface = wf
+            // Auto-cache valid dial15 base for Watchface Studio if not cached yet
+            if (!WatchfaceStudioActivity.baseFile(this).exists()) {
+                runCatching {
+                    val elf = com.pimentel.band9uploader.n69.N69ElfFace.parse(bytes)
+                    if (elf.hasDial15Layout()) WatchfaceStudioActivity.baseFile(this).writeBytes(bytes)
+                }
+            }
             val fmt = when (wf.format) {
                 N69Watchface.Format.N69_CDAB3412 -> "Band 9 Active N69 (CD AB 34 12) ✓"
                 N69Watchface.Format.V2_5AA53412 -> "Xiaomi V2 (5A A5 34 12) ⚠"

@@ -196,4 +196,25 @@ class ProtocolUnitTest {
         assertTrue(XiaomiProto.buildWeatherLatest(snap).size > 20)
         assertTrue(XiaomiProto.buildWeatherDailyForecast(snap).size > 20)
     }
+
+    @Test
+    fun n69Cf25EncoderRespectsExactPaletteAndQuantizesPhotos() {
+        // 1. Exact small palette (transparent + 2 colors) padded to 14 entries
+        val smallPixels = intArrayOf(0x00000000, 0xFF181F16.toInt(), 0xFF9CA989.toInt(), 0xFF181F16.toInt())
+        val encoded = com.pimentel.band9uploader.n69.N69ElfFace.encodeIndexedCf25(smallPixels, maxColors = 14, padTo = 14)
+        assertEquals(4 + 14 * 4 + smallPixels.size, encoded.size)
+        val nColors = ByteBuffer.wrap(encoded, 0, 4).order(ByteOrder.LITTLE_ENDIAN).int
+        assertEquals(14, nColors)
+        // Pixel 0 is transparent -> index 0
+        assertEquals(0, encoded[4 + 14 * 4].toInt() and 0xFF)
+
+        // 2. Gradient with 256 distinct colors quantized cleanly into 32 colors
+        val grad = IntArray(256) { i -> (0xFF shl 24) or (i shl 16) or ((255 - i) shl 8) or ((i * 3) and 0xFF) }
+        val qEncoded = com.pimentel.band9uploader.n69.N69ElfFace.encodeIndexedCf25(grad, maxColors = 32, padTo = 32)
+        assertEquals(4 + 32 * 4 + grad.size, qEncoded.size)
+        for (i in grad.indices) {
+            val idx = qEncoded[4 + 32 * 4 + i].toInt() and 0xFF
+            assertTrue("Index $idx out of palette bounds", idx in 1 until 32)
+        }
+    }
 }

@@ -1,0 +1,381 @@
+package com.pimentel.band9uploader
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.ServiceConnection
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.os.Bundle
+import android.os.IBinder
+import android.text.Editable
+import android.text.TextWatcher
+import android.view.View
+import android.widget.ImageView
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.card.MaterialCardView
+import com.google.android.material.chip.Chip
+import com.google.android.material.chip.ChipGroup
+import com.google.android.material.materialswitch.MaterialSwitch
+import com.google.android.material.progressindicator.LinearProgressIndicator
+import com.google.android.material.textfield.TextInputEditText
+import com.pimentel.band9uploader.n69.N69ElfFace
+import com.pimentel.band9uploader.n69.RetroLcdGenerator
+import com.pimentel.band9uploader.protocol.Band9BleClient
+import com.pimentel.band9uploader.service.Band9CompanionService
+import java.io.File
+import java.util.concurrent.Executors
+
+/**
+ * On-device Watchface Studio for Xiaomi Smart Band 9 Active (dial15_nine layout).
+ * Renders live previews, compiles valid N69 .bin files in pure Kotlin, and pushes directly via BLE.
+ */
+class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
+
+    companion object {
+        const val BASE_FILENAME = "dial15_base.bin"
+        fun baseFile(context: Context): File = File(context.filesDir, BASE_FILENAME)
+    }
+
+    private val worker = Executors.newSingleThreadExecutor()
+    private var service: Band9CompanionService? = null
+    private var serviceBound = false
+
+    private lateinit var badgeStudioBase: TextView
+    private lateinit var ivStudioPreview: ImageView
+    private lateinit var cardStudioBase: MaterialCardView
+    private lateinit var tvStudioBaseHint: TextView
+    private lateinit var btnImportBase: MaterialButton
+    private lateinit var chipGroupPresets: ChipGroup
+    private lateinit var swStudioGhosts: MaterialSwitch
+    private lateinit var btnStudioPhoto: MaterialButton
+    private lateinit var btnStudioClearPhoto: MaterialButton
+    private lateinit var etStudioTitle: TextInputEditText
+    private lateinit var etStudioSubtitle: TextInputEditText
+    private lateinit var btnStudioBuildAndSend: MaterialButton
+    private lateinit var btnStudioExport: MaterialButton
+    private lateinit var studioProgress: LinearProgressIndicator
+    private lateinit var tvStudioStatus: TextView
+
+    private var selectedPreset = RetroLcdGenerator.ThemePreset.CASIO_CLASSIC
+    private var customPhoto: Bitmap? = null
+    private var lastPack: RetroLcdGenerator.GeneratedPack? = null
+    private var cachedBaseFace: N69ElfFace? = null
+    private var pendingExportBytes: ByteArray? = null
+
+    private val serviceConn = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName, binder: IBinder) {
+            val s = (binder as Band9CompanionService.LocalBinder).service()
+            service = s
+            serviceBound = true
+            s.uiObserver = this@WatchfaceStudioActivity
+            updateActionButtons()
+        }
+
+        override fun onServiceDisconnected(name: ComponentName) {
+            service?.uiObserver = null
+            service = null
+            serviceBound = false
+        }
+    }
+
+    private val pickBaseLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) importBaseFromUri(uri)
+    }
+
+    private val pickPhotoLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) loadPhotoFromUri(uri)
+    }
+
+    private val exportBinLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri: Uri? ->
+        val bytes = pendingExportBytes
+        pendingExportBytes = null
+        if (uri != null && bytes != null) {
+            try {
+                contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                tvStudioStatus.text = "✓ Watchface exportada (${bytes.size} bytes)!"
+                toast("Arquivo .bin salvo com sucesso ✓")
+            } catch (e: Exception) {
+                toast("Erro ao salvar: ${e.message}")
+            }
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        setContentView(R.layout.activity_watchface_studio)
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
+        }
+
+        bindViews()
+        applyEdgeToEdgeInsets()
+        setupPresetChips()
+        setupListeners()
+        loadCachedBaseIfPresent()
+        renderLivePreview()
+
+        bindService(Intent(this, Band9CompanionService::class.java), serviceConn, Context.BIND_AUTO_CREATE)
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        worker.shutdownNow()
+        if (serviceBound) {
+            service?.uiObserver = null
+            unbindService(serviceConn)
+            serviceBound = false
+        }
+    }
+
+    private fun applyEdgeToEdgeInsets() {
+        val header = findViewById<View>(R.id.studioHeader)
+        val scroll = findViewById<View>(R.id.studioScroll)
+        val hTop = header.paddingTop
+        val sBot = scroll.paddingBottom
+        ViewCompat.setOnApplyWindowInsetsListener(window.decorView) { _, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            header.setPadding(header.paddingLeft, hTop + bars.top, header.paddingRight, header.paddingBottom)
+            scroll.setPadding(scroll.paddingLeft, scroll.paddingTop, scroll.paddingRight, sBot + bars.bottom)
+            insets
+        }
+    }
+
+    private fun bindViews() {
+        badgeStudioBase = findViewById(R.id.badgeStudioBase)
+        ivStudioPreview = findViewById(R.id.ivStudioPreview)
+        cardStudioBase = findViewById(R.id.cardStudioBase)
+        tvStudioBaseHint = findViewById(R.id.tvStudioBaseHint)
+        btnImportBase = findViewById(R.id.btnImportBase)
+        chipGroupPresets = findViewById(R.id.chipGroupPresets)
+        swStudioGhosts = findViewById(R.id.swStudioGhosts)
+        btnStudioPhoto = findViewById(R.id.btnStudioPhoto)
+        btnStudioClearPhoto = findViewById(R.id.btnStudioClearPhoto)
+        etStudioTitle = findViewById(R.id.etStudioTitle)
+        etStudioSubtitle = findViewById(R.id.etStudioSubtitle)
+        btnStudioBuildAndSend = findViewById(R.id.btnStudioBuildAndSend)
+        btnStudioExport = findViewById(R.id.btnStudioExport)
+        studioProgress = findViewById(R.id.studioProgress)
+        tvStudioStatus = findViewById(R.id.tvStudioStatus)
+        findViewById<View>(R.id.btnStudioBack).setOnClickListener { finish() }
+    }
+
+    private fun setupPresetChips() {
+        RetroLcdGenerator.ThemePreset.entries.forEachIndexed { idx, preset ->
+            val chip = Chip(this).apply {
+                id = View.generateViewId()
+                text = preset.displayName
+                isCheckable = true
+                isChecked = idx == 0
+                setOnClickListener {
+                    selectedPreset = preset
+                    renderLivePreview()
+                }
+            }
+            chipGroupPresets.addView(chip)
+        }
+    }
+
+    private fun setupListeners() {
+        btnImportBase.setOnClickListener { pickBaseLauncher.launch(arrayOf("*/*")) }
+        swStudioGhosts.setOnCheckedChangeListener { _, _ -> renderLivePreview() }
+        btnStudioPhoto.setOnClickListener { pickPhotoLauncher.launch("image/*") }
+        btnStudioClearPhoto.setOnClickListener {
+            customPhoto = null
+            btnStudioClearPhoto.visibility = View.GONE
+            renderLivePreview()
+        }
+
+        val watcher = object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = renderLivePreview()
+            override fun afterTextChanged(s: Editable?) {}
+        }
+        etStudioTitle.addTextChangedListener(watcher)
+        etStudioSubtitle.addTextChangedListener(watcher)
+
+        btnStudioBuildAndSend.setOnClickListener { buildAndUpload() }
+        btnStudioExport.setOnClickListener { buildAndExport() }
+    }
+
+    private fun loadCachedBaseIfPresent() {
+        val f = baseFile(this)
+        if (f.exists()) {
+            try {
+                val parsed = N69ElfFace.parse(f.readBytes())
+                if (parsed.hasDial15Layout()) {
+                    cachedBaseFace = parsed
+                }
+            } catch (_: Exception) {
+            }
+        }
+        updateBaseBadge()
+    }
+
+    private fun importBaseFromUri(uri: Uri) {
+        try {
+            val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                ?: error("Não foi possível ler o arquivo.")
+            val parsed = N69ElfFace.parse(bytes)
+            require(parsed.hasDial15Layout()) {
+                "Este arquivo não é da base dial15_nine (precisa conter dl15_bg / dl15_time / dl15_steps)."
+            }
+            baseFile(this).writeBytes(bytes)
+            cachedBaseFace = parsed
+            updateBaseBadge()
+            toast("Base dial15_nine importada e salva no app ✓")
+        } catch (e: Exception) {
+            toast("Erro na base: ${e.message}")
+        }
+    }
+
+    private fun loadPhotoFromUri(uri: Uri) {
+        try {
+            val bmp = contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+                ?: error("Imagem inválida.")
+            customPhoto = bmp
+            btnStudioClearPhoto.visibility = View.VISIBLE
+            renderLivePreview()
+        } catch (e: Exception) {
+            toast("Erro ao carregar foto: ${e.message}")
+        }
+    }
+
+    private fun updateBaseBadge() {
+        val ready = cachedBaseFace != null
+        badgeStudioBase.text = if (ready) "✓ Base pronta" else "Sem base"
+        badgeStudioBase.setTextColor(if (ready) 0xFF4ADE80.toInt() else 0xFFFBBF24.toInt())
+        badgeStudioBase.background = GradientDrawable().apply {
+            cornerRadius = 24f
+            setColor(if (ready) 0xFF1A3424.toInt() else 0xFF362B16.toInt())
+        }
+        cardStudioBase.visibility = if (ready) View.GONE else View.VISIBLE
+        updateActionButtons()
+    }
+
+    private fun updateActionButtons() {
+        val hasBase = cachedBaseFace != null
+        val bleReady = service?.connectionState == Band9BleClient.State.READY
+        btnStudioExport.isEnabled = hasBase
+        btnStudioBuildAndSend.isEnabled = hasBase && bleReady
+        btnStudioBuildAndSend.text = when {
+            !hasBase -> "Importe a base dial15_nine acima primeiro"
+            !bleReady -> "Conecte na Band 9 Active (aba Início) para enviar"
+            else -> "Gerar .bin e Enviar para a Band 9 Active"
+        }
+    }
+
+    private fun currentConfig(): RetroLcdGenerator.Config = RetroLcdGenerator.Config(
+        preset = selectedPreset,
+        title = etStudioTitle.text?.toString().orEmpty(),
+        subtitle = etStudioSubtitle.text?.toString().orEmpty(),
+        showGhosts = swStudioGhosts.isChecked,
+        customPhoto = customPhoto,
+    )
+
+    private fun renderLivePreview() {
+        val cfg = currentConfig()
+        val pack = RetroLcdGenerator.generate(cfg)
+        lastPack = pack
+        val drawable = BitmapDrawable(resources, pack.preview).apply {
+            isFilterBitmap = false // razor-sharp retro pixel art!
+        }
+        ivStudioPreview.setImageDrawable(drawable)
+    }
+
+    private fun buildAndUpload() {
+        val base = cachedBaseFace ?: run {
+            toast("Importe a base dial15_nine primeiro.")
+            return
+        }
+        val svc = service ?: return
+        if (!svc.bleClient.isAuthenticated) {
+            toast("Conecte na Band 9 Active primeiro.")
+            return
+        }
+        val pack = lastPack ?: RetroLcdGenerator.generate(currentConfig())
+        val faceId = (300_000L..999_999L).random()
+        val faceName = "Studio_${etStudioTitle.text?.toString()?.trim()?.take(16).orEmpty().ifBlank { "LCD91" }}"
+
+        btnStudioBuildAndSend.isEnabled = false
+        tvStudioStatus.text = "Compilando watchface N69 (.bin) no celular..."
+        studioProgress.progress = 5
+
+        worker.execute {
+            try {
+                val binBytes = base.build(pack.frames, newFaceId = faceId, newName = faceName)
+                runOnUiThread {
+                    tvStudioStatus.text = "Compilado (${binBytes.size} B, ID=$faceId). Enviando via BLE..."
+                    svc.bleClient.startWatchfaceUpload(faceId.toString(), binBytes)
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    tvStudioStatus.text = "Erro ao compilar: ${e.message}"
+                    updateActionButtons()
+                }
+            }
+        }
+    }
+
+    private fun buildAndExport() {
+        val base = cachedBaseFace ?: run {
+            toast("Importe a base dial15_nine primeiro.")
+            return
+        }
+        val pack = lastPack ?: RetroLcdGenerator.generate(currentConfig())
+        val faceId = (300_000L..999_999L).random()
+        val slug = (etStudioTitle.text?.toString()?.trim()?.lowercase() ?: "lcd91")
+            .replace(Regex("[^a-z0-9]+"), "_")
+            .trim('_')
+            .ifBlank { "lcd91" }
+
+        tvStudioStatus.text = "Compilando .bin para exportar..."
+        worker.execute {
+            try {
+                val binBytes = base.build(pack.frames, newFaceId = faceId, newName = "Studio_$slug")
+                runOnUiThread {
+                    pendingExportBytes = binBytes
+                    exportBinLauncher.launch("band9_${slug}_${faceId}.bin")
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    tvStudioStatus.text = "Erro ao compilar: ${e.message}"
+                }
+            }
+        }
+    }
+
+    private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+
+    // ---- Band9CompanionService.UiObserver ----
+    override fun onServiceStateChanged() = updateActionButtons()
+    override fun onLogAppended(line: String) {}
+    override fun onDeviceFound(device: Band9BleClient.DiscoveredDevice) {}
+
+    override fun onUploadProgress(percent: Int, detail: String) {
+        studioProgress.progress = percent.coerceIn(0, 100)
+        tvStudioStatus.text = "Enviando $percent% · $detail"
+    }
+
+    override fun onUploadFinished(success: Boolean, message: String) {
+        studioProgress.progress = if (success) 100 else 0
+        tvStudioStatus.text = if (success) "✓ $message" else "✗ $message"
+        toast(message)
+        updateActionButtons()
+    }
+}

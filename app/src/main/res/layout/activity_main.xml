@@ -579,7 +579,7 @@
             </LinearLayout>
 
             <!-- ============================================================ -->
-            <!-- TAB 2: FACES (Upload N69 .bin & Gerenciador)                 -->
+            <!-- TAB 2: FACES (Studio + Upload N69 .bin & Gerenciador)        -->
             <!-- ============================================================ -->
             <LinearLayout
                 android:id="@+id/tabWatchfaces"
@@ -587,6 +587,48 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
                 android:visibility="gone">
+
+                <!-- Watchface Studio Card -->
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="12dp"
+                    app:cardBackgroundColor="#1A221C"
+                    app:cardCornerRadius="16dp"
+                    app:strokeColor="#3A4B3C"
+                    app:strokeWidth="1dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="WATCHFACE STUDIO (GERAR NO CELULAR)"
+                            android:textColor="#CEAB52"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:text="Crie temas Retro LCD (Casio, Indiglo, Game Boy, Âmbar) ou com foto da galeria direto no celular e envie em 1 toque."
+                            android:textColor="#D0D7DE"
+                            android:textSize="13sp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnOpenStudio"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:text="Abrir Watchface Studio"
+                            app:cornerRadius="12dp" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
 
                 <com.google.android.material.card.MaterialCardView
                     android:layout_width="match_parent"
