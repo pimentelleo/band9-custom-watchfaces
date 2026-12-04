@@ -44,34 +44,36 @@ object Dial15LiveHook {
     private const val V1_CREATE_LIT = 0x000003A9
     private const val V1_TICK_LIT = 0x00000E23
     private const val V2_CREATE_LIT = 0x00000363
-    private const val V2_TICK_LIT = 0x00000E3D
+    private const val V2_0_TICK_LIT = 0x00000E3D
+    private const val V2_TICK_LIT = 0x00000E49
 
-    // Exact 1,096-byte Thumb-2 PIC binary compiled from firmware_hook/dial15_live_hook.c (v2 multi-layout + anim)
+    // Exact 1,096-byte Thumb-2 PIC binary compiled from firmware_hook/dial15_live_hook.c
+    // (v2.1: -mno-unaligned-access + 4B-aligned anim table, verified 0 faults under strict UNALIGN_TRP=1)
     private const val HOOK_CODE_BASE64 =
-        "LenwQQDwFPoERkf2OCAAJiUYRvJQcATrAAhH9qwAJxhILgTQ+WyoGYhHCDb450X2GSAhGNf47ACIRwAm" +
+        "LenwQQDwGvoERkf2OCAAJiUYRvJQcATrAAhH9qwAJxhILgTQ+WyoGYhHCDb450X2GSAhGNf47ACIRwAm" +
         "Ay4Iv73o8IErIAEuCL8ZIAAuCL87IFf4IEA6bgAhACUgRpBHJrFARgEuGL8CMAWIOm8gRilGkEe6ayBG" +
-        "/yGQR9f4zCAgRgAhkEcBNtjnLenwT4ewAPDO+Uf2NCFDWAAreNBG8mhxA/EMBk/wAAgBRAaRRvIEcQFE" +
+        "/yGQR9f4zCAgRgAhkEcBNtjnLenwT4ewAPDU+Uf2NCFDWAAreNBG8mhxA/EMBk/wAAgBRAaRRvIEcQFE" +
         "BZFG8ghxAUQAkUbyUHEA6wELm/gdELv4EKAB8AQCASGB6pIBBJFH9qwBApBFGNXpFZADkAGTuPEXDy3Q" +
         "VvgocD+zuPEDDwbYBpgQ+AhAC+tIAIKIGuC48QsPBdgFmLv4EiAQ+AhAEeAFmN3pAyEQ+AhAOEaQR1JG" +
         "CvEeALjxFg8IvwJGuPEQDwi/AkY4RiFGyEcI8QEIzufd+ASA1fjcMAAhhCII8WwHOEaYR0/w/zDI+NgA" +
-        "m/gdAIEHPdW7+BSQEySaLA3Qu/gWIChGIUZA9gczAPAY+QHHCTTy5wewvejwjzRICPGoBqnxCgSGJ4JG" +
-        "nC8I0ChGOUYiRlNGAPAD+QHGCzf05wjxsAYOJChGYiwI0CFGSkZA8glDAPD0+AHGDDTz52YhSkZA8hJD" +
-        "APDr+Mj41ACb+B0AwAcm0Zv4HgC4sSwhCPHcBgEoCL8TIQCYACdEGBkvDNDgGUJ4AXlAiEDqAUPhXShG" +
-        "APDN+AHGBTfw5wKZR/YUIAhE1fi8EIhHB7C96PBPAPAYuAjxzAQAJgIu09AOIAAuQPYGAwi/DCA7+AAg" +
-        "m/gcEChGAPCs+ET4JgABNuznCg4CAC3p/k8A8N34BEZE9tEwIESAR0f2NCBU+ACwu/EADwzQR/YUIFT4" +
-        "AJC58TsPiL9P8AAJ2/jYEElFAdG96P6PIEQL8WwFT/AACsv42JABkEbyUHAgRAKQR/asACBEB0aGbQnx" +
-        "AwBP6pAIuvEPDwnQACHCRTi/ASFV+CoAsEcK8QEK8ufb+KgAuEagsQoh2Pg8cbn78fVH8kghDERU+CUQ" +
-        "uEcF64UAQEIE68AAUPgpENv4rAC4RwGYC/GwBMVoBi2IvwAlACcHLwjQ6RtU+CcAsfqB8UkJsEcBN/Tn" +
-        "2PgUAIBHkPhuAdv41CABOLD6gPBBCRBGsEcJ8AEF2/jMAIXwAQQhRrBH2/jQACFGsEcCmIB/ASgI0Qnw" +
-        "AwApAQMoCL8PMYHwEAQD4BMkAC0IvwwkC/HcBQAnBS8/9ICvJPoH8VX4JwAB8AEBsEcBN/PnLen4QwVG" +
-        "T/b/cIlGHEaQRiPqAAdP9JZwt/UAPwi/T/SkcClY1fiIAUBoiEcGRvCxt/UAPwTR6mgwRgEhkEcK4Kwg" +
-        "tPWAPzi/ZCApWNX4/DAwRgAimEdrbTBGSUZCRphH1fj4MOGyxPMHIjBGmEcwRr3o+IPU1AFIeERwRwC/" +
-        "ZqH//9TU1NTU1NTU1NTU1A=="
+        "m/gdAIEHPdW7+BSQEySaLA3Qu/gWIChGIUZA9gczAPAe+QHHCTTy5wewvejwjzdICPGoBqnxCgSGJ4JG" +
+        "nC8I0ChGOUYiRlNGAPAJ+QHGCzf05wjxsAYOJChGYiwI0CFGSkZA8glDAPD6+AHGDDTz52YhSkZA8hJD" +
+        "APDx+Mj41ACb+B0AwAcs0Zv4HgDosSghCPHcBk/0gDgBKAi/FCEAmAAnRBgFLxDQVPgnAAjq0DHA8w5C" +
+        "UxjBssDzByIoRgDwzvhG+CcAATfs5wKZR/YUIAhE1fi8EIhHB7C96PBPAPAYuAjxzAQAJgIuzdAOIAAu" +
+        "QPYGAwi/DCA7+AAgm/gcEChGAPCs+ET4JgABNuznCg4CAC3p/k8A8N34BEZE9tEwIESAR0f2NCBU+ACw" +
+        "u/EADwzQR/YUIFT4AJC58TsPiL9P8AAJ2/jYEElFAdG96P6PIEQL8WwFT/AACsv42JABkEbyUHAgRAKQ" +
+        "R/asACBEB0aGbQnxAwBP6pAIuvEPDwnQACHCRTi/ASFV+CoAsEcK8QEK8ufb+KgAuEagsQoh2Pg8cbn7" +
+        "8fVH8kghDERU+CUQuEcF64UAQEIE68AAUPgpENv4rAC4RwGYC/GwBMVoBi2IvwAlACcHLwjQ6RtU+CcA" +
+        "sfqB8UkJsEcBN/Tn2PgUAIBHkPhuAdv41CABOLD6gPBBCRBGsEcJ8AEF2/jMAIXwAQQhRrBH2/jQACFG" +
+        "sEcCmIB/ASgI0QnwAwApAQMoCL8PMYHwEAQD4BMkAC0IvwwkC/HcBQAnBS8/9ICvJPoH8VX4JwAB8AEB" +
+        "sEcBN/PnLen4QwVGT/b/cIlGHEaQRiPqAAdP9JZwt/UAPwi/T/SkcClY1fiIAUBoiEcGRvCxt/UAPwTR" +
+        "6mgwRgEhkEcK4KwgtPWAPzi/ZCApWNX4/DAwRgAimEdrbTBGSUZCRphH1fj4MOGyxPMHIjBGmEcwRr3o" +
+        "+IPU1AFIeERwRwC/WqH//w=="
 
-    // 104-byte static coordinate/animation table (0x6708..0x674c) + default hook_cfg_t (0x6750..0x676f)
+    // 104-byte strictly 4-byte-aligned static table (0x6708..0x6744) + default hook_cfg_t (0x6750..0x676f)
     private const val HOOK_DATA_BASE64 =
-        "DhgoMoZZY21wfIiUdg0ZJTE9EiqIFBIBbogUEgEskBAEAHCQEAQATKYUBAA2hgoIAGyGCggAOooIBgBq" +
-        "iggGAICADAoBAAAA4hh7x8wAzADMAMwA3wD7ABAAJQGQAKgADC9dgFMDAAA="
+        "DhgoMoZZY21wfIiUdg0ZJTE9EgAqiBSSbogUkiyQEARwkBAETKYUBDaGCghshgoIOooIBmqKCAaAgAyK" +
+        "AAAAAAAAAAAAAAAA4hh7x8wAzADMAMwA3wD7ABAAJQGQAKgADC9dgFMDAAA="
 
     private val hookCodeTemplate: ByteArray by lazy {
         val raw = Base64.getDecoder().decode(HOOK_CODE_BASE64)
@@ -142,7 +144,7 @@ object Dial15LiveHook {
 
         val isStock = (m0 == 0x6C && m1 == 0x20 && cLit == ORIG_CREATE_LIT && tLit == ORIG_TICK_LIT)
         val isV1Patched = (m0 == 0xE0 && m1 == 0x20 && cLit == V1_CREATE_LIT && tLit == V1_TICK_LIT)
-        val isV2Patched = (m0 == 0xF8 && m1 == 0x20 && cLit == V2_CREATE_LIT && tLit == V2_TICK_LIT)
+        val isV2Patched = (m0 == 0xF8 && m1 == 0x20 && cLit == V2_CREATE_LIT && (tLit == V2_TICK_LIT || tLit == V2_0_TICK_LIT))
         return isStock || isV1Patched || isV2Patched
     }
 

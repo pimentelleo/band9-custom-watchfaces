@@ -136,6 +136,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
 
     private val logLines = ArrayDeque<String>()
     private var weatherInFlight = false
+    private var lastWeatherBlePushMs = 0L
     private var receiversRegistered = false
 
     private val systemReceiver = object : BroadcastReceiver() {
@@ -516,8 +517,11 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
 
     override fun onWatchWeatherRequested() {
         if (prefs.weatherEnabled && prefs.hasWeatherCity()) {
-            // Respect 30-min cache so opening weather repeatedly on the band doesn't spam network
-            val ageMs = System.currentTimeMillis() - prefs.lastWeatherFetchMs
+            val now = System.currentTimeMillis()
+            // Cooldown prevents watch from spamming repeated weather requests every second
+            if (now - lastWeatherBlePushMs < 30_000L) return
+            lastWeatherBlePushMs = now
+            val ageMs = now - prefs.lastWeatherFetchMs
             refreshWeatherNow(forceNetwork = ageMs > 30 * 60_000L || cachedWeather == null)
         }
     }

@@ -86,23 +86,28 @@ static uintptr_t get_elf_base(void) {
     );
 }
 
-// Unified static table pinned at dead .rodata 0x6708..0x674c (69 bytes):
-__attribute__((section(".rodata.tbl"), used))
-const uint8_t g_static_tbl[69] = {
+// Strictly 4-byte aligned static table pinned at dead .rodata 0x6708..0x6744 (60 bytes):
+// [0..7]   date+batt X coords (raw[7..14])
+// [8..18]  kcal+steps X coords (raw[15..25])
+// [19]     0 pad -> byte 20 (0x671c) is 4-BYTE ALIGNED!
+// [20..59] 10 x 4-byte aligned anim entries: {x, y, w, h | (use_anim_style << 7)}
+//          Mode 1 (Pocket Bot): offset 20 (0..4), Mode 2 (Virtual Pet): offset 40 (5..9)
+__attribute__((aligned(4), section(".rodata.tbl"), used))
+const uint8_t g_static_tbl[60] = {
     14, 24, 40, 50, 134, 89, 99, 109,
-    112, 124, 136, 148, 118, 13, 25, 37, 49, 61, 18,
-    // Mode 1 (Pocket Bot): 2 eyelid masks (anim_bg) + 2 closed blink lines (ink) + happy mouth gleam
-    42, 136, 20, 18, 1,   110, 136, 20, 18, 1,
-    44, 144, 16,  4, 0,   112, 144, 16,  4, 0,
-    76, 166, 20,  4, 0,
-    // Mode 2 (Virtual Pet): 4 hopping ear/paw pixels + 1 pulsing heart accent
-    54, 134, 10,  8, 0,   108, 134, 10,  8, 0,
-    58, 138,  8,  6, 0,   106, 138,  8,  6, 0,
-   128, 128, 12, 10, 1,
+    112, 124, 136, 148, 118, 13, 25, 37, 49, 61, 18, 0,
+    // Mode 1 (Pocket Bot): 2 eyelid masks (style=1) + 2 blink lines (style=0) + happy smile gleam (style=0)
+    42, 136, 20, 18 | 0x80,   110, 136, 20, 18 | 0x80,
+    44, 144, 16,  4,          112, 144, 16,  4,
+    76, 166, 20,  4,
+    // Mode 2 (Virtual Pet): 4 hopping ear/paw pixels (style=0) + 1 pulsing heart (style=1)
+    54, 134, 10,  8,          108, 134, 10,  8,
+    58, 138,  8,  6,          106, 138,  8,  6,
+   128, 128, 12, 10 | 0x80,
 };
 
-// Default CLASSIC_SPLIT Casio config pinned at dead .rodata 0x6750..0x676f (32 bytes)
-__attribute__((section(".rodata.hook_cfg"), used))
+// Default CLASSIC_SPLIT Casio config pinned at dead .rodata 0x6750..0x676f (32 bytes, 4-byte aligned)
+__attribute__((aligned(4), section(".rodata.hook_cfg"), used))
 const hook_cfg_t g_hook_cfg = {
     .ink_rgb565  = 0x18E2U,
     .anim_rgb565 = 0xC77BU,
@@ -175,14 +180,16 @@ void on_tick_ext(void) {
     const hook_cfg_t *cfg = (const hook_cfg_t *)(base + VADDR_CFG);
     fn_v2i_t setv = (fn_v2i_t)got[G_OBJ_VIS];
 
-    // DL_ObjSetVisible(NULL, v) is a safe built-in no-op -> zero wrapper branches needed!
     int32_t lit = (int32_t)((sec + 3U) >> 2);
     for (int i = 0; i < 15; i++) setv(ctx->sec_bars[i], i < lit);
 
     void **dtbl = (void **)(base + VADDR_DATE_TBL);
     uint32_t s10 = sec / 10U;
     fn_v2p_t isrc = (fn_v2p_t)got[G_IMG_SRC];
-    if (ctx->sec_img[0]) { isrc(ctx->sec_img[0], dtbl[s10]); isrc(ctx->sec_img[1], dtbl[sec - s10 * 10U]); }
+    if (ctx->sec_img[0]) {
+        isrc(ctx->sec_img[0], dtbl[s10]);
+        isrc(ctx->sec_img[1], dtbl[sec - s10 * 10U]);
+    }
 
     uint32_t wday = (uint32_t)rtc->wday;
     if (wday > 6U) wday = 0U;
@@ -192,7 +199,8 @@ void on_tick_ext(void) {
     setv(ctx->ind_24h, us[0x16e] == 1);
 
     int32_t even = (sec & 1U) == 0U;
-    setv(ctx->colon[0], even); setv(ctx->colon[1], even);
+    setv(ctx->colon[0], even);
+    setv(ctx->colon[1], even);
 
     uint32_t mask = (cfg->anim_mode == 1U)
         ? ((((sec & 3U) == 3U) ? 0x0FU : 0U) | (even ? 0x10U : 0U))
@@ -212,7 +220,6 @@ void on_create_ext(void) {
     fn_v3i_t pos = (fn_v3i_t)got[G_OBJ_POS];
     fn_v2i_t setv = (fn_v2i_t)got[G_OBJ_VIS];
 
-    // 1. Reposition all 23 original dial15_nine widgets in ONE compact loop!
     int32_t sy = cfg->steps_y;
     int32_t sk = (cfg->flags & 4U) == 0U;
     for (int i = 0; i < 23; i++) {
@@ -234,7 +241,6 @@ void on_create_ext(void) {
     ((fn_mem_t)got[G_MEMSET])(&ctx->sec_bars[0], 0, 0x84U);
     ctx->last_sec = -1;
 
-    // 2. Live chrono widgets
     if (cfg->flags & 2U) {
         int32_t wy = cfg->wday_y;
         for (int i = 0; i < 15; i++) ctx->sec_bars[i] = mk(got, 19 + i * 9, cfg->bar_y, WH(7, 11, 0));
@@ -243,26 +249,22 @@ void on_create_ext(void) {
         ctx->ind_24h = mk(got, 102, wy, WH(18, 4, 0));
     }
 
-    // 3. Blinking colon
     if (cfg->flags & 1U) {
         for (int i = 0; i < 2; i++) ctx->colon[i] = mk(got, cfg->colon_x, i ? cfg->colon_y1 : cfg->colon_y0, WH(6, 8, 0));
     }
 
-    // 4. Optional native character animation widgets
     uint32_t am = cfg->anim_mode;
     if (am) {
-        const uint8_t *atbl = tbl + (am == 1U ? 19 : 44);
+        // Strictly 4-byte aligned reads (offset 20 or 40)!
+        const uint32_t *atbl = (const uint32_t *)(tbl + (am == 1U ? 20 : 40));
         for (int i = 0; i < 5; i++) {
-            const uint8_t *r = atbl + i * 5;
-            ctx->anim[i] = mk(got, r[0], r[1], WH(r[2], r[3], r[4]));
+            uint32_t v = atbl[i];
+            ctx->anim[i] = mk(got, (int32_t)(v & 0xFFU), (int32_t)((v >> 8) & 0xFFU), WH((v >> 16) & 0xFFU, (v >> 24) & 0x7FU, v >> 31));
         }
     }
 
     ((fn_v1_t)got[G_GET_RTC])((void *)(base + VADDR_G_RTC));
     on_tick_ext();
 }
-
-
-
 
 
