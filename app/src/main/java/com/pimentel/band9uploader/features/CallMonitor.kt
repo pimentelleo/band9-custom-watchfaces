@@ -8,15 +8,15 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
 import android.provider.ContactsContract
 import android.telecom.TelecomManager
+import android.telephony.TelephonyCallback
 import android.telephony.TelephonyManager
 import androidx.core.content.ContextCompat
 
 /**
- * 100% event-driven incoming call monitor + reject/silence handler from the Band 9 Active.
- * Registered dynamically only while Band9CompanionService is active — zero idle overhead.
+ * Modern Android 13–16 call monitor using TelephonyCallback.CallStateListener
+ * paired with lightweight caller-number resolution + TelecomManager reject/silence.
  */
 class CallMonitor(
     private val context: Context,
@@ -24,24 +24,22 @@ class CallMonitor(
     private val onCallEnded: () -> Unit,
     private val onLog: (String) -> Unit,
 ) {
-    private var registered = false
+    private val telephonyManager = context.getSystemService(TelephonyManager::class.java)
+    private var started = false
     private var ringingActive = false
+    private var notifiedNumberForCurrentRing = false
 
-    private val receiver = object : BroadcastReceiver() {
-        override fun onReceive(ctx: Context, intent: Intent) {
-            if (intent.action != TelephonyManager.ACTION_PHONE_STATE_CHANGED) return
-            val state = intent.getStringExtra(TelephonyManager.EXTRA_STATE) ?: return
+    private val callStateCallback = object : TelephonyCallback(), TelephonyCallback.CallStateListener {
+        override fun onCallStateChanged(state: Int) {
             when (state) {
-                TelephonyManager.EXTRA_STATE_RINGING -> {
-                    @Suppress("DEPRECATION")
-                    val number = intent.getStringExtra(TelephonyManager.EXTRA_INCOMING_NUMBER) ?: ""
-                    val name = if (number.isNotBlank()) lookupContactName(number) else ""
+                TelephonyManager.CALL_STATE_RINGING -> {
                     ringingActive = true
-                    onIncomingCall(name.ifBlank { number.ifBlank { "Chamada recebida" } }, number)
+                    notifiedNumberForCurrentRing = false
                 }
-                TelephonyManager.EXTRA_STATE_OFFHOOK, TelephonyManager.EXTRA_STATE_IDLE -> {
+                TelephonyManager.CALL_STATE_OFFHOOK, TelephonyManager.CALL_STATE_IDLE -> {
                     if (ringingActive) {
                         ringingActive = false
+                        notifiedNumberForCurrentRing = false
                         onCallEnded()
                     }
                 }
@@ -49,34 +47,61 @@ class CallMonitor(
         }
     }
 
+    // Receives incoming caller number when READ_CALL_LOG is granted
+    private val numberReceiver = object : BroadcastReceiver() {
+        override fun onReceive(ctx: Context, intent: Intent) {
+            if (intent.action != TelephonyManager.ACTION_PHONE_STATE_CHANGED) return
+            if (intent.getStringExtra(TelephonyManager.EXTRA_STATE) != TelephonyManager.EXTRA_STATE_RINGING) return
+            @Suppress("DEPRECATION")
+            val number = intent.getStringExtra(TelephonyManager.EXTRA_INCOMING_NUMBER).orEmpty()
+            if (notifiedNumberForCurrentRing && number.isBlank()) return
+            notifiedNumberForCurrentRing = true
+            ringingActive = true
+            val name = if (number.isNotBlank()) lookupContactName(number) else ""
+            onIncomingCall(name.ifBlank { number.ifBlank { "Chamada recebida" } }, number)
+        }
+    }
+
     fun start() {
-        if (registered) return
+        if (started) return
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) {
             return
         }
-        val filter = IntentFilter(TelephonyManager.ACTION_PHONE_STATE_CHANGED)
-        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
-        registered = true
+        try {
+            telephonyManager?.registerTelephonyCallback(context.mainExecutor, callStateCallback)
+            ContextCompat.registerReceiver(
+                context,
+                numberReceiver,
+                IntentFilter(TelephonyManager.ACTION_PHONE_STATE_CHANGED),
+                ContextCompat.RECEIVER_EXPORTED,
+            )
+            started = true
+        } catch (e: Exception) {
+            onLog("Aviso CallMonitor: ${e.message}")
+        }
     }
 
     fun stop() {
-        if (!registered) return
-        registered = false
+        if (!started) return
+        started = false
         ringingActive = false
+        notifiedNumberForCurrentRing = false
         try {
-            context.unregisterReceiver(receiver)
+            telephonyManager?.unregisterTelephonyCallback(callStateCallback)
+        } catch (_: Exception) {
+        }
+        try {
+            context.unregisterReceiver(numberReceiver)
         } catch (_: Exception) {
         }
     }
 
     @SuppressLint("MissingPermission")
     fun handleWatchCallAction(reject: Boolean) {
-        val tm = context.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager ?: return
+        val tm = context.getSystemService(TelecomManager::class.java) ?: return
         try {
             if (reject) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
-                    ContextCompat.checkSelfPermission(context, Manifest.permission.ANSWER_PHONE_CALLS) == PackageManager.PERMISSION_GRANTED
-                ) {
+                if (ContextCompat.checkSelfPermission(context, Manifest.permission.ANSWER_PHONE_CALLS) == PackageManager.PERMISSION_GRANTED) {
                     @Suppress("DEPRECATION")
                     tm.endCall()
                     onLog("Chamada rejeitada a partir da pulseira.")
@@ -84,9 +109,7 @@ class CallMonitor(
                     onLog("Conceda permissão de chamadas (ANSWER_PHONE_CALLS) para rejeitar pela pulseira.")
                 }
             } else {
-                if (ContextCompat.checkSelfPermission(context, Manifest.permission.MODIFY_PHONE_STATE) == PackageManager.PERMISSION_GRANTED ||
-                    ContextCompat.checkSelfPermission(context, Manifest.permission.ANSWER_PHONE_CALLS) == PackageManager.PERMISSION_GRANTED
-                ) {
+                if (ContextCompat.checkSelfPermission(context, Manifest.permission.ANSWER_PHONE_CALLS) == PackageManager.PERMISSION_GRANTED) {
                     tm.silenceRinger()
                     onLog("Toque silenciado a partir da pulseira.")
                 }

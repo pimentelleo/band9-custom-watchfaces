@@ -276,7 +276,8 @@ class Band9BleClient(
             log("Conectando em $cleanMac (BLE)...")
         }
         val remote = adapter.getRemoteDevice(cleanMac)
-        gatt = remote.connectGatt(context, autoConnect, gattCallback, BluetoothDevice.TRANSPORT_LE)
+        val phyMask = BluetoothDevice.PHY_LE_1M_MASK or BluetoothDevice.PHY_LE_2M_MASK
+        gatt = remote.connectGatt(context, autoConnect, gattCallback, BluetoothDevice.TRANSPORT_LE, phyMask, bleHandler)
     }
 
     fun disconnect() {
@@ -582,15 +583,6 @@ class Band9BleClient(
             }
         }
 
-        @Deprecated("Deprecated in API 33")
-        override fun onCharacteristicChanged(g: BluetoothGatt, characteristic: BluetoothGattCharacteristic) {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-                @Suppress("DEPRECATION")
-                val value = characteristic.value?.copyOf() ?: return
-                bleHandler.post { handleIncomingBleBytes(g, characteristic.uuid, value) }
-            }
-        }
-
         override fun onCharacteristicChanged(
             g: BluetoothGatt,
             characteristic: BluetoothGattCharacteristic,
@@ -609,14 +601,7 @@ class Band9BleClient(
             disconnectInternal(notifyUi = true, clearReconnect = true)
             return
         }
-        val ok = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            g.writeDescriptor(cccd, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) == BluetoothGatt.GATT_SUCCESS
-        } else {
-            @Suppress("DEPRECATION")
-            cccd.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
-            @Suppress("DEPRECATION")
-            g.writeDescriptor(cccd)
-        }
+        val ok = g.writeDescriptor(cccd, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) == BluetoothGatt.GATT_SUCCESS
         if (!ok) {
             log("Falha ao habilitar CCCD.")
             disconnectInternal(notifyUi = !keepReconnecting, clearReconnect = false)
@@ -924,16 +909,7 @@ class Band9BleClient(
         val useNoResp = (tx.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0
         val writeType = if (useNoResp) BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE else BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
 
-        val started = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            g.writeCharacteristic(tx, nextChunk, writeType) == BluetoothGatt.GATT_SUCCESS
-        } else {
-            @Suppress("DEPRECATION")
-            tx.writeType = writeType
-            @Suppress("DEPRECATION")
-            tx.value = nextChunk
-            @Suppress("DEPRECATION")
-            g.writeCharacteristic(tx)
-        }
+        val started = g.writeCharacteristic(tx, nextChunk, writeType) == BluetoothGatt.GATT_SUCCESS
 
         if (started) {
             bleHandler.postDelayed(writeTimeoutRunnable, WRITE_TIMEOUT_MS)

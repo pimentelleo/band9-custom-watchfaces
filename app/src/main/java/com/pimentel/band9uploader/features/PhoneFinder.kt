@@ -4,21 +4,21 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.Ringtone
 import android.media.RingtoneManager
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.VibrationEffect
-import android.os.Vibrator
 import android.os.VibratorManager
 
 /**
  * Rings and vibrates the phone when the user triggers "Find Phone" from the Band 9 Active.
- * Auto-stops after 20 seconds so it never runs away in the background.
+ * Uses Android 13+ VibratorManager directly; auto-stops after 20 seconds.
  */
 class PhoneFinder(private val context: Context) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var ringtone: Ringtone? = null
     private val autoStop = Runnable { stop() }
+
+    private fun vibrator() = context.getSystemService(VibratorManager::class.java)?.defaultVibrator
 
     fun start() {
         stop()
@@ -26,9 +26,7 @@ class PhoneFinder(private val context: Context) {
             val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
                 ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
             val rt = RingtoneManager.getRingtone(context, uri)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                rt.isLooping = true
-            }
+            rt.isLooping = true
             rt.audioAttributes = AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_ALARM)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
@@ -39,13 +37,7 @@ class PhoneFinder(private val context: Context) {
         }
 
         try {
-            val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
-            } else {
-                @Suppress("DEPRECATION")
-                context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-            }
-            vibrator?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 500, 300), 0))
+            vibrator()?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 500, 300), 0))
         } catch (_: Exception) {
         }
 
@@ -60,13 +52,7 @@ class PhoneFinder(private val context: Context) {
         }
         ringtone = null
         try {
-            val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
-            } else {
-                @Suppress("DEPRECATION")
-                context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-            }
-            vibrator?.cancel()
+            vibrator()?.cancel()
         } catch (_: Exception) {
         }
     }

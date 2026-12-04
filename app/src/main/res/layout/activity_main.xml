@@ -8,6 +8,7 @@
 
     <!-- Header bar -->
     <LinearLayout
+        android:id="@+id/headerBar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="#16191D"
@@ -67,9 +68,11 @@
         app:tabTextColor="#8B949E" />
 
     <ScrollView
+        android:id="@+id/mainScroll"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
+        android:clipToPadding="false"
         android:fillViewport="true">
 
         <LinearLayout
@@ -168,6 +171,13 @@
                             android:layout_marginStart="8dp"
                             android:text="Desconectar" />
                     </LinearLayout>
+
+                    <Button
+                        android:id="@+id/btnCompanionAssociate"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:text="Associar como Companion Watch (Android 16)" />
                 </LinearLayout>
 
                 <!-- Saúde sob demanda -->

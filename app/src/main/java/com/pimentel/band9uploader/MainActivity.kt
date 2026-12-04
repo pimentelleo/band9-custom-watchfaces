@@ -2,17 +2,25 @@ package com.pimentel.band9uploader
 
 import android.Manifest
 import android.app.TimePickerDialog
+import android.bluetooth.le.ScanFilter
+import android.companion.AssociationInfo
+import android.companion.AssociationRequest
+import android.companion.BluetoothLeDeviceFilter
+import android.companion.CompanionDeviceManager
+import android.companion.ObservingDevicePresenceRequest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentSender
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
+import android.os.ParcelUuid
 import android.provider.OpenableColumns
 import android.provider.Settings
 import android.text.Editable
@@ -28,10 +36,15 @@ import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.google.android.material.tabs.TabLayout
 import com.pimentel.band9uploader.features.AppPrefs
 import com.pimentel.band9uploader.features.WeatherClient
@@ -62,6 +75,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
     private lateinit var btnScan: Button
     private lateinit var btnConnect: Button
     private lateinit var btnDisconnect: Button
+    private lateinit var btnCompanionAssociate: Button
     private lateinit var btnSyncFitness: Button
     private lateinit var tvFitnessStats: TextView
     private lateinit var btnSyncTime: Button
@@ -144,19 +158,53 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         if (uri != null) loadWatchfaceFromUri(uri)
     }
 
+    private val companionLauncher = registerForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        if (result.resultCode == RESULT_OK) {
+            val info = result.data?.getParcelableExtra(CompanionDeviceManager.EXTRA_ASSOCIATION, AssociationInfo::class.java)
+            if (info != null) {
+                onCompanionAssociated(info)
+            } else {
+                refreshCompanionStatus()
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Android 15/16 Edge-to-Edge support
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_main)
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
+        }
         prefs = AppPrefs(this)
 
         bindViews()
+        applyEdgeToEdgeInsets()
         setupTabs()
         hydrateSavedPrefs()
         setupListeners()
+        refreshCompanionStatus()
 
         // Bind to Band9CompanionService (created on demand; stays alive only if user connects in bg mode)
         val svcIntent = Intent(this, Band9CompanionService::class.java)
         bindService(svcIntent, serviceConn, Context.BIND_AUTO_CREATE)
+    }
+
+    private fun applyEdgeToEdgeInsets() {
+        val header = findViewById<View>(R.id.headerBar)
+        val scroll = findViewById<View>(R.id.mainScroll)
+        val headerTopOrig = header.paddingTop
+        val scrollBottomOrig = scroll.paddingBottom
+        ViewCompat.setOnApplyWindowInsetsListener(window.decorView) { _, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            header.setPadding(header.paddingLeft, headerTopOrig + bars.top, header.paddingRight, header.paddingBottom)
+            scroll.setPadding(scroll.paddingLeft, scroll.paddingTop, scroll.paddingRight, scrollBottomOrig + bars.bottom)
+            insets
+        }
     }
 
     override fun onResume() {
@@ -194,6 +242,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         btnScan = findViewById(R.id.btnScan)
         btnConnect = findViewById(R.id.btnConnect)
         btnDisconnect = findViewById(R.id.btnDisconnect)
+        btnCompanionAssociate = findViewById(R.id.btnCompanionAssociate)
         btnSyncFitness = findViewById(R.id.btnSyncFitness)
         tvFitnessStats = findViewById(R.id.tvFitnessStats)
         btnSyncTime = findViewById(R.id.btnSyncTime)
@@ -283,6 +332,11 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
 
         btnDisconnect.setOnClickListener {
             service?.disconnectAndStopForeground()
+        }
+
+        btnCompanionAssociate.setOnClickListener {
+            if (!ensureBlePermissions()) return@setOnClickListener
+            associateCompanionWatch()
         }
 
         btnSyncFitness.setOnClickListener { service?.bleClient?.requestBasicFitness() }
@@ -598,15 +652,9 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
 
     private fun ensureBlePermissions(): Boolean {
         val needed = mutableListOf<String>()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            if (!hasPerm(Manifest.permission.BLUETOOTH_SCAN)) needed.add(Manifest.permission.BLUETOOTH_SCAN)
-            if (!hasPerm(Manifest.permission.BLUETOOTH_CONNECT)) needed.add(Manifest.permission.BLUETOOTH_CONNECT)
-        } else {
-            if (!hasPerm(Manifest.permission.ACCESS_FINE_LOCATION)) needed.add(Manifest.permission.ACCESS_FINE_LOCATION)
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasPerm(Manifest.permission.POST_NOTIFICATIONS)) {
-            needed.add(Manifest.permission.POST_NOTIFICATIONS)
-        }
+        if (!hasPerm(Manifest.permission.BLUETOOTH_SCAN)) needed.add(Manifest.permission.BLUETOOTH_SCAN)
+        if (!hasPerm(Manifest.permission.BLUETOOTH_CONNECT)) needed.add(Manifest.permission.BLUETOOTH_CONNECT)
+        if (!hasPerm(Manifest.permission.POST_NOTIFICATIONS)) needed.add(Manifest.permission.POST_NOTIFICATIONS)
         if (needed.isNotEmpty()) {
             permissionLauncher.launch(needed.toTypedArray())
             return false
@@ -614,9 +662,91 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         return true
     }
 
+    private fun associateCompanionWatch() {
+        val cdm = getSystemService(CompanionDeviceManager::class.java) ?: run {
+            toast("CompanionDeviceManager indisponível neste aparelho.")
+            return
+        }
+        val bleFilter = BluetoothLeDeviceFilter.Builder()
+            .setScanFilter(ScanFilter.Builder().setServiceUuid(ParcelUuid(Band9BleClient.SERVICE_UUID)).build())
+            .build()
+        val request = AssociationRequest.Builder()
+            .setDeviceProfile(AssociationRequest.DEVICE_PROFILE_WATCH)
+            .addDeviceFilter(bleFilter)
+            .addDeviceFilter(BluetoothLeDeviceFilter.Builder().build())
+            .build()
+
+        service?.onLog("Abrindo pareamento nativo CompanionDeviceManager (WATCH)...")
+        cdm.associate(
+            request,
+            mainExecutor,
+            object : CompanionDeviceManager.Callback() {
+                override fun onAssociationPending(intentSender: IntentSender) {
+                    companionLauncher.launch(IntentSenderRequest.Builder(intentSender).build())
+                }
+
+                override fun onAssociationCreated(associationInfo: AssociationInfo) {
+                    onCompanionAssociated(associationInfo)
+                }
+
+                override fun onFailure(error: CharSequence?) {
+                    service?.onLog("Companion falhou: $error")
+                    toast("Companion: $error")
+                }
+            },
+        )
+    }
+
+    private fun onCompanionAssociated(info: AssociationInfo) {
+        val mac = info.deviceMacAddress?.toString()?.uppercase()
+        if (!mac.isNullOrBlank()) {
+            etMac.setText(mac)
+            prefs.mac = mac
+        }
+        startObservingCompanionPresence(info)
+        refreshCompanionStatus()
+        toast("Band associada ao Android Companion ✓")
+    }
+
+    private fun startObservingCompanionPresence(info: AssociationInfo) {
+        val cdm = getSystemService(CompanionDeviceManager::class.java) ?: return
+        try {
+            if (Build.VERSION.SDK_INT >= 36) {
+                val req = ObservingDevicePresenceRequest.Builder()
+                    .setAssociationId(info.id)
+                    .build()
+                cdm.startObservingDevicePresence(req)
+                service?.onLog("Android 16: presença BLE ativa via ObservingDevicePresenceRequest (id=${info.id}).")
+            } else {
+                val mac = info.deviceMacAddress?.toString() ?: return
+                @Suppress("DEPRECATION")
+                cdm.startObservingDevicePresence(mac)
+                service?.onLog("Companion: observação de presença ativa para $mac.")
+            }
+        } catch (e: Exception) {
+            service?.onLog("Aviso presença Companion: ${e.message}")
+        }
+    }
+
+    private fun refreshCompanionStatus() {
+        val cdm = getSystemService(CompanionDeviceManager::class.java) ?: return
+        val assocs = cdm.myAssociations
+        if (assocs.isNotEmpty()) {
+            val first = assocs.first()
+            btnCompanionAssociate.text = "✓ Companion Watch ativo (${first.displayName ?: first.deviceMacAddress ?: "OK"})"
+            startObservingCompanionPresence(first)
+        } else {
+            btnCompanionAssociate.text = "Associar como Companion Watch (Android 16)"
+        }
+    }
+
     private fun requestCallPermissions() {
-        val perms = mutableListOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_CONTACTS, Manifest.permission.READ_CALL_LOG)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) perms.add(Manifest.permission.ANSWER_PHONE_CALLS)
+        val perms = listOf(
+            Manifest.permission.READ_PHONE_STATE,
+            Manifest.permission.READ_CONTACTS,
+            Manifest.permission.READ_CALL_LOG,
+            Manifest.permission.ANSWER_PHONE_CALLS,
+        )
         val missing = perms.filterNot { hasPerm(it) }
         if (missing.isNotEmpty()) {
             permissionLauncher.launch(missing.toTypedArray())

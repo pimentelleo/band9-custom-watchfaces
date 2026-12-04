@@ -61,6 +61,8 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
         private const val NOTIF_ID_FIND = 1002
         const val ACTION_DISCONNECT_STOP = "com.pimentel.band9uploader.ACTION_DISCONNECT_STOP"
         const val ACTION_STOP_FIND = "com.pimentel.band9uploader.ACTION_STOP_FIND"
+        const val ACTION_CONNECT_FROM_PRESENCE = "com.pimentel.band9uploader.ACTION_CONNECT_FROM_PRESENCE"
+        const val EXTRA_MAC = "extra_mac"
 
         @Volatile
         var instance: Band9CompanionService? = null
@@ -192,9 +194,24 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
                 cancelFindNotification()
                 return START_STICKY
             }
+            ACTION_CONNECT_FROM_PRESENCE -> {
+                promoteForegroundIfAllowed()
+                val mac = intent.getStringExtra(EXTRA_MAC).orEmpty().ifBlank { prefs.mac }
+                onCompanionDevicePresent(mac)
+                return START_STICKY
+            }
         }
         promoteForegroundIfAllowed()
         return START_STICKY
+    }
+
+    fun onCompanionDevicePresent(mac: String) {
+        if (bleClient.isAuthenticated || connectionState == Band9BleClient.State.CONNECTING || connectionState == Band9BleClient.State.AUTHENTICATING) {
+            return
+        }
+        if (mac.isBlank() || prefs.authKey.isBlank()) return
+        onLog("Companion OS: Band 9 Active detectada ($mac) — conectando...")
+        bleClient.connect(mac, prefs.authKey, autoReconnect = prefs.backgroundServiceEnabled, passiveAutoConnect = false)
     }
 
     override fun onBind(intent: Intent?): IBinder = binder
