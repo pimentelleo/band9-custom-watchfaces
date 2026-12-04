@@ -58,9 +58,11 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
     private lateinit var cardStudioBase: MaterialCardView
     private lateinit var tvStudioBaseHint: TextView
     private lateinit var btnImportBase: MaterialButton
+    private lateinit var tvStudioLayoutTag: TextView
     private lateinit var chipGroupThemes: ChipGroup
     private lateinit var chipGroupPresets: ChipGroup
     private lateinit var swStudioLiveArm: MaterialSwitch
+    private lateinit var swStudioAnim: MaterialSwitch
     private lateinit var swStudioGhosts: MaterialSwitch
     private lateinit var btnStudioPhoto: MaterialButton
     private lateinit var btnStudioClearPhoto: MaterialButton
@@ -169,9 +171,11 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         cardStudioBase = findViewById(R.id.cardStudioBase)
         tvStudioBaseHint = findViewById(R.id.tvStudioBaseHint)
         btnImportBase = findViewById(R.id.btnImportBase)
+        tvStudioLayoutTag = findViewById(R.id.tvStudioLayoutTag)
         chipGroupThemes = findViewById(R.id.chipGroupThemes)
         chipGroupPresets = findViewById(R.id.chipGroupPresets)
         swStudioLiveArm = findViewById(R.id.swStudioLiveArm)
+        swStudioAnim = findViewById(R.id.swStudioAnim)
         swStudioGhosts = findViewById(R.id.swStudioGhosts)
         btnStudioPhoto = findViewById(R.id.btnStudioPhoto)
         btnStudioClearPhoto = findViewById(R.id.btnStudioClearPhoto)
@@ -204,7 +208,9 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
     private fun selectTheme(theme: WatchfaceThemes.ThemeStyle) {
         selectedTheme = theme
         selectedPalette = theme.palettes.first()
+        tvStudioLayoutTag.text = "Layout: ${theme.layoutMode.label}"
         swStudioGhosts.isEnabled = theme.supportsGhosts
+        swStudioAnim.visibility = if (theme.animMode != 0) View.VISIBLE else View.GONE
         programmaticTextUpdate = true
         if (!userEditedTitle) etStudioTitle.setText(theme.defaultTitle)
         if (!userEditedSubtitle) etStudioSubtitle.setText(theme.defaultSubtitle)
@@ -233,6 +239,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
     private fun setupListeners() {
         btnImportBase.setOnClickListener { pickBaseLauncher.launch(arrayOf("*/*")) }
         swStudioLiveArm.setOnCheckedChangeListener { _, _ -> renderLivePreview() }
+        swStudioAnim.setOnCheckedChangeListener { _, _ -> renderLivePreview() }
         swStudioGhosts.setOnCheckedChangeListener { _, _ -> renderLivePreview() }
         btnStudioPhoto.setOnClickListener { pickPhotoLauncher.launch("image/*") }
         btnStudioClearPhoto.setOnClickListener {
@@ -344,6 +351,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         subtitle = etStudioSubtitle.text?.toString().orEmpty(),
         showGhosts = swStudioGhosts.isChecked,
         liveArmMode = swStudioLiveArm.isChecked && customPhoto == null,
+        enableAnimation = swStudioAnim.isChecked && customPhoto == null,
         customPhoto = customPhoto,
     )
 
@@ -395,6 +403,9 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
                     newName = faceName,
                     enableLiveArmHook = cfg.liveArmMode && cfg.customPhoto == null,
                     liveInkArgb = pack.liveInkArgb,
+                    layoutMode = pack.layoutMode,
+                    animArgb = pack.animArgb,
+                    animMode = pack.activeAnimMode,
                 )
                 runOnUiThread {
                     tvStudioStatus.text = "Compilado (${binBytes.size} B, ID=$faceId). Enviando via BLE..."
@@ -432,6 +443,9 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
                     newName = displayTitle,
                     enableLiveArmHook = cfg.liveArmMode && cfg.customPhoto == null,
                     liveInkArgb = pack.liveInkArgb,
+                    layoutMode = pack.layoutMode,
+                    animArgb = pack.animArgb,
+                    animMode = pack.activeAnimMode,
                 )
                 runOnUiThread {
                     pendingExportBytes = binBytes

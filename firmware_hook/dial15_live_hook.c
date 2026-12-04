@@ -1,77 +1,80 @@
 #include <stdint.h>
 
 typedef struct {
-    int32_t sec;
-    int32_t min;
-    int32_t hour;
-    int32_t wday;
-    int32_t mday;
-    int32_t mon;
-    int32_t year;
+    int32_t sec, min, hour, wday, mday, mon, year;
 } rtc_time_t;
 
+// Naturally aligned 32-byte layout & animation config pinned at dead .rodata 0x6750..0x676f!
 typedef struct {
-    void *obj_unused;        // 0x00
-    void *bg;                // 0x04
-    uint8_t orig_rest[0x64]; // 0x08..0x6b (timer at 0x68)
-    // Extension fields (allocated via AMS_Malloc(0xe0)):
-    void *sec_bars[15];      // 0x6c..0xa7
-    void *sec_img[2];        // 0xa8..0xaf
-    void *wday_bars[7];      // 0xb0..0xcb
-    void *colon[2];          // 0xcc..0xd3
-    void *ind_24h;           // 0xd4..0xd7
-    int32_t last_sec;        // 0xd8..0xdb
+    uint16_t ink_rgb565;     // +0x00
+    uint16_t anim_rgb565;    // +0x02
+    uint16_t time_y[4];      // +0x04..0x0b: H1, H2, M1, M2 Y
+    uint16_t colon_y0;       // +0x0c
+    uint16_t colon_y1;       // +0x0e
+    uint16_t steps_y;        // +0x10: Y for STEPS & KCAL digits
+    uint16_t date_y;         // +0x12: Y for MM/DD + BAT% + Battery icon
+    uint16_t wday_y;         // +0x14: Y for D S T Q Q S S & 24H bars (SEC at wday_y - 10)
+    uint16_t bar_y;          // +0x16: Y for 15-block 0..60 chronograph bar
+    uint8_t  time_x[4];      // +0x18..0x1b: H1, H2, M1, M2 X
+    uint8_t  colon_x;        // +0x1c
+    uint8_t  flags;          // +0x1d: bit0=show_colon, bit1=show_live_chrono, bit2=hide_steps_kcal
+    uint8_t  anim_mode;      // +0x1e: 0=off, 1=Pocket Bot blink+smile, 2=Virtual Pet hop+heart
+    uint8_t  reserved;       // +0x1f
+} hook_cfg_t;
+
+typedef struct {
+    void *raw[27];                // 0x00..0x6b (bg=1, time=3..6, date+batt=7..14, kcal+steps=15..25, timer=26)
+    // Extension (AMS_Malloc(0xf8) = 248 bytes):
+    void *sec_bars[15];           // 0x6c..0xa7
+    void *sec_img[2];             // 0xa8..0xaf
+    void *wday_bars[7];           // 0xb0..0xcb
+    void *colon[2];               // 0xcc..0xd3
+    void *ind_24h;                // 0xd4..0xd7
+    int32_t last_sec;             // 0xd8..0xdb
+    void *anim[5];                // 0xdc..0xef
 } ext_ctx_t;
 
-typedef void *(*fn_obj_create_t)(void *);
-typedef void (*fn_obj_set_xy_t)(void *, int32_t, int32_t);
-typedef void (*fn_obj_add_style_t)(void *, void *, uint32_t);
-typedef void (*fn_obj_flag_t)(void *, uint32_t);
-typedef void (*fn_obj_vis_t)(void *, int32_t);
-typedef void (*fn_img_set_src_t)(void *, const void *);
-typedef void (*fn_style_init_t)(void *);
-typedef void (*fn_style_u16_t)(void *, uint16_t);
-typedef void (*fn_style_u8_t)(void *, uint8_t);
-typedef void (*fn_style_i32_t)(void *, int32_t);
-typedef uint8_t *(*fn_user_state_t)(void);
-typedef void (*fn_get_rtc_t)(rtc_time_t *);
-typedef void *(*fn_memset_t)(void *, int, uint32_t);
-typedef void (*fn_void_t)(void);
+typedef void *(*fn_p1_t)(void *);
+typedef void (*fn_v1_t)(void *);
+typedef void (*fn_v2u_t)(void *, uint32_t);
+typedef void (*fn_v2i_t)(void *, int32_t);
+typedef void (*fn_v2p_t)(void *, const void *);
+typedef void (*fn_v3i_t)(void *, int32_t, int32_t);
+typedef void (*fn_v3p_t)(void *, void *, uint32_t);
+typedef uint8_t *(*fn_u8p_t)(void);
+typedef void *(*fn_mem_t)(void *, int, uint32_t);
+typedef void (*fn_v0_t)(void);
 
-// Exact GOT base & offsets verified from dial15_nine.bin app.so
-#define GOT_BASE                    0x78acU
-#define GOT_LV_IMG_SET_CACHE_FLAG   0x00cU
-#define GOT_USER_GET_STATE          0x014U
-#define GOT_LV_STYLE_SET_BG_OPA     0x038U
-#define GOT_LV_STYLE_INIT           0x04cU
-#define GOT_LV_OBJ_SET_POS          0x054U
-#define GOT_DL_OBJ_SET_VISIBLE      0x058U
-#define GOT_LV_STYLE_SET_RADIUS     0x060U
-#define GOT_DL_STYLE_2              0x064U
-#define GOT_LV_STYLE_SET_BG_COLOR   0x070U
-#define GOT_ADL_GET_RTC_TIME        0x0bcU
-#define GOT_LV_STYLE_SET_BORDER_W   0x0ccU
-#define GOT_MEMSET                  0x0dcU
-#define GOT_DL_STYLE_BG             0x0ecU
-#define GOT_LV_OBJ_SET_SIZE         0x0f8U
-#define GOT_LV_OBJ_ADD_STYLE        0x0fcU
-#define GOT_LV_STYLE_SET_BORDER_OPA 0x110U
-#define GOT_LV_OBJ_CREATE           0x12cU
-#define GOT_LV_IMG_SET_SRC          0x13cU
-#define GOT_LV_IMG_CREATE           0x148U
+#define GOT_BASE         0x78acU
+#define G_IMG_CACHE      (0x00cU >> 2)
+#define G_USER_STATE     (0x014U >> 2)
+#define G_ST_BG_OPA      (0x038U >> 2)
+#define G_ST_INIT        (0x04cU >> 2)
+#define G_OBJ_POS        (0x054U >> 2)
+#define G_OBJ_VIS        (0x058U >> 2)
+#define G_ST_RADIUS      (0x060U >> 2)
+#define G_STYLE_2        (0x064U >> 2)
+#define G_ST_BG_COL      (0x070U >> 2)
+#define G_STYLE_CONT     (0x0acU >> 2)
+#define G_GET_RTC        (0x0bcU >> 2)
+#define G_ST_BDR_W       (0x0ccU >> 2)
+#define G_MEMSET         (0x0dcU >> 2)
+#define G_STYLE_BG       (0x0ecU >> 2)
+#define G_OBJ_SIZE       (0x0f8U >> 2)
+#define G_OBJ_ADD_ST     (0x0fcU >> 2)
+#define G_OBJ_CREATE     (0x12cU >> 2)
+#define G_IMG_SRC        (0x13cU >> 2)
+#define G_IMG_CREATE     (0x148U >> 2)
 
-#define VADDR_ORIG_UPDATE           0x4bd1U
-#define VADDR_STYLE_PAD_ZERO        0x5a19U
-#define VADDR_DATE_IMG_TBL          0x7248U
-#define VADDR_G_RTC                 0x7a14U
-#define VADDR_G_CTX_PTR             0x7a34U
-#define VADDR_STYLES_START          0x7a38U
-#define VADDR_CFG_INK_RGB565        0x5ea8U
+#define VADDR_ORIG_UPDATE    0x4bd1U
+#define VADDR_PAD_ZERO       0x5a19U
+#define VADDR_DATE_TBL       0x7248U
+#define VADDR_G_RTC          0x7a14U
+#define VADDR_G_CTX_PTR      0x7a34U
+#define VADDR_STYLES_START   0x7a38U
+#define VADDR_TBL            0x6708U
+#define VADDR_CFG            0x6750U
 
-#define GOT_FN(base, off, fn_type)  ((fn_type)(*(void **)((base) + GOT_BASE + (off))))
-#define GOT_PTR(base, off)          (*(void **)((base) + GOT_BASE + (off)))
-
-// Position-independent helper returning the exact runtime ELF load base B.
 __attribute__((naked, noinline, aligned(4), section(".text.get_base")))
 static uintptr_t get_elf_base(void) {
     __asm__ volatile(
@@ -83,159 +86,183 @@ static uintptr_t get_elf_base(void) {
     );
 }
 
-// Configurable RGB565 ink color pinned at EXACT vaddr 0x5ea8 so Android presets can patch 2 bytes!
-__attribute__((section(".rodata.hook_cfg"), used))
-const uint16_t g_live_ink_rgb565 = 0x18E2U; // #181F16 classic Casio dark LCD ink
+// Unified static table pinned at dead .rodata 0x6708..0x674c (69 bytes):
+__attribute__((section(".rodata.tbl"), used))
+const uint8_t g_static_tbl[69] = {
+    14, 24, 40, 50, 134, 89, 99, 109,
+    112, 124, 136, 148, 118, 13, 25, 37, 49, 61, 18,
+    // Mode 1 (Pocket Bot): 2 eyelid masks (anim_bg) + 2 closed blink lines (ink) + happy mouth gleam
+    42, 136, 20, 18, 1,   110, 136, 20, 18, 1,
+    44, 144, 16,  4, 0,   112, 144, 16,  4, 0,
+    76, 166, 20,  4, 0,
+    // Mode 2 (Virtual Pet): 4 hopping ear/paw pixels + 1 pulsing heart accent
+    54, 134, 10,  8, 0,   108, 134, 10,  8, 0,
+    58, 138,  8,  6, 0,   106, 138,  8,  6, 0,
+   128, 128, 12, 10, 1,
+};
 
+// Default CLASSIC_SPLIT Casio config pinned at dead .rodata 0x6750..0x676f (32 bytes)
+__attribute__((section(".rodata.hook_cfg"), used))
+const hook_cfg_t g_hook_cfg = {
+    .ink_rgb565  = 0x18E2U,
+    .anim_rgb565 = 0xC77BU,
+    .time_y      = { 204, 204, 204, 204 },
+    .colon_y0    = 223,
+    .colon_y1    = 251,
+    .steps_y     = 16,
+    .date_y      = 293,
+    .wday_y      = 144,
+    .bar_y       = 168,
+    .time_x      = { 12, 47, 93, 128 },
+    .colon_x     = 83,
+    .flags       = 0x03U,
+    .anim_mode   = 0x00U,
+    .reserved    = 0,
+};
+
+// Unified widget creator: wh_m = w | (h << 8) | (mode << 16):
+// mode 0 = rect(ink), mode 1 = rect(anim), mode 2 = lv_img(cached)
 __attribute__((noinline, section(".text.helpers")))
-static void *make_lcd_rect(uintptr_t base, void *parent, void *style, int32_t x, int32_t y, int32_t w, int32_t h) {
-    void *obj = GOT_FN(base, GOT_LV_OBJ_CREATE, fn_obj_create_t)(parent);
-    if (!obj) return 0;
-    GOT_FN(base, GOT_LV_OBJ_ADD_STYLE, fn_obj_add_style_t)(obj, style, 0U);
-    GOT_FN(base, GOT_LV_OBJ_SET_POS, fn_obj_set_xy_t)(obj, x, y);
-    GOT_FN(base, GOT_LV_OBJ_SET_SIZE, fn_obj_set_xy_t)(obj, w, h);
-    return obj;
+static void *mk(void **got, int32_t x, int32_t y, uint32_t wh_m) {
+    ext_ctx_t *ctx = *(ext_ctx_t **)((uint8_t *)got + (VADDR_G_CTX_PTR - GOT_BASE));
+    uint32_t m = wh_m >> 16;
+    void *o = ((fn_p1_t)got[m == 2U ? G_IMG_CREATE : G_OBJ_CREATE])(ctx->raw[1]);
+    if (o) {
+        if (m == 2U) ((fn_v2u_t)got[G_IMG_CACHE])(o, 1U);
+        else ((fn_v3p_t)got[G_OBJ_ADD_ST])(o, got[m ? G_STYLE_CONT : G_STYLE_2], 0U);
+        ((fn_v3i_t)got[G_OBJ_POS])(o, x, y);
+        ((fn_v3i_t)got[G_OBJ_SIZE])(o, (int32_t)(wh_m & 0xFFU), (int32_t)((wh_m >> 8) & 0xFFU));
+    }
+    return o;
 }
 
-// Placed at EXACT 0x5a64 (replaces DL_UserStyleInit!)
+#define WH(w, h, m) ((uint32_t)(w) | ((uint32_t)(h) << 8) | ((uint32_t)(m) << 16))
+
 __attribute__((section(".text.entry_style_init"), used))
 void DL_UserStyleInit_ext(void) {
     uintptr_t base = get_elf_base();
-    fn_style_init_t style_init = GOT_FN(base, GOT_LV_STYLE_INIT, fn_style_init_t);
-    fn_style_init_t pad_zero = (fn_style_init_t)(base + VADDR_STYLE_PAD_ZERO);
-    fn_style_u16_t set_bg = GOT_FN(base, GOT_LV_STYLE_SET_BG_COLOR, fn_style_u16_t);
-    fn_style_u8_t set_opa = GOT_FN(base, GOT_LV_STYLE_SET_BG_OPA, fn_style_u8_t);
-    fn_style_i32_t set_bw = GOT_FN(base, GOT_LV_STYLE_SET_BORDER_W, fn_style_i32_t);
-    fn_style_u8_t set_bopa = GOT_FN(base, GOT_LV_STYLE_SET_BORDER_OPA, fn_style_u8_t);
-    fn_style_i32_t set_rad = GOT_FN(base, GOT_LV_STYLE_SET_RADIUS, fn_style_i32_t);
+    void **got = (void **)(base + GOT_BASE);
+    const hook_cfg_t *cfg = (const hook_cfg_t *)(base + VADDR_CFG);
 
-    // Init all 9 .bss lv_style_t entries so DL_UserStyleDeinit stays 100% happy
     for (int i = 0; i < 9; i++) {
-        style_init((void *)(base + VADDR_STYLES_START + (uintptr_t)(i * 8)));
+        ((fn_v1_t)got[G_ST_INIT])((void *)(base + VADDR_STYLES_START + (uintptr_t)(i * 8)));
     }
-
-    // Configure dl_style_bg (black) and dl_style_2 (live LCD ink)
-    void *styles[2] = { GOT_PTR(base, GOT_DL_STYLE_BG), GOT_PTR(base, GOT_DL_STYLE_2) };
-    uint16_t colors[2] = { 0x0000U, *(const uint16_t *)(base + VADDR_CFG_INK_RGB565) };
-    for (int k = 0; k < 2; k++) {
-        void *s = styles[k];
-        pad_zero(s);
-        set_rad(s, 0);
-        set_bg(s, colors[k]);
-        set_opa(s, 0xFFU);
-        set_bw(s, 0);
-        set_bopa(s, 0);
+    ((fn_v1_t)(base + VADDR_PAD_ZERO))(got[G_STYLE_BG]);
+    for (int k = 0; k < 3; k++) {
+        void *s = got[k == 0 ? G_STYLE_BG : (k == 1 ? G_STYLE_2 : G_STYLE_CONT)];
+        ((fn_v2i_t)got[G_ST_RADIUS])(s, 0);
+        ((fn_v2u_t)got[G_ST_BG_COL])(s, k == 0 ? 0U : (k == 1 ? cfg->ink_rgb565 : cfg->anim_rgb565));
+        ((fn_v2u_t)got[G_ST_BG_OPA])(s, 0xFFU);
+        ((fn_v2i_t)got[G_ST_BDR_W])(s, 0);
     }
 }
 
-// Called every 500ms from the timer callback (0x4e7c) AND once right after on_create_ext
 __attribute__((section(".text.on_tick_ext"), used))
 void on_tick_ext(void) {
     uintptr_t base = get_elf_base();
-
-    // 1. Run original dial15 time & date update (updates HH:MM, MM/DD, labels)
-    ((fn_void_t)(base + VADDR_ORIG_UPDATE))();
+    ((fn_v0_t)(base + VADDR_ORIG_UPDATE))();
 
     ext_ctx_t *ctx = *(ext_ctx_t **)(base + VADDR_G_CTX_PTR);
     if (!ctx) return;
 
     rtc_time_t *rtc = (rtc_time_t *)(base + VADDR_G_RTC);
-    int32_t sec = rtc->sec;
-    if (sec < 0) sec = 0;
-    if (sec > 59) sec = 59;
+    uint32_t sec = (uint32_t)rtc->sec;
+    if (sec > 59U) sec = 0U;
+    if (ctx->last_sec == (int32_t)sec) return;
+    ctx->last_sec = (int32_t)sec;
 
-    // Skip redundant LVGL invalidations if second didn't change (500ms timer ticks 2x/sec!)
-    if (ctx->last_sec == sec) return;
-    ctx->last_sec = sec;
+    void **got = (void **)(base + GOT_BASE);
+    const hook_cfg_t *cfg = (const hook_cfg_t *)(base + VADDR_CFG);
+    fn_v2i_t setv = (fn_v2i_t)got[G_OBJ_VIS];
 
-    fn_obj_vis_t set_vis = GOT_FN(base, GOT_DL_OBJ_SET_VISIBLE, fn_obj_vis_t);
+    // DL_ObjSetVisible(NULL, v) is a safe built-in no-op -> zero wrapper branches needed!
+    int32_t lit = (int32_t)((sec + 3U) >> 2);
+    for (int i = 0; i < 15; i++) setv(ctx->sec_bars[i], i < lit);
 
-    // 2. Update 15-block chronograph seconds bar (0..60s -> 0..15 blocks)
-    int32_t lit = (sec + 3) >> 2;
-    if (lit > 15) lit = 15;
-    for (int i = 0; i < 15; i++) {
-        set_vis(ctx->sec_bars[i], i < lit);
-    }
+    void **dtbl = (void **)(base + VADDR_DATE_TBL);
+    uint32_t s10 = sec / 10U;
+    fn_v2p_t isrc = (fn_v2p_t)got[G_IMG_SRC];
+    if (ctx->sec_img[0]) { isrc(ctx->sec_img[0], dtbl[s10]); isrc(ctx->sec_img[1], dtbl[sec - s10 * 10U]); }
 
-    // 3. Update live digital seconds (00..59) reusing img_dl15_date_0..9
-    void **date_tbl = (void **)(base + VADDR_DATE_IMG_TBL);
-    int32_t s10 = sec / 10;
-    int32_t s1 = sec - s10 * 10;
-    fn_img_set_src_t img_set_src = GOT_FN(base, GOT_LV_IMG_SET_SRC, fn_img_set_src_t);
-    if (ctx->sec_img[0]) img_set_src(ctx->sec_img[0], date_tbl[s10]);
-    if (ctx->sec_img[1]) img_set_src(ctx->sec_img[1], date_tbl[s1]);
+    uint32_t wday = (uint32_t)rtc->wday;
+    if (wday > 6U) wday = 0U;
+    for (int d = 0; d < 7; d++) setv(ctx->wday_bars[d], d == (int)wday);
 
-    // 4. Blinking colon ':' between HH and MM (toggles cleanly every second!)
-    int32_t colon_on = (sec & 1) == 0;
-    set_vis(ctx->colon[0], colon_on);
-    set_vis(ctx->colon[1], colon_on);
+    uint8_t *us = ((fn_u8p_t)got[G_USER_STATE])();
+    setv(ctx->ind_24h, us[0x16e] == 1);
 
-    // 5. Real weekday bar (D S T Q Q S S, 0=Sunday..6=Saturday)
-    int32_t wday = rtc->wday;
-    if (wday < 0 || wday > 6) wday = 0;
-    for (int d = 0; d < 7; d++) {
-        set_vis(ctx->wday_bars[d], d == wday);
-    }
+    int32_t even = (sec & 1U) == 0U;
+    setv(ctx->colon[0], even); setv(ctx->colon[1], even);
 
-    // 6. Real 24H indicator (USER_GetState()[0x16e] == 1)
-    uint8_t *ustate = GOT_FN(base, GOT_USER_GET_STATE, fn_user_state_t)();
-    set_vis(ctx->ind_24h, (ustate && ustate[0x16e] == 1) ? 1 : 0);
+    uint32_t mask = (cfg->anim_mode == 1U)
+        ? ((((sec & 3U) == 3U) ? 0x0FU : 0U) | (even ? 0x10U : 0U))
+        : (even ? 0x0CU : 0x13U);
+    for (int i = 0; i < 5; i++) setv(ctx->anim[i], (mask >> i) & 1U);
 }
 
-// Called from APP_OnCreate right after original 24 widgets are created (replaces call to 0x4bd1 at 0x5786)
 __attribute__((section(".text.on_create_ext"), used))
 void on_create_ext(void) {
     uintptr_t base = get_elf_base();
     ext_ctx_t *ctx = *(ext_ctx_t **)(base + VADDR_G_CTX_PTR);
-    if (!ctx || !ctx->bg) {
-        ((fn_void_t)(base + VADDR_ORIG_UPDATE))();
-        return;
+    if (!ctx) return;
+
+    void **got = (void **)(base + GOT_BASE);
+    const hook_cfg_t *cfg = (const hook_cfg_t *)(base + VADDR_CFG);
+    const uint8_t *tbl = (const uint8_t *)(base + VADDR_TBL);
+    fn_v3i_t pos = (fn_v3i_t)got[G_OBJ_POS];
+    fn_v2i_t setv = (fn_v2i_t)got[G_OBJ_VIS];
+
+    // 1. Reposition all 23 original dial15_nine widgets in ONE compact loop!
+    int32_t sy = cfg->steps_y;
+    int32_t sk = (cfg->flags & 4U) == 0U;
+    for (int i = 0; i < 23; i++) {
+        void *o = ctx->raw[3 + i];
+        if (!o) continue;
+        int32_t x, y;
+        if (i < 4) {
+            x = cfg->time_x[i]; y = cfg->time_y[i];
+        } else if (i < 12) {
+            x = tbl[i - 4]; y = cfg->date_y;
+        } else {
+            int j = i - 12;
+            x = tbl[8 + j]; y = sy + ((j == 4 || j == 10) ? 30 : 0);
+            setv(o, sk);
+        }
+        pos(o, x, y);
     }
 
-    // Zero extension area (0x6c..0xdf)
-    GOT_FN(base, GOT_MEMSET, fn_memset_t)(&ctx->sec_bars[0], 0, 0x74U);
+    ((fn_mem_t)got[G_MEMSET])(&ctx->sec_bars[0], 0, 0x84U);
     ctx->last_sec = -1;
 
-    void *parent = ctx->bg;
-    void *style_ink = GOT_PTR(base, GOT_DL_STYLE_2);
-
-    // 1. 15 chronograph seconds bar blocks: x = 19 + i*9, y = 168, w = 7, h = 11
-    for (int i = 0; i < 15; i++) {
-        ctx->sec_bars[i] = make_lcd_rect(base, parent, style_ink, 19 + i * 9, 168, 7, 11);
+    // 2. Live chrono widgets
+    if (cfg->flags & 2U) {
+        int32_t wy = cfg->wday_y;
+        for (int i = 0; i < 15; i++) ctx->sec_bars[i] = mk(got, 19 + i * 9, cfg->bar_y, WH(7, 11, 0));
+        for (int k = 0; k < 2; k++) ctx->sec_img[k] = mk(got, 134 + k * 11, wy - 10, WH(10, 14, 2));
+        for (int d = 0; d < 7; d++) ctx->wday_bars[d] = mk(got, 14 + d * 12, wy, WH(9, 4, 0));
+        ctx->ind_24h = mk(got, 102, wy, WH(18, 4, 0));
     }
 
-    // 2. 2 digital seconds img widgets: (134, 134) and (145, 134), 10x14
-    fn_obj_create_t img_create = GOT_FN(base, GOT_LV_IMG_CREATE, fn_obj_create_t);
-    fn_obj_flag_t img_cache = GOT_FN(base, GOT_LV_IMG_SET_CACHE_FLAG, fn_obj_flag_t);
-    fn_obj_set_xy_t obj_pos = GOT_FN(base, GOT_LV_OBJ_SET_POS, fn_obj_set_xy_t);
-    fn_obj_set_xy_t obj_size = GOT_FN(base, GOT_LV_OBJ_SET_SIZE, fn_obj_set_xy_t);
+    // 3. Blinking colon
+    if (cfg->flags & 1U) {
+        for (int i = 0; i < 2; i++) ctx->colon[i] = mk(got, cfg->colon_x, i ? cfg->colon_y1 : cfg->colon_y0, WH(6, 8, 0));
+    }
 
-    for (int k = 0; k < 2; k++) {
-        void *im = img_create(parent);
-        if (im) {
-            img_cache(im, 1U);
-            obj_pos(im, 134 + k * 11, 134);
-            obj_size(im, 10, 14);
+    // 4. Optional native character animation widgets
+    uint32_t am = cfg->anim_mode;
+    if (am) {
+        const uint8_t *atbl = tbl + (am == 1U ? 19 : 44);
+        for (int i = 0; i < 5; i++) {
+            const uint8_t *r = atbl + i * 5;
+            ctx->anim[i] = mk(got, r[0], r[1], WH(r[2], r[3], r[4]));
         }
-        ctx->sec_img[k] = im;
     }
 
-    // 3. 7 weekday underline bars (D S T Q Q S S): x = 14 + d*12, y = 144, w = 9, h = 4
-    for (int d = 0; d < 7; d++) {
-        ctx->wday_bars[d] = make_lcd_rect(base, parent, style_ink, 14 + d * 12, 144, 9, 4);
-    }
-
-    // 4. 2 blinking colon dots between HH and MM: (83, 223) and (83, 251), 6x8
-    ctx->colon[0] = make_lcd_rect(base, parent, style_ink, 83, 223, 6, 8);
-    ctx->colon[1] = make_lcd_rect(base, parent, style_ink, 83, 251, 6, 8);
-
-    // 5. Real 24H indicator bar: (102, 144), 18x4
-    ctx->ind_24h = make_lcd_rect(base, parent, style_ink, 102, 144, 18, 4);
-
-    // Ensure g_rtc is populated on frame 0 before painting
-    GOT_FN(base, GOT_ADL_GET_RTC_TIME, fn_get_rtc_t)((rtc_time_t *)(base + VADDR_G_RTC));
-
-    // Perform initial paint immediately (also calls orig 0x4bd1!)
+    ((fn_v1_t)got[G_GET_RTC])((void *)(base + VADDR_G_RTC));
     on_tick_ext();
 }
+
+
+
+
 

@@ -139,13 +139,30 @@
                     android:orientation="vertical"
                     android:padding="14dp">
 
-                    <TextView
-                        android:layout_width="wrap_content"
+                    <LinearLayout
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="TEMA (14 ESTILOS)"
-                        android:textColor="#CEAB52"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="TEMA (14 ESTILOS)"
+                            android:textColor="#CEAB52"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvStudioLayoutTag"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Layout: Clássico"
+                            android:textColor="#9CA989"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
 
                     <HorizontalScrollView
                         android:layout_width="match_parent"
@@ -194,6 +211,16 @@
                         android:checked="true"
                         android:text="Widgets Live ARM (segundos, barra 0..60 e dia da semana)"
                         android:textColor="#E8EFE5" />
+
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/swStudioAnim"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:checked="true"
+                        android:text="Animação do personagem (piscar / pulsar coração)"
+                        android:textColor="#E8EFE5"
+                        android:visibility="gone" />
 
                     <com.google.android.material.materialswitch.MaterialSwitch
                         android:id="@+id/swStudioGhosts"

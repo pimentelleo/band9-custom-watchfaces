@@ -56,6 +56,9 @@ class N69ElfFace private constructor(
         newName: String? = null,
         enableLiveArmHook: Boolean = false,
         liveInkArgb: Int = 0xFF181F16.toInt(),
+        layoutMode: WatchfaceThemes.LayoutMode = WatchfaceThemes.LayoutMode.CLASSIC_SPLIT,
+        animArgb: Int = liveInkArgb,
+        animMode: Int = 0,
     ): ByteArray {
         val out = data.copyOf()
 
@@ -107,8 +110,17 @@ class N69ElfFace private constructor(
             }
         }
 
-        if (enableLiveArmHook) {
-            Dial15LiveHook.applyInPlace(out, liveInkArgb)
+        // Always run our v2 ARM layout hook when a non-classic layout, live chrono, OR animation is active
+        val needsArmHook = enableLiveArmHook || layoutMode != WatchfaceThemes.LayoutMode.CLASSIC_SPLIT || animMode != 0
+        if (needsArmHook) {
+            Dial15LiveHook.applyInPlace(
+                bin = out,
+                inkArgb = liveInkArgb,
+                layout = layoutMode,
+                animArgb = animArgb,
+                enableLiveChrono = enableLiveArmHook,
+                animMode = animMode,
+            )
         } else {
             Dial15LiveHook.updateContainerChecksums(out)
         }

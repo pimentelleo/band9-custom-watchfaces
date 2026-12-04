@@ -27,7 +27,9 @@ object Dial15LiveHook {
     private const val EXPECTED_APP_SIZE = 0x7D6C
     private const val CAVE_OFF = 0x5A64
     private const val CAVE_SIZE = 1096
-    private const val CFG_INK_OFF = 0x5EA8
+    private const val DATA_OFF = 0x6708
+    private const val DATA_SIZE = 104
+    private const val CFG_OFF = 0x6750               // 32-byte naturally aligned hook_cfg_t
 
     private const val MALLOC_OFF = 0x43C2
     private const val CREATE_LIT_OFF = 0x5800
@@ -39,34 +41,47 @@ object Dial15LiveHook {
 
     private const val ORIG_CREATE_LIT = 0xFFFFF445.toInt()
     private const val ORIG_TICK_LIT = 0xFFFFFD3B.toInt()
-    private const val NEW_CREATE_LIT = 0x000003A9
-    private const val NEW_TICK_LIT = 0x00000E23
+    private const val V1_CREATE_LIT = 0x000003A9
+    private const val V1_TICK_LIT = 0x00000E23
+    private const val V2_CREATE_LIT = 0x00000363
+    private const val V2_TICK_LIT = 0x00000E3D
 
-    // Exact 1,096-byte Thumb-2 PIC binary compiled from firmware_hook/dial15_live_hook.c
-    private const val HOOK_BIN_BASE64 =
-        "8LUDry3p/g8A8OL5gEZH9jggACYI6wAER/YMEFj4AAACkEf2vBBY+AAAAZBH9ngQWPgAAAOQR/bkAFj4" +
-        "ALBH9hwQWPgAkEX2GSAI6wAKR/b4AFj4AFBILgPQoBmoRwg2+edH9pgQQUbd6QFlWPgAAAWQR/YQEFj4" +
-        "AABP8AAIrfgQgAaQRfaoYAharfgSALjxAg8Z0AWoUPgoQCBG0EcgRgAhqEcEqDD4GBAgRshHIEb/IdhH" +
-        "A5ogRgAhkEcgRgAhsEcI8QEI4ucHsL3oAA/wvfC1A68t6f4PAPB6+YFGR/Y0IFn4AEBMs2BoOLNH9ogQ" +
-        "BPFsBQAhdCJZ+AAwKEaYR0/w/zBmaAOUT/AHC0/wqArE+NgAR/YQEBMkWfgAgJosFdALIDFGQkYjRs3p" +
-        "AKsCkEhGAPAh+QHFCTTw50T20TBIRAewvegAD73o8EAAR0f2pBCGJVn4AAAGkE/08kBZ+AAABZBH9rgA" +
-        "WfgAAASQR/b0EFn4AKADmADxqAucLRXQMEbQRwRGaLEEmiBGASGQRwWbIEYpRoYimEcGmyBGCiEOIphH" +
-        "S/gESws15+cDmA4lT/AJC0/wkAoA8bAEYi0M0AQgMUZCRitGzekAqwKQSEYA8NL4AcQMNfDnT/AICk/w" +
-        "BgvfIDFGQkZTI83pAAvN+AigSEYWTHxEoEcDnTFGQkZTI8X4zAD7IM34CKDN6QALSEagR8X40AAEIBIh" +
-        "kCJmI83pACECkEhGMUZCRqBHxfjUAEf2aBBZ+AAQR/YUIEhEiEcHsL3oAA+96PBAAPACuH8BAADwtQOv" +
-        "LemADwDwuPiDRkT20TBYRIBHR/Y0IFv4AKC68QAPDtBH9hQgW/gAECHq4Xi48TsPKL9P8DsI2vjYEEFF" +
-        "AtG96AgP8L1YRArxbAYAJcr42IAAkEf2BBBb+ACQCPEDAIQIDy0I0AAhrEKIvwEhVvglAMhHATX050f2" +
-        "6BBb+ABQR/JIIAvrAAYKILj78PTa+KgAELFW+CQQqEfa+KwAQLEE64QBSUJJAAbrgQFR+CgQqEcBIExG" +
-        "IOoIBdr4zAApRshH2vjQAClGyEcAmMVoAC0B1ActANMAJQrxsAYAJAcsCNApG1b4JACx+oHxSQnIRwE0" +
-        "9OdH9sAAW/gAAIBHAUba+NQAMbGR+G4RATmx+oHxSQkA4AAhSka96AgPvejwQBBH8LUDry3pgA8FRkf2" +
-        "2BAWRphGKlgIRpBHBEbAsUf2qBDX+BCQ1+kCujFGACIrWCBGmEdP9PJAQUZaRitYIEaYR0f2pBBRRkpG" +
-        "K1ggRphHIEa96AgP8L3U1AFIeERwRwC/xqH//9TU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU" +
-        "1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU" +
-        "1NTU1NTU1NTU1NTU4hjU1A=="
+    // Exact 1,096-byte Thumb-2 PIC binary compiled from firmware_hook/dial15_live_hook.c (v2 multi-layout + anim)
+    private const val HOOK_CODE_BASE64 =
+        "LenwQQDwFPoERkf2OCAAJiUYRvJQcATrAAhH9qwAJxhILgTQ+WyoGYhHCDb450X2GSAhGNf47ACIRwAm" +
+        "Ay4Iv73o8IErIAEuCL8ZIAAuCL87IFf4IEA6bgAhACUgRpBHJrFARgEuGL8CMAWIOm8gRilGkEe6ayBG" +
+        "/yGQR9f4zCAgRgAhkEcBNtjnLenwT4ewAPDO+Uf2NCFDWAAreNBG8mhxA/EMBk/wAAgBRAaRRvIEcQFE" +
+        "BZFG8ghxAUQAkUbyUHEA6wELm/gdELv4EKAB8AQCASGB6pIBBJFH9qwBApBFGNXpFZADkAGTuPEXDy3Q" +
+        "VvgocD+zuPEDDwbYBpgQ+AhAC+tIAIKIGuC48QsPBdgFmLv4EiAQ+AhAEeAFmN3pAyEQ+AhAOEaQR1JG" +
+        "CvEeALjxFg8IvwJGuPEQDwi/AkY4RiFGyEcI8QEIzufd+ASA1fjcMAAhhCII8WwHOEaYR0/w/zDI+NgA" +
+        "m/gdAIEHPdW7+BSQEySaLA3Qu/gWIChGIUZA9gczAPAY+QHHCTTy5wewvejwjzRICPGoBqnxCgSGJ4JG" +
+        "nC8I0ChGOUYiRlNGAPAD+QHGCzf05wjxsAYOJChGYiwI0CFGSkZA8glDAPD0+AHGDDTz52YhSkZA8hJD" +
+        "APDr+Mj41ACb+B0AwAcm0Zv4HgC4sSwhCPHcBgEoCL8TIQCYACdEGBkvDNDgGUJ4AXlAiEDqAUPhXShG" +
+        "APDN+AHGBTfw5wKZR/YUIAhE1fi8EIhHB7C96PBPAPAYuAjxzAQAJgIu09AOIAAuQPYGAwi/DCA7+AAg" +
+        "m/gcEChGAPCs+ET4JgABNuznCg4CAC3p/k8A8N34BEZE9tEwIESAR0f2NCBU+ACwu/EADwzQR/YUIFT4" +
+        "AJC58TsPiL9P8AAJ2/jYEElFAdG96P6PIEQL8WwFT/AACsv42JABkEbyUHAgRAKQR/asACBEB0aGbQnx" +
+        "AwBP6pAIuvEPDwnQACHCRTi/ASFV+CoAsEcK8QEK8ufb+KgAuEagsQoh2Pg8cbn78fVH8kghDERU+CUQ" +
+        "uEcF64UAQEIE68AAUPgpENv4rAC4RwGYC/GwBMVoBi2IvwAlACcHLwjQ6RtU+CcAsfqB8UkJsEcBN/Tn" +
+        "2PgUAIBHkPhuAdv41CABOLD6gPBBCRBGsEcJ8AEF2/jMAIXwAQQhRrBH2/jQACFGsEcCmIB/ASgI0Qnw" +
+        "AwApAQMoCL8PMYHwEAQD4BMkAC0IvwwkC/HcBQAnBS8/9ICvJPoH8VX4JwAB8AEBsEcBN/PnLen4QwVG" +
+        "T/b/cIlGHEaQRiPqAAdP9JZwt/UAPwi/T/SkcClY1fiIAUBoiEcGRvCxt/UAPwTR6mgwRgEhkEcK4Kwg" +
+        "tPWAPzi/ZCApWNX4/DAwRgAimEdrbTBGSUZCRphH1fj4MOGyxPMHIjBGmEcwRr3o+IPU1AFIeERwRwC/" +
+        "ZqH//9TU1NTU1NTU1NTU1A=="
 
-    private val hookTemplate: ByteArray by lazy {
-        val raw = Base64.getDecoder().decode(HOOK_BIN_BASE64)
-        require(raw.size == CAVE_SIZE) { "Invalid hook template size: ${raw.size}" }
+    // 104-byte static coordinate/animation table (0x6708..0x674c) + default hook_cfg_t (0x6750..0x676f)
+    private const val HOOK_DATA_BASE64 =
+        "DhgoMoZZY21wfIiUdg0ZJTE9EiqIFBIBbogUEgEskBAEAHCQEAQATKYUBAA2hgoIAGyGCggAOooIBgBq" +
+        "iggGAICADAoBAAAA4hh7x8wAzADMAMwA3wD7ABAAJQGQAKgADC9dgFMDAAA="
+
+    private val hookCodeTemplate: ByteArray by lazy {
+        val raw = Base64.getDecoder().decode(HOOK_CODE_BASE64)
+        require(raw.size == CAVE_SIZE) { "Invalid hook code template size: ${raw.size}" }
+        raw
+    }
+
+    private val hookDataTemplate: ByteArray by lazy {
+        val raw = Base64.getDecoder().decode(HOOK_DATA_BASE64)
+        require(raw.size == DATA_SIZE) { "Invalid hook data template size: ${raw.size}" }
         raw
     }
 
@@ -126,8 +141,9 @@ object Dial15LiveHook {
         val tLit = bb.getInt(appOff + TICK_LIT_OFF)
 
         val isStock = (m0 == 0x6C && m1 == 0x20 && cLit == ORIG_CREATE_LIT && tLit == ORIG_TICK_LIT)
-        val isAlreadyPatched = (m0 == 0xE0 && m1 == 0x20 && cLit == NEW_CREATE_LIT && tLit == NEW_TICK_LIT)
-        return isStock || isAlreadyPatched
+        val isV1Patched = (m0 == 0xE0 && m1 == 0x20 && cLit == V1_CREATE_LIT && tLit == V1_TICK_LIT)
+        val isV2Patched = (m0 == 0xF8 && m1 == 0x20 && cLit == V2_CREATE_LIT && tLit == V2_TICK_LIT)
+        return isStock || isV1Patched || isV2Patched
     }
 
     /**
@@ -183,33 +199,60 @@ object Dial15LiveHook {
     }
 
     /**
-     * Applies (or updates ink color of) the verified ARMv8-M live-widget hook in-place,
-     * then updates both container CRC-16/XMODEM checksums.
+     * Applies (or updates layout, colors & animation of) the verified v2 ARMv8-M hook in-place,
+     * then recalculates both container CRC-16/XMODEM checksums.
      *
-     * @return true if the ARM live hook was applied, false if the base binary wasn't a compatible dial15_nine.
+     * @return true if the ARM hook was applied, false if the base binary wasn't a compatible dial15_nine.
      */
-    fun applyInPlace(bin: ByteArray, inkArgb: Int): Boolean {
+    fun applyInPlace(
+        bin: ByteArray,
+        inkArgb: Int,
+        layout: WatchfaceThemes.LayoutMode = WatchfaceThemes.LayoutMode.CLASSIC_SPLIT,
+        animArgb: Int = inkArgb,
+        enableLiveChrono: Boolean = true,
+        animMode: Int = 0,
+        hideStepsKcal: Boolean = false,
+    ): Boolean {
         if (!canPatch(bin)) return false
         val appOff = EXPECTED_APP_OFF
         val bb = ByteBuffer.wrap(bin).order(ByteOrder.LITTLE_ENDIAN)
 
-        // 1. Expand g_ctx allocation from 0x6c (108B) -> 0xe0 (224B)
-        bin[appOff + MALLOC_OFF] = 0xE0.toByte()
+        // 1. Expand g_ctx allocation from 0x6c (108B) -> 0xf8 (248B)
+        bin[appOff + MALLOC_OFF] = 0xF8.toByte()
         bin[appOff + MALLOC_OFF + 1] = 0x20.toByte()
 
-        // 2. Redirect APP_OnCreate & 500ms timer literals into our cave
-        bb.putInt(appOff + CREATE_LIT_OFF, NEW_CREATE_LIT)
-        bb.putInt(appOff + TICK_LIT_OFF, NEW_TICK_LIT)
+        // 2. Redirect APP_OnCreate & 500ms timer literals into v2 cave entry points
+        bb.putInt(appOff + CREATE_LIT_OFF, V2_CREATE_LIT)
+        bb.putInt(appOff + TICK_LIT_OFF, V2_TICK_LIT)
 
         // 3. Copy 1,096-byte Thumb-2 PIC payload into DL_UserStyleInit cave (0x5a64..0x5eac)
-        System.arraycopy(hookTemplate, 0, bin, appOff + CAVE_OFF, CAVE_SIZE)
+        System.arraycopy(hookCodeTemplate, 0, bin, appOff + CAVE_OFF, CAVE_SIZE)
 
-        // 4. Patch active LCD ink color (RGB565 LE) at pinned config offset 0x5ea8
-        val rgb565 = argbToRgb565(inkArgb)
-        bin[appOff + CFG_INK_OFF] = (rgb565 and 0xFF).toByte()
-        bin[appOff + CFG_INK_OFF + 1] = ((rgb565 ushr 8) and 0xFF).toByte()
+        // 4. Copy 104-byte static coordinate/animation table + config template into dead .rodata (0x6708..0x6770)
+        System.arraycopy(hookDataTemplate, 0, bin, appOff + DATA_OFF, DATA_SIZE)
 
-        // 5. Recalculate container CRC-16/XMODEM checksums
+        // 5. Write naturally aligned 32-byte hook_cfg_t at 0x6750..0x676f
+        val cfgBase = appOff + CFG_OFF
+        bb.putShort(cfgBase + 0x00, argbToRgb565(inkArgb).toShort())
+        bb.putShort(cfgBase + 0x02, argbToRgb565(animArgb).toShort())
+        for (i in 0 until 4) bb.putShort(cfgBase + 0x04 + i * 2, layout.timeY[i].toShort())
+        bb.putShort(cfgBase + 0x0C, layout.colonY0.toShort())
+        bb.putShort(cfgBase + 0x0E, layout.colonY1.toShort())
+        bb.putShort(cfgBase + 0x10, layout.stepsY.toShort())
+        bb.putShort(cfgBase + 0x12, layout.dateY.toShort())
+        bb.putShort(cfgBase + 0x14, layout.wdayY.toShort())
+        bb.putShort(cfgBase + 0x16, layout.barY.toShort())
+        for (i in 0 until 4) bin[cfgBase + 0x18 + i] = (layout.timeX[i] and 0xFF).toByte()
+        bin[cfgBase + 0x1C] = (layout.colonX and 0xFF).toByte()
+        var flags = 0
+        if (layout.showColon && enableLiveChrono) flags = flags or 0x01
+        if (enableLiveChrono) flags = flags or 0x02
+        if (hideStepsKcal) flags = flags or 0x04
+        bin[cfgBase + 0x1D] = flags.toByte()
+        bin[cfgBase + 0x1E] = (animMode and 0xFF).toByte()
+        bin[cfgBase + 0x1F] = 0
+
+        // 6. Recalculate container CRC-16/XMODEM checksums
         updateContainerChecksums(bin)
         return true
     }

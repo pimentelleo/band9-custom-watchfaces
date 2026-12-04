@@ -241,17 +241,29 @@ class ProtocolUnitTest {
 
         assertTrue(com.pimentel.band9uploader.n69.Dial15LiveHook.canPatch(fakeBin))
         assertTrue(com.pimentel.band9uploader.n69.Dial15LiveHook.applyInPlace(fakeBin, 0xFF181F16.toInt()))
-        assertEquals(0xE0, fakeBin[0x1000 + 0x43C2].toInt() and 0xFF)
-        assertEquals(0x000003A9, bb.getInt(0x1000 + 0x5800))
-        assertEquals(0x00000E23, bb.getInt(0x1000 + 0x4EA4))
-        assertEquals(0x18E2, bb.getShort(0x1000 + 0x5EA8).toInt() and 0xFFFF)
+        assertEquals(0xF8, fakeBin[0x1000 + 0x43C2].toInt() and 0xFF)
+        assertEquals(0x00000363, bb.getInt(0x1000 + 0x5800))
+        assertEquals(0x00000E3D, bb.getInt(0x1000 + 0x4EA4))
+        assertEquals(0x18E2, bb.getShort(0x1000 + 0x6750).toInt() and 0xFFFF)
 
         val expectedAppCrc = com.pimentel.band9uploader.n69.Dial15LiveHook.crc16Xmodem(fakeBin, 0x1000, 0x7D6C)
         assertEquals(expectedAppCrc, bb.getInt(0x0100))
 
-        // Re-patching with Amber ink (#FFAA2B -> 0xFD45) must succeed idempotently!
-        assertTrue(com.pimentel.band9uploader.n69.Dial15LiveHook.applyInPlace(fakeBin, 0xFFFFAA2B.toInt()))
-        assertEquals(0xFD45, bb.getShort(0x1000 + 0x5EA8).toInt() and 0xFFFF)
+        // Re-patching with STACKED_BIG + Amber ink (#FFAA2B -> 0xFD45) + animation mode 1 must succeed idempotently!
+        assertTrue(
+            com.pimentel.band9uploader.n69.Dial15LiveHook.applyInPlace(
+                bin = fakeBin,
+                inkArgb = 0xFFFFAA2B.toInt(),
+                layout = com.pimentel.band9uploader.n69.WatchfaceThemes.LayoutMode.STACKED_BIG,
+                animArgb = 0xFFC7F0DC.toInt(),
+                enableLiveChrono = true,
+                animMode = 1,
+            )
+        )
+        assertEquals(0xFD45, bb.getShort(0x1000 + 0x6750).toInt() and 0xFFFF)
+        assertEquals(40, bb.getShort(0x1000 + 0x6754).toInt() and 0xFFFF) // STACKED_BIG time_y[0]
+        assertEquals(122, bb.getShort(0x1000 + 0x6758).toInt() and 0xFFFF) // STACKED_BIG time_y[2]
+        assertEquals(1, fakeBin[0x1000 + 0x676E].toInt() and 0xFF) // anim_mode=1
 
         // Carousel identity sync: "dial_15\0" -> "dial_91\0", localized title slots, header 0x74 & N69 filename!
         "dial_15\u0000".toByteArray(Charsets.US_ASCII).copyInto(fakeBin, 0x1000 + 0x613C)

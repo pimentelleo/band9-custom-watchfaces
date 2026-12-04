@@ -43,11 +43,56 @@ object WatchfaceThemes {
         val liveBarInk: Int = ink, // RGB565 ink passed to Dial15LiveHook (0x5ea8)
     )
 
+    enum class LayoutMode(
+        val label: String,
+        val timeX: IntArray,
+        val timeY: IntArray,
+        val showColon: Boolean,
+        val colonX: Int,
+        val colonY0: Int,
+        val colonY1: Int,
+        val stepsY: Int,
+        val dateY: Int,
+        val wdayY: Int,
+        val barY: Int,
+    ) {
+        CLASSIC_SPLIT(
+            label = "Clássico",
+            timeX = intArrayOf(12, 47, 93, 128),
+            timeY = intArrayOf(204, 204, 204, 204),
+            showColon = true, colonX = 83, colonY0 = 223, colonY1 = 251,
+            stepsY = 16, dateY = 293, wdayY = 144, barY = 168,
+        ),
+        STACKED_BIG(
+            label = "Hora Empilhada",
+            timeX = intArrayOf(50, 90, 50, 90),
+            timeY = intArrayOf(40, 40, 122, 122),
+            showColon = false, colonX = 0, colonY0 = 0, colonY1 = 0,
+            stepsY = 264, dateY = 12, wdayY = 230, barY = 244,
+        ),
+        TACHOMETER_TOP(
+            label = "Painel Topo",
+            timeX = intArrayOf(12, 47, 93, 128),
+            timeY = intArrayOf(74, 74, 74, 74),
+            showColon = true, colonX = 83, colonY0 = 93, colonY1 = 121,
+            stepsY = 214, dateY = 294, wdayY = 47, barY = 18,
+        ),
+        CHARACTER_STAGE(
+            label = "Palco Personagem",
+            timeX = intArrayOf(12, 47, 93, 128),
+            timeY = intArrayOf(28, 28, 28, 28),
+            showColon = true, colonX = 83, colonY0 = 47, colonY1 = 75,
+            stepsY = 264, dateY = 10, wdayY = 230, barY = 244,
+        ),
+    }
+
     enum class ThemeStyle(
         val displayName: String,
         val defaultTitle: String,
         val defaultSubtitle: String,
         val digitStyle: DigitStyle,
+        val layoutMode: LayoutMode,
+        val animMode: Int, // 0=none, 1=Pocket Bot blink, 2=Virtual Pet hop+heart
         val supportsGhosts: Boolean,
         val palettes: List<ColorPalette>,
     ) {
@@ -56,6 +101,8 @@ object WatchfaceThemes {
             defaultTitle = "LCD-91",
             defaultSubtitle = "CHRONO LIVE",
             digitStyle = DigitStyle.CLASSIC_7SEG,
+            layoutMode = LayoutMode.CLASSIC_SPLIT,
+            animMode = 0,
             supportsGhosts = true,
             palettes = listOf(
                 ColorPalette(
@@ -114,6 +161,8 @@ object WatchfaceThemes {
             defaultTitle = "NOTHING",
             defaultSubtitle = "OS · DOT MATRIX",
             digitStyle = DigitStyle.DOT_MATRIX,
+            layoutMode = LayoutMode.STACKED_BIG,
+            animMode = 0,
             supportsGhosts = true,
             palettes = listOf(
                 ColorPalette(
@@ -157,6 +206,8 @@ object WatchfaceThemes {
             defaultTitle = "NETRUN-77",
             defaultSubtitle = "HUD · TELEMETRY",
             digitStyle = DigitStyle.CYBER_ANGULAR,
+            layoutMode = LayoutMode.TACHOMETER_TOP,
+            animMode = 0,
             supportsGhosts = true,
             palettes = listOf(
                 ColorPalette(
@@ -201,6 +252,8 @@ object WatchfaceThemes {
             defaultTitle = "PIP-OS 9",
             defaultSubtitle = "SYS://RTC ACTIVE",
             digitStyle = DigitStyle.CRT_MONO,
+            layoutMode = LayoutMode.CLASSIC_SPLIT,
+            animMode = 0,
             supportsGhosts = false,
             palettes = listOf(
                 ColorPalette(
@@ -243,6 +296,8 @@ object WatchfaceThemes {
             defaultTitle = "G-TACTIC",
             defaultSubtitle = "SHOCK RESIST · 5ATM",
             digitStyle = DigitStyle.BOLD_SPORT,
+            layoutMode = LayoutMode.CLASSIC_SPLIT,
+            animMode = 0,
             supportsGhosts = true,
             palettes = listOf(
                 ColorPalette(
@@ -289,6 +344,8 @@ object WatchfaceThemes {
             defaultTitle = "IN-14 TUBE",
             defaultSubtitle = "VACUUM DISPLAY",
             digitStyle = DigitStyle.NIXIE_TUBE,
+            layoutMode = LayoutMode.CLASSIC_SPLIT,
+            animMode = 0,
             supportsGhosts = true,
             palettes = listOf(
                 ColorPalette(
@@ -331,6 +388,8 @@ object WatchfaceThemes {
             defaultTitle = "1UP ARCADE",
             defaultSubtitle = "HI-SCORE · 8-BIT",
             digitStyle = DigitStyle.PIXEL_8BIT,
+            layoutMode = LayoutMode.STACKED_BIG,
+            animMode = 0,
             supportsGhosts = true,
             palettes = listOf(
                 ColorPalette(
@@ -376,6 +435,8 @@ object WatchfaceThemes {
             defaultTitle = "MFD-320",
             defaultSubtitle = "FLIGHT DECK · UTC",
             digitStyle = DigitStyle.COCKPIT_TECH,
+            layoutMode = LayoutMode.TACHOMETER_TOP,
+            animMode = 0,
             supportsGhosts = false,
             palettes = listOf(
                 ColorPalette(
@@ -420,6 +481,8 @@ object WatchfaceThemes {
             defaultTitle = "GT-9000",
             defaultSubtitle = "LAP TELEMETRY · RPM",
             digitStyle = DigitStyle.RACING_ITALIC,
+            layoutMode = LayoutMode.TACHOMETER_TOP,
+            animMode = 0,
             supportsGhosts = true,
             palettes = listOf(
                 ColorPalette(
@@ -464,6 +527,8 @@ object WatchfaceThemes {
             defaultTitle = "PAPER-01",
             defaultSubtitle = "E-INK · BAUHAUS",
             digitStyle = DigitStyle.BAUHAUS_SANS,
+            layoutMode = LayoutMode.STACKED_BIG,
+            animMode = 0,
             supportsGhosts = false,
             palettes = listOf(
                 ColorPalette(
@@ -509,6 +574,8 @@ object WatchfaceThemes {
             defaultTitle = "BOT-09",
             defaultSubtitle = "PLAY · HAPPY OS",
             digitStyle = DigitStyle.POCKET_ROUND,
+            layoutMode = LayoutMode.CHARACTER_STAGE,
+            animMode = 1,
             supportsGhosts = true,
             palettes = listOf(
                 ColorPalette(
@@ -555,6 +622,8 @@ object WatchfaceThemes {
             defaultTitle = "DIM-C99",
             defaultSubtitle = "VORTEX · LAB SYNC",
             digitStyle = DigitStyle.PORTAL_NEON,
+            layoutMode = LayoutMode.TACHOMETER_TOP,
+            animMode = 0,
             supportsGhosts = true,
             palettes = listOf(
                 ColorPalette(
@@ -601,6 +670,8 @@ object WatchfaceThemes {
             defaultTitle = "PET-97",
             defaultSubtitle = "BUDDY · CARE LCD",
             digitStyle = DigitStyle.PET_PIXEL,
+            layoutMode = LayoutMode.CHARACTER_STAGE,
+            animMode = 2,
             supportsGhosts = true,
             palettes = listOf(
                 ColorPalette(
@@ -647,6 +718,8 @@ object WatchfaceThemes {
             defaultTitle = "POW! 99",
             defaultSubtitle = "POP ART · EDITION",
             digitStyle = DigitStyle.COMIC_BOLD,
+            layoutMode = LayoutMode.STACKED_BIG,
+            animMode = 0,
             supportsGhosts = false,
             palettes = listOf(
                 ColorPalette(

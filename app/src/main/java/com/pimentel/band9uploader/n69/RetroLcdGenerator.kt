@@ -25,6 +25,7 @@ object RetroLcdGenerator {
         val subtitle: String = ThemeStyle.RETRO_LCD.defaultSubtitle,
         val showGhosts: Boolean = true,
         val liveArmMode: Boolean = true,
+        val enableAnimation: Boolean = true,
         val customPhoto: Bitmap? = null,
     )
 
@@ -32,6 +33,9 @@ object RetroLcdGenerator {
         val frames: Map<String, Bitmap>,
         val preview: Bitmap,
         val liveInkArgb: Int,
+        val animArgb: Int,
+        val layoutMode: WatchfaceThemes.LayoutMode,
+        val activeAnimMode: Int,
     )
 
     private const val CASE_BEVEL = 0xFF383D44.toInt()
@@ -132,6 +136,8 @@ object RetroLcdGenerator {
     fun generate(cfg: Config): GeneratedPack {
         val p = cfg.palette
         val style = cfg.theme.digitStyle
+        val layout = if (cfg.customPhoto != null) WatchfaceThemes.LayoutMode.CLASSIC_SPLIT else cfg.theme.layoutMode
+        val activeAnim = if (cfg.customPhoto == null && cfg.enableAnimation) cfg.theme.animMode else 0
         val frames = LinkedHashMap<String, Bitmap>()
 
         val inkColor = if (cfg.customPhoto != null) Color.WHITE else p.ink
@@ -139,9 +145,15 @@ object RetroLcdGenerator {
         val dropColor = if (cfg.customPhoto != null) 0xFF14181C.toInt() else p.dropShadow
         val ghostColor = if (cfg.customPhoto != null) 0xFF333C46.toInt() else p.ghost
         val liveBarColor = if (cfg.customPhoto != null) Color.WHITE else p.liveBarInk
+        // Pocket Bot eyelid mask matches face panel background; Virtual Pet heart pops in accentPrimary
+        val animColor = when (activeAnim) {
+            1 -> p.panelBase
+            2 -> p.accentPrimary
+            else -> liveBarColor
+        }
         val useDrop = cfg.theme != ThemeStyle.MINIMAL_NOTHING && cfg.theme != ThemeStyle.EINK_PAPER
 
-        val bg = renderBackground(cfg, inkColor, dropColor)
+        val bg = renderBackground(cfg, layout, inkColor, dropColor)
         frames["dl15_bg"] = bg
 
         val digitShadow = if (useDrop) dropColor else null
@@ -163,48 +175,66 @@ object RetroLcdGenerator {
         frames["dl15_kcal_en"] = lblKcal
         frames["dl15_kcal_zh"] = lblKcal
 
-        // Compose realistic 172x320 preview
+        // Compose realistic 172x320 preview matching EXACT layout coordinates!
         val preview = bg.copy(Bitmap.Config.ARGB_8888, true)
         val c = Canvas(preview)
-        "08420".forEachIndexed { idx, ch -> c.drawBitmap(frames["dl15_steps_$ch"]!!, (13 + idx * 12).toFloat(), 16f, null) }
-        c.drawBitmap(lblSteps, 18f, 47f, null)
-        "0345".forEachIndexed { idx, ch -> c.drawBitmap(frames["dl15_steps_$ch"]!!, (112 + idx * 12).toFloat(), 16f, null) }
-        c.drawBitmap(lblKcal, 118f, 45f, null)
-        listOf(12, 47, 93, 128).zip("1035".toList()).forEach { (tx, ch) ->
-            c.drawBitmap(frames["dl15_time_$ch"]!!, tx.toFloat(), 204f, null)
+        "08420".forEachIndexed { idx, ch ->
+            c.drawBitmap(frames["dl15_steps_$ch"]!!, (13 + idx * 12).toFloat(), layout.stepsY.toFloat(), null)
+        }
+        c.drawBitmap(lblSteps, 18f, (layout.stepsY + 30).toFloat(), null)
+        "0345".forEachIndexed { idx, ch ->
+            c.drawBitmap(frames["dl15_steps_$ch"]!!, (112 + idx * 12).toFloat(), layout.stepsY.toFloat(), null)
+        }
+        c.drawBitmap(lblKcal, 118f, (layout.stepsY + 30).toFloat(), null)
+
+        "1035".forEachIndexed { i, ch ->
+            c.drawBitmap(frames["dl15_time_$ch"]!!, layout.timeX[i].toFloat(), layout.timeY[i].toFloat(), null)
         }
         listOf(14, 24, 40, 50).zip("1204".toList()).forEach { (dx, ch) ->
-            c.drawBitmap(frames["dl15_date_$ch"]!!, dx.toFloat(), 293f, null)
+            c.drawBitmap(frames["dl15_date_$ch"]!!, dx.toFloat(), layout.dateY.toFloat(), null)
         }
         listOf(89, 99, 109).zip("085".toList()).forEach { (bx, ch) ->
-            c.drawBitmap(frames["dl15_date_$ch"]!!, bx.toFloat(), 293f, null)
+            c.drawBitmap(frames["dl15_date_$ch"]!!, bx.toFloat(), layout.dateY.toFloat(), null)
         }
-        c.drawBitmap(frames["dl15_battery_icon_8"]!!, 134f, 293f, null)
+        c.drawBitmap(frames["dl15_battery_icon_8"]!!, 134f, layout.dateY.toFloat(), null)
 
-        // Simulate the 27 live ARMv8-M widgets in the preview (sec=28 -> 7 blocks, wday=3 'Q', 24H ON, colon ON)
+        // Simulate the 27 live ARMv8-M widgets at EXACT layout coordinates (sec=28, wday=3 'Q', 24H ON)
         if (cfg.liveArmMode && cfg.customPhoto == null) {
             val livePaint = Paint().apply { isAntiAlias = false; color = liveBarColor }
             for (i in 0 until 7) {
                 val bx = 19 + i * 9
-                c.drawRect(bx.toFloat(), 168f, (bx + 7).toFloat(), 179f, livePaint)
+                c.drawRect(bx.toFloat(), layout.barY.toFloat(), (bx + 7).toFloat(), (layout.barY + 11).toFloat(), livePaint)
             }
-            c.drawBitmap(frames["dl15_date_2"]!!, 134f, 134f, null)
-            c.drawBitmap(frames["dl15_date_8"]!!, 145f, 134f, null)
+            c.drawBitmap(frames["dl15_date_2"]!!, 134f, (layout.wdayY - 10).toFloat(), null)
+            c.drawBitmap(frames["dl15_date_8"]!!, 145f, (layout.wdayY - 10).toFloat(), null)
             val wdayX = 14 + 3 * 12
-            c.drawRect(wdayX.toFloat(), 144f, (wdayX + 9).toFloat(), 148f, livePaint)
-            c.drawRect(102f, 144f, 120f, 148f, livePaint)
-            c.drawRect(83f, 223f, 89f, 231f, livePaint)
-            c.drawRect(83f, 251f, 89f, 259f, livePaint)
+            c.drawRect(wdayX.toFloat(), layout.wdayY.toFloat(), (wdayX + 9).toFloat(), (layout.wdayY + 4).toFloat(), livePaint)
+            c.drawRect(102f, layout.wdayY.toFloat(), 120f, (layout.wdayY + 4).toFloat(), livePaint)
+            if (layout.showColon) {
+                c.drawRect(layout.colonX.toFloat(), layout.colonY0.toFloat(), (layout.colonX + 6).toFloat(), (layout.colonY0 + 8).toFloat(), livePaint)
+                c.drawRect(layout.colonX.toFloat(), layout.colonY1.toFloat(), (layout.colonX + 6).toFloat(), (layout.colonY1 + 8).toFloat(), livePaint)
+            }
+        }
+
+        // Preview animated heart indicator on Virtual Pet when animation is enabled
+        if (activeAnim == 2) {
+            val hp = Paint().apply { isAntiAlias = false; color = animColor }
+            c.drawRect(128f, 128f, 140f, 138f, hp)
         }
 
         frames["dl15_preview"] = Bitmap.createScaledBitmap(preview, 124, 222, true)
-        return GeneratedPack(frames, preview, liveBarColor)
+        return GeneratedPack(frames, preview, liveBarColor, animColor, layout, activeAnim)
     }
 
     // =========================================================================
-    // 10 Bespoke Theme Background Architectures (172x320, <= 40 discrete colors)
+    // 4 Distinct Multi-Layout Background Architectures x 14 Bespoke Themes
     // =========================================================================
-    private fun renderBackground(cfg: Config, inkColor: Int, dropColor: Int): Bitmap {
+    private fun renderBackground(
+        cfg: Config,
+        layout: WatchfaceThemes.LayoutMode,
+        inkColor: Int,
+        dropColor: Int,
+    ): Bitmap {
         val p = cfg.palette
         val theme = cfg.theme
         val bmp = Bitmap.createBitmap(172, 320, Bitmap.Config.ARGB_8888)
@@ -220,85 +250,86 @@ object RetroLcdGenerator {
             canvas.drawRoundRect(RectF(6f, 194f, 166f, 312f), 14f, 14f, paint)
         } else {
             canvas.drawColor(p.bgOuter)
-            when (theme) {
-                ThemeStyle.RETRO_LCD -> drawRetroLcdFrame(bmp, canvas, p, cfg)
-                ThemeStyle.MINIMAL_NOTHING -> drawMinimalNothingFrame(bmp, canvas, p, cfg)
-                ThemeStyle.CYBER_HUD -> drawCyberHudFrame(bmp, canvas, p, cfg)
-                ThemeStyle.CRT_TERMINAL -> drawCrtTerminalFrame(bmp, canvas, p, cfg)
-                ThemeStyle.GSHOCK_TACTICAL -> drawGshockFrame(bmp, canvas, p, cfg)
-                ThemeStyle.VFD_NIXIE -> drawVfdNixieFrame(bmp, canvas, p, cfg)
-                ThemeStyle.PIXEL_ARCADE -> drawPixelArcadeFrame(bmp, canvas, p, cfg)
-                ThemeStyle.AVIATION_COCKPIT -> drawAviationCockpitFrame(bmp, canvas, p, cfg)
-                ThemeStyle.RACING_DASH -> drawRacingDashFrame(bmp, canvas, p, cfg)
-                ThemeStyle.EINK_PAPER -> drawEinkPaperFrame(bmp, canvas, p, cfg)
-                ThemeStyle.POCKET_BOT -> drawPocketBotFrame(bmp, canvas, p, cfg)
-                ThemeStyle.PORTAL_SCIFI -> drawPortalScifiFrame(bmp, canvas, p, cfg)
-                ThemeStyle.VIRTUAL_PET -> drawVirtualPetFrame(bmp, canvas, p, cfg)
-                ThemeStyle.COMIC_POP -> drawComicPopFrame(bmp, canvas, p, cfg)
+            when (layout) {
+                WatchfaceThemes.LayoutMode.CLASSIC_SPLIT -> when (theme) {
+                    ThemeStyle.RETRO_LCD -> drawRetroLcdFrame(bmp, canvas, p, cfg)
+                    ThemeStyle.CRT_TERMINAL -> drawCrtTerminalFrame(bmp, canvas, p, cfg)
+                    ThemeStyle.GSHOCK_TACTICAL -> drawGshockFrame(bmp, canvas, p, cfg)
+                    ThemeStyle.VFD_NIXIE -> drawVfdNixieFrame(bmp, canvas, p, cfg)
+                    else -> drawRetroLcdFrame(bmp, canvas, p, cfg)
+                }
+                WatchfaceThemes.LayoutMode.STACKED_BIG -> drawStackedBigFrame(bmp, canvas, theme, p, cfg)
+                WatchfaceThemes.LayoutMode.TACHOMETER_TOP -> drawTachometerTopFrame(bmp, canvas, theme, p, cfg)
+                WatchfaceThemes.LayoutMode.CHARACTER_STAGE -> drawCharacterStageFrame(bmp, canvas, theme, p, cfg)
             }
 
-            // Live ARM Row 1 (D S T Q Q S S + 24H + SEC) & Row 2 (0..60 Chronograph Bar)
+            // Live ARM Row 1 (D S T Q Q S S + 24H + SEC) & Row 2 (0..60 Chronograph Bar) at EXACT layout Y!
             if (isLive) {
-                drawLiveRowsBackground(bmp, canvas, theme, p, cfg.showGhosts)
-            } else {
-                val info = "BAND 9 ACTIVE · 5ATM"
-                drawPixelText(bmp, info, (172 - textWidth(info, FONT_3X5)) / 2, 154, p.rule, FONT_3X5)
+                drawLiveRowsBackground(bmp, canvas, theme, layout, p, cfg.showGhosts)
             }
 
-            // Common structural hairlines around main clock & bottom row
-            paint.style = Paint.Style.FILL
-            paint.color = p.rule
-            canvas.drawLine(13f, 189f, 159f, 189f, paint)
-            canvas.drawLine(13f, 286f, 159f, 286f, paint)
-            canvas.drawLine(74f, 290f, 74f, 308f, paint)
+            if (layout == WatchfaceThemes.LayoutMode.CLASSIC_SPLIT) {
+                paint.style = Paint.Style.FILL
+                paint.color = p.rule
+                canvas.drawLine(13f, 189f, 159f, 189f, paint)
+                canvas.drawLine(13f, 286f, 159f, 286f, paint)
+                canvas.drawLine(74f, 290f, 74f, 308f, paint)
+            }
         }
 
-        // Ghosted 88 segments (when enabled and supported by theme)
+        // Ghosted 88 segments at exact layout positions
         if (cfg.showGhosts && cfg.customPhoto == null && theme.supportsGhosts) {
             val ghostStep = DigitRenderers.renderStepsDigit(theme.digitStyle, 8, p.ghost, null, ghostAll = true)
             for (sx in intArrayOf(13, 25, 37, 49, 61, 112, 124, 136, 148)) {
-                canvas.drawBitmap(ghostStep, sx.toFloat(), 16f, null)
+                canvas.drawBitmap(ghostStep, sx.toFloat(), layout.stepsY.toFloat(), null)
             }
             val ghostTime = DigitRenderers.renderTimeDigit(theme.digitStyle, 8, p.ghost, p.ghost, null, ghostAll = true)
-            for (tx in intArrayOf(12, 47, 93, 128)) {
-                canvas.drawBitmap(ghostTime, tx.toFloat(), 204f, null)
+            for (i in 0 until 4) {
+                canvas.drawBitmap(ghostTime, layout.timeX[i].toFloat(), layout.timeY[i].toFloat(), null)
             }
             val ghostDate = DigitRenderers.renderDateDigit(theme.digitStyle, 8, p.ghost, null, ghostAll = true)
             for (dx in intArrayOf(14, 24, 40, 50, 89, 99, 109)) {
-                canvas.drawBitmap(ghostDate, dx.toFloat(), 293f, null)
+                canvas.drawBitmap(ghostDate, dx.toFloat(), layout.dateY.toFloat(), null)
             }
         }
 
-        // Colon ':' between HH and MM (x=83..88): ghosted in Live ARM mode (blinks via ARM code!)
-        for (cy in intArrayOf(223, 251)) {
-            if (isLive) {
-                paint.color = p.ghost
-                canvas.drawRect(83f, cy.toFloat(), 89f, (cy + 8).toFloat(), paint)
-            } else {
-                if (useDrop) {
-                    paint.color = dropColor
-                    canvas.drawRect(85f, (cy + 2).toFloat(), 91f, (cy + 10).toFloat(), paint)
+        // Colon ':' (only on horizontal-clock layouts!)
+        if (layout.showColon) {
+            for (cy in intArrayOf(layout.colonY0, layout.colonY1)) {
+                if (isLive) {
+                    paint.color = p.ghost
+                    canvas.drawRect(layout.colonX.toFloat(), cy.toFloat(), (layout.colonX + 6).toFloat(), (cy + 8).toFloat(), paint)
+                } else {
+                    if (useDrop) {
+                        paint.color = dropColor
+                        canvas.drawRect((layout.colonX + 2).toFloat(), (cy + 2).toFloat(), (layout.colonX + 8).toFloat(), (cy + 10).toFloat(), paint)
+                    }
+                    paint.color = inkColor
+                    canvas.drawRect(layout.colonX.toFloat(), cy.toFloat(), (layout.colonX + 6).toFloat(), (cy + 8).toFloat(), paint)
                 }
-                paint.color = inkColor
-                canvas.drawRect(83f, cy.toFloat(), 89f, (cy + 8).toFloat(), paint)
             }
         }
 
-        // Date slash '/' in gap x=34..39
-        val slashPts = listOf(38 to 294, 38 to 295, 37 to 296, 37 to 297, 36 to 298, 36 to 299, 35 to 300, 35 to 301, 34 to 302, 34 to 303)
+        // Date slash '/' in gap x=34..39 at exact layout.dateY
+        val dy0 = layout.dateY + 1
+        val slashPts = (0..9).map { k -> (38 - k / 2) to (dy0 + k) }
         if (useDrop) {
             for ((sx, sy) in slashPts) {
-                bmp.setPixel(sx + 1, sy + 1, dropColor)
-                bmp.setPixel(sx + 2, sy + 1, dropColor)
+                if (sy + 1 < 320) {
+                    bmp.setPixel(sx + 1, sy + 1, dropColor)
+                    bmp.setPixel(sx + 2, sy + 1, dropColor)
+                }
             }
         }
         for ((sx, sy) in slashPts) {
-            bmp.setPixel(sx, sy, inkColor)
-            bmp.setPixel(sx + 1, sy, inkColor)
+            if (sy < 320) {
+                bmp.setPixel(sx, sy, inkColor)
+                bmp.setPixel(sx + 1, sy, inkColor)
+            }
         }
 
-        // Battery '%' sign at x=122, y=296
-        drawPixelText(bmp, "%", 122, 296, inkColor, FONT_5X7, shadow = if (useDrop) dropColor else null)
+        // Battery '%' sign at x=122, y=layout.dateY + 3
+        drawPixelText(bmp, "%", 122, layout.dateY + 3, inkColor, FONT_5X7, shadow = if (useDrop) dropColor else null)
 
         return bmp
     }
@@ -307,52 +338,352 @@ object RetroLcdGenerator {
         bmp: Bitmap,
         canvas: Canvas,
         theme: ThemeStyle,
+        layout: WatchfaceThemes.LayoutMode,
         p: ColorPalette,
         showGhosts: Boolean,
     ) {
         val paint = Paint().apply { isAntiAlias = false; style = Paint.Style.FILL }
+        val wy = layout.wdayY
+        val by = layout.barY
 
-        // Row 1 (y=132..155): D S T Q Q S S + 24H + SEC
+        // Weekday D S T Q Q S S + 24H + SEC (at wy - 10)
         val days = charArrayOf('D', 'S', 'T', 'Q', 'Q', 'S', 'S')
         for (d in days.indices) {
             val bx = 14 + d * 12
-            drawPixelText(bmp, days[d].toString(), bx + 2, 133, p.ink, FONT_5X7, spacing = 0)
+            drawPixelText(bmp, days[d].toString(), bx + 2, wy - 11, p.ink, FONT_5X7, spacing = 0)
             paint.color = p.ghost
-            canvas.drawRect(bx.toFloat(), 144f, (bx + 9).toFloat(), 148f, paint)
+            canvas.drawRect(bx.toFloat(), wy.toFloat(), (bx + 9).toFloat(), (wy + 4).toFloat(), paint)
         }
 
-        drawPixelText(bmp, "24H", 105, 135, p.accentSecondary, FONT_3X5)
+        drawPixelText(bmp, "24H", 105, wy - 9, p.accentSecondary, FONT_3X5)
         paint.color = p.ghost
-        canvas.drawRect(102f, 144f, 120f, 148f, paint)
+        canvas.drawRect(102f, wy.toFloat(), 120f, (wy + 4).toFloat(), paint)
 
         if (showGhosts) {
             val ghostSec = DigitRenderers.renderDateDigit(theme.digitStyle, 8, p.ghost, null, ghostAll = true)
-            canvas.drawBitmap(ghostSec, 134f, 134f, null)
-            canvas.drawBitmap(ghostSec, 145f, 134f, null)
+            canvas.drawBitmap(ghostSec, 134f, (wy - 10).toFloat(), null)
+            canvas.drawBitmap(ghostSec, 145f, (wy - 10).toFloat(), null)
         }
-        drawPixelText(bmp, "SEC", 139, 150, p.rule, FONT_3X5)
 
-        paint.color = p.rule
-        canvas.drawLine(13f, 157f, 159f, 157f, paint)
-
-        // Row 2 (y=159..187): 60-second Chronograph Bar (15 unlit blocks at 19+i*9, 168, 7x11)
-        for ((idx, lbl) in listOf(0 to "0", 3 to "15", 7 to "30", 11 to "45", 14 to "60")) {
-            val bx = 19 + idx * 9 + 3
-            val lblColor = if (theme == ThemeStyle.RACING_DASH && idx >= 11) p.accentPrimary else p.rule
-            drawPixelText(bmp, lbl, bx - textWidth(lbl, FONT_3X5) / 2, 160, lblColor, FONT_3X5)
+        // 60-second Chronograph Bar (15 unlit blocks at 19+i*9, by, 7x11)
+        val showScale = (layout == WatchfaceThemes.LayoutMode.CLASSIC_SPLIT || layout == WatchfaceThemes.LayoutMode.TACHOMETER_TOP)
+        if (showScale) {
+            for ((idx, lbl) in listOf(0 to "0", 3 to "15", 7 to "30", 11 to "45", 14 to "60")) {
+                val bx = 19 + idx * 9 + 3
+                val lblColor = if (theme == ThemeStyle.RACING_DASH && idx >= 11) p.accentPrimary else p.rule
+                drawPixelText(bmp, lbl, bx - textWidth(lbl, FONT_3X5) / 2, by - 8, lblColor, FONT_3X5)
+            }
         }
         for (i in 0 until 15) {
             val bx = 19 + i * 9
             paint.color = p.ghost
-            canvas.drawRect(bx.toFloat(), 168f, (bx + 7).toFloat(), 179f, paint)
-            // Theme-specific chronograph track accent
+            canvas.drawRect(bx.toFloat(), by.toFloat(), (bx + 7).toFloat(), (by + 11).toFloat(), paint)
             paint.color = when {
                 theme == ThemeStyle.RACING_DASH && i >= 11 -> p.accentPrimary
                 theme == ThemeStyle.AVIATION_COCKPIT && i % 3 == 0 -> p.accentSecondary
                 else -> p.rule
             }
             val tickH = if (i == 0 || i == 4 || i == 7 || i == 11 || i == 14) 3 else 2
-            canvas.drawLine((bx + 3).toFloat(), 181f, (bx + 3).toFloat(), (181 + tickH).toFloat(), paint)
+            canvas.drawLine((bx + 3).toFloat(), (by + 12).toFloat(), (bx + 3).toFloat(), (by + 12 + tickH).toFloat(), paint)
+        }
+    }
+
+    // =========================================================================
+    // NEW LAYOUT #2: STACKED_BIG (Nothing Dots, E-Ink Papel, Comic Pop, Arcade 8-bit)
+    // Top date/batt (y=12) + Giant Vertical HH/MM (y=40..198) + Chrono (y=230..255) + Steps/Kcal (y=264)
+    // =========================================================================
+    private fun drawStackedBigFrame(bmp: Bitmap, canvas: Canvas, theme: ThemeStyle, p: ColorPalette, cfg: Config) {
+        val paint = Paint().apply { isAntiAlias = false }
+        when (theme) {
+            ThemeStyle.MINIMAL_NOTHING -> {
+                // Ultra-minimal pitch black with fine rounded hero frame & signature red LED dot!
+                paint.style = Paint.Style.FILL; paint.color = p.panelBase
+                canvas.drawRoundRect(RectF(6f, 6f, 166f, 32f), 10f, 10f, paint)
+                canvas.drawRoundRect(RectF(6f, 36f, 166f, 214f), 16f, 16f, paint)
+                canvas.drawRoundRect(RectF(6f, 218f, 166f, 314f), 14f, 14f, paint)
+                paint.style = Paint.Style.STROKE; paint.color = p.panelBorder
+                canvas.drawRoundRect(RectF(6f, 36f, 166f, 214f), 16f, 16f, paint)
+                canvas.drawRoundRect(RectF(6f, 218f, 166f, 314f), 14f, 14f, paint)
+                // Signature red Nothing LED dot + vertical micro dot ladder on left edge
+                paint.style = Paint.Style.FILL; paint.color = p.accentPrimary
+                canvas.drawCircle(24f, 78f, 5f, paint)
+                paint.color = p.rule
+                for (y in 96..184 step 10) canvas.drawCircle(24f, y.toFloat(), 1.5f, paint)
+                for (x in 46..126 step 6) canvas.drawCircle(x.toFloat(), 119f, 1.2f, paint)
+                // Vertical divider in bottom telemetry
+                for (y in 268..306 step 6) canvas.drawCircle(92f, y.toFloat(), 1.2f, paint)
+            }
+            ThemeStyle.EINK_PAPER -> {
+                // Crisp Bauhaus architectural matte paper layout with vertical primary color stripe!
+                paint.style = Paint.Style.FILL; paint.color = p.panelBase
+                canvas.drawRect(4f, 4f, 168f, 316f, paint)
+                // Bold Bauhaus accent pillar on left side of stacked clock
+                paint.color = p.accentPrimary
+                canvas.drawRect(8f, 38f, 20f, 206f, paint)
+                paint.color = p.bannerBg
+                canvas.drawRect(8f, 202f, 164f, 214f, paint)
+                // Crisp 2px black architectural rules
+                paint.style = Paint.Style.STROKE; paint.strokeWidth = 2f; paint.color = p.panelBorder
+                canvas.drawRect(6f, 6f, 166f, 32f, paint)
+                canvas.drawRect(6f, 36f, 166f, 214f, paint)
+                canvas.drawRect(6f, 218f, 166f, 314f, paint)
+                paint.strokeWidth = 1f
+                paint.style = Paint.Style.FILL; paint.color = p.panelBorder
+                canvas.drawRect(91f, 262f, 93f, 312f, paint)
+            }
+            ThemeStyle.COMIC_POP -> {
+                // Bold comic-book panels with thick 3px ink frames & Ben-Day halftone side strips!
+                paint.style = Paint.Style.FILL; paint.color = p.panelBase
+                canvas.drawRect(6f, 6f, 166f, 32f, paint)
+                canvas.drawRect(6f, 36f, 166f, 214f, paint)
+                canvas.drawRect(6f, 218f, 166f, 314f, paint)
+                // Ben-Day halftone dot columns flanking the stacked giant clock!
+                paint.color = p.accentSecondary
+                for (dy in 44..194 step 8) {
+                    canvas.drawCircle(16f, dy.toFloat(), 2.2f, paint)
+                    canvas.drawCircle(24f, (dy + 4).toFloat(), 1.6f, paint)
+                    canvas.drawCircle(156f, dy.toFloat(), 2.2f, paint)
+                    canvas.drawCircle(148f, (dy + 4).toFloat(), 1.6f, paint)
+                }
+                // Punchy red/magenta action bar under stacked clock
+                paint.color = p.bannerBg
+                canvas.drawRect(6f, 200f, 166f, 214f, paint)
+                paint.style = Paint.Style.STROKE; paint.strokeWidth = 3f; paint.color = p.panelBorder
+                canvas.drawRect(6f, 6f, 166f, 32f, paint)
+                canvas.drawRect(6f, 36f, 166f, 214f, paint)
+                canvas.drawRect(6f, 218f, 166f, 314f, paint)
+                paint.strokeWidth = 1f
+                paint.style = Paint.Style.FILL; paint.color = p.panelBorder
+                canvas.drawRect(91f, 260f, 94f, 314f, paint)
+            }
+            else -> {
+                // PIXEL_ARCADE: crisp stepped 8-bit cabinet scoreboard!
+                drawPixelBox(canvas, 6, 6, 166, 32, p.panelBase, p.panelBorder, p.accentPrimary)
+                drawPixelBox(canvas, 6, 36, 166, 214, p.panelBase, p.panelBorder, p.accentSecondary)
+                drawPixelBox(canvas, 6, 218, 166, 314, p.panelBase, p.panelBorder, p.accentPrimary)
+                paint.style = Paint.Style.FILL; paint.color = p.bannerBg
+                canvas.drawRect(10f, 200f, 162f, 211f, paint)
+                paint.color = p.accentSecondary
+                for (y in 268..306 step 6) canvas.drawRect(91f, y.toFloat(), 93f, (y + 2).toFloat(), paint)
+            }
+        }
+        // Clean centered signature title at y=203 (between giant stacked MM and chrono bar)
+        val cleanTitle = cfg.title.trim().uppercase().take(12).ifBlank { theme.defaultTitle }
+        val tw = textWidth(cleanTitle, FONT_3X5, spacing = 1)
+        val titleCol = if (theme == ThemeStyle.MINIMAL_NOTHING) p.accentSecondary else p.bannerText
+        drawPixelText(bmp, cleanTitle, (172 - tw) / 2, 204, titleCol, FONT_3X5, spacing = 1)
+    }
+
+    // =========================================================================
+    // NEW LAYOUT #3: TACHOMETER_TOP (Motorsport, Cockpit, Cyber HUD, Portal Sci-Fi)
+    // Top 0..60 RPM Bar (y=18) + Wday/Sec (y=47) + Center Clock (y=74) + Banner (y=160) + Steps (y=214) + Date (y=294)
+    // =========================================================================
+    private fun drawTachometerTopFrame(bmp: Bitmap, canvas: Canvas, theme: ThemeStyle, p: ColorPalette, cfg: Config) {
+        val paint = Paint().apply { isAntiAlias = false }
+        // Optional ambient backdrop texture
+        if (theme == ThemeStyle.CYBER_HUD) {
+            paint.color = p.panelAlt
+            for (gx in 12..160 step 16) canvas.drawLine(gx.toFloat(), 6f, gx.toFloat(), 314f, paint)
+            for (gy in 12..308 step 16) canvas.drawLine(6f, gy.toFloat(), 166f, gy.toFloat(), paint)
+        } else if (theme == ThemeStyle.PORTAL_SCIFI) {
+            paint.color = p.accentSecondary
+            for ((sx, sy) in listOf(3 to 18, 167 to 28, 3 to 154, 168 to 194, 4 to 274, 167 to 300)) {
+                canvas.drawRect(sx.toFloat(), sy.toFloat(), (sx + 2).toFloat(), (sy + 2).toFloat(), paint)
+            }
+        }
+
+        // Top gauge pod (y=6..58), Center clock deck (y=64..156), Bottom telemetry deck (y=206..314)
+        paint.style = Paint.Style.FILL; paint.color = p.panelBase
+        canvas.drawRoundRect(RectF(6f, 6f, 166f, 58f), 8f, 8f, paint)
+        canvas.drawRoundRect(RectF(6f, 64f, 166f, 156f), 10f, 10f, paint)
+        canvas.drawRoundRect(RectF(6f, 206f, 166f, 314f), 10f, 10f, paint)
+
+        if (theme == ThemeStyle.CYBER_HUD) {
+            drawCornerBrackets(canvas, 6f, 6f, 166f, 58f, 10f, p.panelBorder)
+            drawCornerBrackets(canvas, 6f, 64f, 166f, 156f, 12f, p.panelBorder)
+            drawCornerBrackets(canvas, 6f, 206f, 166f, 314f, 12f, p.panelBorder)
+        } else {
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = if (theme == ThemeStyle.PORTAL_SCIFI) 2f else 1f
+            paint.color = p.panelBorder
+            canvas.drawRoundRect(RectF(6f, 6f, 166f, 58f), 8f, 8f, paint)
+            canvas.drawRoundRect(RectF(6f, 64f, 166f, 156f), 10f, 10f, paint)
+            canvas.drawRoundRect(RectF(6f, 206f, 166f, 314f), 10f, 10f, paint)
+            paint.strokeWidth = 1f
+        }
+
+        // Aviation pitch-ladder horizon ticks flanking center clock
+        if (theme == ThemeStyle.AVIATION_COCKPIT) {
+            paint.style = Paint.Style.FILL; paint.color = p.accentPrimary
+            for (y in 76..146 step 10) {
+                val len = if (y == 106 || y == 116) 6f else 3f
+                canvas.drawLine(7f, y.toFloat(), 7f + len, y.toFloat(), paint)
+                canvas.drawLine(165f - len, y.toFloat(), 165f, y.toFloat(), paint)
+            }
+        }
+
+        // Lower-middle instrument banner (y=162..200) tailored per theme!
+        paint.style = Paint.Style.FILL; paint.color = p.bannerBg
+        canvas.drawRoundRect(RectF(6f, 162f, 166f, 200f), 6f, 6f, paint)
+        when (theme) {
+            ThemeStyle.RACING_DASH -> {
+                // Carbon weave + checkered strip at top + racing red stripe at bottom!
+                paint.color = p.panelAlt
+                for (cy in 166..196 step 4) {
+                    val off = if ((cy / 4) % 2 == 0) 0 else 2
+                    for (cx in 10 + off..160 step 4) canvas.drawRect(cx.toFloat(), cy.toFloat(), (cx + 2).toFloat(), (cy + 2).toFloat(), paint)
+                }
+                for (i in 0 until 20) {
+                    val x = 6f + i * 8f
+                    paint.color = if (i % 2 == 0) p.ink else p.bgOuter
+                    canvas.drawRect(x, 162f, x + 4f, 165f, paint)
+                    paint.color = if (i % 2 == 0) p.bgOuter else p.ink
+                    canvas.drawRect(x + 4f, 162f, x + 8f, 165f, paint)
+                }
+                paint.color = p.accentPrimary
+                canvas.drawRect(6f, 197f, 166f, 200f, paint)
+            }
+            ThemeStyle.PORTAL_SCIFI -> {
+                paint.style = Paint.Style.STROKE; paint.color = p.accentPrimary
+                canvas.drawRoundRect(RectF(6f, 162f, 166f, 200f), 6f, 6f, paint)
+                for (vx in floatArrayOf(24f, 148f)) {
+                    paint.style = Paint.Style.STROKE; paint.strokeWidth = 2f
+                    paint.color = p.accentPrimary; canvas.drawCircle(vx, 181f, 12f, paint)
+                    paint.color = p.ink; canvas.drawCircle(vx, 181f, 8f, paint)
+                    paint.color = p.inkCore; canvas.drawCircle(vx, 181f, 4f, paint)
+                    paint.style = Paint.Style.FILL; paint.color = p.accentSecondary
+                    canvas.drawCircle(vx, 181f, 2f, paint)
+                }
+                paint.strokeWidth = 1f
+            }
+            ThemeStyle.CYBER_HUD -> {
+                paint.style = Paint.Style.STROKE; paint.color = p.accentSecondary
+                canvas.drawRect(6f, 162f, 166f, 200f, paint)
+                paint.style = Paint.Style.FILL; paint.color = p.accentPrimary
+                canvas.drawRect(6f, 162f, 12f, 200f, paint)
+                canvas.drawRect(160f, 162f, 166f, 200f, paint)
+            }
+            else -> {
+                // AVIATION_COCKPIT horizon chevrons
+                paint.style = Paint.Style.STROKE; paint.color = p.panelBorder
+                canvas.drawRect(6f, 162f, 166f, 200f, paint)
+                paint.style = Paint.Style.FILL; paint.color = p.accentSecondary
+                canvas.drawRect(10f, 180f, 22f, 182f, paint)
+                canvas.drawRect(150f, 180f, 162f, 182f, paint)
+            }
+        }
+        drawBannerTextAt(bmp, p, cfg, titleY = 171, subY = 185)
+
+        // Telemetry dividers in bottom deck (y=206..314)
+        paint.style = Paint.Style.FILL; paint.color = p.rule
+        canvas.drawLine(92f, 214f, 92f, 274f, paint)
+        canvas.drawLine(13f, 286f, 159f, 286f, paint)
+        canvas.drawLine(74f, 290f, 74f, 308f, paint)
+    }
+
+    // =========================================================================
+    // NEW LAYOUT #4: CHARACTER_STAGE (Pocket Bot & Virtual Pet — Giant 100px Center Stage + Toggleable ARM Animation!)
+    // Top date/batt (y=10) + Top Clock (y=28..104) + GIANT CENTER CHARACTER (y=112..212) + Chrono (y=230..255) + Steps (y=264)
+    // =========================================================================
+    private fun drawCharacterStageFrame(bmp: Bitmap, canvas: Canvas, theme: ThemeStyle, p: ColorPalette, cfg: Config) {
+        val paint = Paint().apply { isAntiAlias = false }
+        // Outer rounded handheld shell outline
+        paint.style = Paint.Style.STROKE; paint.strokeWidth = 2f; paint.color = p.panelBorder
+        canvas.drawRoundRect(RectF(2f, 2f, 170f, 318f), 22f, 22f, paint)
+        paint.strokeWidth = 1f
+
+        // Top clock + status window (y=6..108) & Bottom chrono + telemetry window (y=216..314)
+        paint.style = Paint.Style.FILL; paint.color = p.panelBase
+        canvas.drawRoundRect(RectF(8f, 6f, 164f, 108f), 10f, 10f, paint)
+        canvas.drawRoundRect(RectF(8f, 216f, 164f, 314f), 10f, 10f, paint)
+        paint.style = Paint.Style.STROKE; paint.strokeWidth = 2f; paint.color = p.panelBorder
+        canvas.drawRoundRect(RectF(8f, 6f, 164f, 108f), 10f, 10f, paint)
+        canvas.drawRoundRect(RectF(8f, 216f, 164f, 314f), 10f, 10f, paint)
+        paint.strokeWidth = 1f
+        paint.style = Paint.Style.FILL; paint.color = p.rule
+        canvas.drawLine(14f, 26f, 158f, 26f, paint)
+        canvas.drawLine(92f, 264f, 92f, 308f, paint)
+
+        if (theme == ThemeStyle.POCKET_BOT) {
+            // GIANT POCKET BOT FACE SCREEN (y=114..184) + Handheld Console Controls (y=186..212)
+            paint.style = Paint.Style.FILL; paint.color = p.panelBase
+            canvas.drawRoundRect(RectF(10f, 114f, 162f, 184f), 10f, 10f, paint)
+            paint.style = Paint.Style.STROKE; paint.strokeWidth = 2f; paint.color = p.panelBorder
+            canvas.drawRoundRect(RectF(10f, 114f, 162f, 184f), 10f, 10f, paint)
+            paint.strokeWidth = 1f
+
+            // Big expressive open eyes centered at (52, 145) & (120, 145) — aligned to ARM blink masks (42,136 20x18) & (110,136 20x18)!
+            paint.style = Paint.Style.FILL; paint.color = p.ink
+            canvas.drawCircle(52f, 145f, 7f, paint)
+            canvas.drawCircle(120f, 145f, 7f, paint)
+            // Cute eye shine dots
+            paint.color = p.panelBase
+            canvas.drawRect(49f, 141f, 52f, 144f, paint)
+            canvas.drawRect(117f, 141f, 120f, 144f, paint)
+            // Rosy blush cheeks
+            paint.color = p.accentPrimary
+            canvas.drawRect(28f, 155f, 40f, 161f, paint)
+            canvas.drawRect(132f, 155f, 144f, 161f, paint)
+            // Big happy curved pixel smile (x=66..106, y=156..170)
+            paint.color = p.ink
+            canvas.drawRect(70f, 164f, 102f, 168f, paint)
+            canvas.drawRect(65f, 158f, 70f, 164f, paint)
+            canvas.drawRect(102f, 158f, 107f, 164f, paint)
+
+            // Handheld console controls strip below face (y=188..212): Gold D-pad + Title + Toy Buttons!
+            paint.color = p.bannerBg
+            canvas.drawRoundRect(RectF(10f, 188f, 162f, 212f), 6f, 6f, paint)
+            paint.color = p.accentSecondary
+            canvas.drawRect(23f, 192f, 29f, 208f, paint)
+            canvas.drawRect(18f, 197f, 34f, 203f, paint)
+            paint.color = p.accentPrimary
+            canvas.drawCircle(148f, 196f, 4.5f, paint)
+            paint.color = p.accentSecondary
+            canvas.drawCircle(136f, 203f, 3.8f, paint)
+            val cleanTitle = cfg.title.trim().uppercase().take(10).ifBlank { theme.defaultTitle }
+            drawPixelText(bmp, cleanTitle, (172 - textWidth(cleanTitle, FONT_5X7)) / 2, 196, p.bannerText, FONT_5X7)
+        } else {
+            // VIRTUAL PET: Giant 90s Pixel-LCD Habitat Stage (y=114..212) with big original pixel kitten!
+            paint.style = Paint.Style.FILL; paint.color = p.panelBase
+            canvas.drawRoundRect(RectF(10f, 114f, 162f, 212f), 12f, 12f, paint)
+            paint.style = Paint.Style.STROKE; paint.strokeWidth = 2f; paint.color = p.panelBorder
+            canvas.drawRoundRect(RectF(10f, 114f, 162f, 212f), 12f, 12f, paint)
+            paint.strokeWidth = 1f
+            // Habitat ground grass dots along y=196..202
+            paint.style = Paint.Style.FILL; paint.color = p.rule
+            for (gx in 18..154 step 8) {
+                canvas.drawRect(gx.toFloat(), 196f, (gx + 4).toFloat(), 198f, paint)
+                canvas.drawRect((gx + 2).toFloat(), 194f, (gx + 4).toFloat(), 196f, paint)
+            }
+            // Big adorable original 11x10 pixel-art kitten buddy (scale 5px -> 55x50px at x=58, y=140!)
+            val bigPet = listOf(
+                "01100000110",
+                "01110001110",
+                "01111111110",
+                "11101110111",
+                "11111111111",
+                "01110101110",
+                "00111111100",
+                "01111111110",
+                "01101110110",
+                "01100000110",
+            )
+            paint.color = p.ink
+            for (r in bigPet.indices) {
+                for (col in bigPet[r].indices) {
+                    if (bigPet[r][col] == '1') {
+                        val px = 58f + col * 5f
+                        val py = 142f + r * 5f
+                        canvas.drawRect(px, py, px + 4.5f, py + 4.5f, paint)
+                    }
+                }
+            }
+            // Static faint ghost heart outline at (128, 128) for ARM animation pulse!
+            paint.color = p.ghost
+            canvas.drawRect(128f, 128f, 140f, 138f, paint)
+            // Small title badge in top-left of habitat
+            val cleanTitle = cfg.title.trim().uppercase().take(8).ifBlank { theme.defaultTitle }
+            drawPixelText(bmp, cleanTitle, 18, 121, p.rule, FONT_3X5)
         }
     }
 
@@ -367,53 +698,6 @@ object RetroLcdGenerator {
         for (ty in intArrayOf(20, 32, 44, 56)) canvas.drawLine(91f, ty.toFloat(), 94f, ty.toFloat(), paint)
         drawStandardBanner(bmp, canvas, p, cfg, doubleBorder = true)
         drawBeveledLcdPanel(canvas, 7, 121, 164, 312, p, scanlines = true)
-    }
-
-    // ---- 2. NOTHING DOTS (Ultra-minimal pitch black + red dot + micro dots) ----
-    private fun drawMinimalNothingFrame(bmp: Bitmap, canvas: Canvas, p: ColorPalette, cfg: Config) {
-        val paint = Paint().apply { isAntiAlias = false }
-        paint.style = Paint.Style.FILL; paint.color = p.panelBase
-        canvas.drawRoundRect(RectF(6f, 8f, 165f, 70f), 14f, 14f, paint)
-        canvas.drawRoundRect(RectF(6f, 121f, 165f, 312f), 14f, 14f, paint)
-        paint.style = Paint.Style.STROKE; paint.color = p.panelBorder
-        canvas.drawRoundRect(RectF(6f, 8f, 165f, 70f), 14f, 14f, paint)
-        canvas.drawRoundRect(RectF(6f, 121f, 165f, 312f), 14f, 14f, paint)
-        // Dotted vertical divider in top panel
-        paint.style = Paint.Style.FILL; paint.color = p.rule
-        for (y in 16..62 step 6) canvas.drawCircle(92f, y.toFloat(), 1.2f, paint)
-        // Clean Nothing banner with signature red LED dot!
-        paint.color = p.bannerBg
-        canvas.drawRect(6f, 76f, 165f, 115f, paint)
-        paint.color = p.accentPrimary
-        canvas.drawCircle(20f, 95f, 4f, paint)
-        drawBannerText(bmp, p, cfg, xOffset = 5)
-    }
-
-    // ---- 3. CYBERPUNK HUD (Tactical grid + chamfered neon corner brackets) ----
-    private fun drawCyberHudFrame(bmp: Bitmap, canvas: Canvas, p: ColorPalette, cfg: Config) {
-        val paint = Paint().apply { isAntiAlias = false }
-        // Subtle background HUD micro-grid
-        paint.color = p.panelAlt
-        for (gx in 12..160 step 16) canvas.drawLine(gx.toFloat(), 6f, gx.toFloat(), 314f, paint)
-        for (gy in 12..308 step 16) canvas.drawLine(6f, gy.toFloat(), 166f, gy.toFloat(), paint)
-        // Top & main tactical panels
-        paint.color = p.panelBase
-        canvas.drawRect(7f, 8f, 165f, 70f, paint)
-        canvas.drawRect(7f, 121f, 165f, 312f, paint)
-        // Neon HUD corner brackets
-        drawCornerBrackets(canvas, 7f, 8f, 165f, 70f, 10f, p.panelBorder)
-        drawCornerBrackets(canvas, 7f, 121f, 165f, 312f, 12f, p.panelBorder)
-        paint.color = p.accentPrimary
-        canvas.drawRect(91f, 16f, 93f, 64f, paint)
-        // Angular Cyber banner with diagonal accent bars
-        paint.color = p.bannerBg
-        canvas.drawRect(7f, 76f, 165f, 115f, paint)
-        paint.style = Paint.Style.STROKE; paint.color = p.accentSecondary
-        canvas.drawRect(7f, 76f, 165f, 115f, paint)
-        paint.style = Paint.Style.FILL; paint.color = p.accentPrimary
-        canvas.drawRect(7f, 76f, 13f, 115f, paint)
-        canvas.drawRect(159f, 76f, 165f, 115f, paint)
-        drawBannerText(bmp, p, cfg)
     }
 
     // ---- 4. CRT TERMINAL / PIP-BOY (Phosphor scanlines + console frame) ----
@@ -495,288 +779,6 @@ object RetroLcdGenerator {
         drawStandardBanner(bmp, canvas, p, cfg, doubleBorder = true)
     }
 
-    // ---- 7. PIXEL ARCADE 8-BIT (Crisp stepped pixel cabinet border) ----
-    private fun drawPixelArcadeFrame(bmp: Bitmap, canvas: Canvas, p: ColorPalette, cfg: Config) {
-        val paint = Paint().apply { isAntiAlias = false; style = Paint.Style.FILL }
-        // Stepped 8-bit beveled cabinet boxes (zero anti-alias curves!)
-        drawPixelBox(canvas, 6, 8, 166, 70, p.panelBase, p.panelBorder, p.accentPrimary)
-        drawPixelBox(canvas, 6, 76, 166, 115, p.bannerBg, p.accentSecondary, p.accentPrimary)
-        drawPixelBox(canvas, 6, 121, 166, 312, p.panelBase, p.panelBorder, p.accentPrimary)
-        // Pixel divider dots in top scoreboard
-        paint.color = p.accentSecondary
-        for (y in 16..62 step 6) canvas.drawRect(91f, y.toFloat(), 93f, (y + 2).toFloat(), paint)
-        drawBannerText(bmp, p, cfg)
-    }
-
-    // ---- 8. AVIATION COCKPIT MFD (Flight deck instrument frame + attitude ticks) ----
-    private fun drawAviationCockpitFrame(bmp: Bitmap, canvas: Canvas, p: ColorPalette, cfg: Config) {
-        val paint = Paint().apply { isAntiAlias = false }
-        paint.color = p.panelBase
-        canvas.drawRect(6f, 8f, 166f, 70f, paint)
-        canvas.drawRect(6f, 121f, 166f, 312f, paint)
-        paint.style = Paint.Style.STROKE; paint.color = p.panelBorder
-        canvas.drawRect(6f, 8f, 166f, 70f, paint)
-        canvas.drawRect(6f, 121f, 166f, 312f, paint)
-        // Pitch-ladder aviation ticks along left/right edges of clock display
-        paint.style = Paint.Style.FILL; paint.color = p.accentPrimary
-        for (y in 206..276 step 10) {
-            val len = if (y == 236 || y == 246) 6f else 3f
-            canvas.drawLine(7f, y.toFloat(), 7f + len, y.toFloat(), paint)
-            canvas.drawLine(165f - len, y.toFloat(), 165f, y.toFloat(), paint)
-        }
-        // Center horizon chevrons in banner
-        paint.color = p.bannerBg
-        canvas.drawRect(6f, 76f, 166f, 115f, paint)
-        paint.style = Paint.Style.STROKE; paint.color = p.panelBorder
-        canvas.drawRect(6f, 76f, 166f, 115f, paint)
-        paint.style = Paint.Style.FILL; paint.color = p.accentSecondary
-        canvas.drawRect(10f, 94f, 22f, 96f, paint)
-        canvas.drawRect(150f, 94f, 162f, 96f, paint)
-        paint.color = p.rule
-        canvas.drawLine(92f, 14f, 92f, 66f, paint)
-        drawBannerText(bmp, p, cfg)
-    }
-
-    // ---- 9. MOTORSPORT RACING DASH (Carbon weave + checkered strip + redline) ----
-    private fun drawRacingDashFrame(bmp: Bitmap, canvas: Canvas, p: ColorPalette, cfg: Config) {
-        val paint = Paint().apply { isAntiAlias = false; style = Paint.Style.FILL }
-        paint.color = p.panelBase
-        canvas.drawRoundRect(RectF(6f, 8f, 166f, 70f), 8f, 8f, paint)
-        canvas.drawRoundRect(RectF(6f, 121f, 166f, 312f), 8f, 8f, paint)
-        // Banner with carbon-weave micro-checker + checkered flag top trim!
-        paint.color = p.bannerBg
-        canvas.drawRect(6f, 76f, 166f, 115f, paint)
-        paint.color = p.panelAlt
-        for (cy in 80..112 step 4) {
-            val off = if ((cy / 4) % 2 == 0) 0 else 2
-            for (cx in 10 + off..160 step 4) canvas.drawRect(cx.toFloat(), cy.toFloat(), (cx + 2).toFloat(), (cy + 2).toFloat(), paint)
-        }
-        // Checkered flag strip at top of banner (y=76..79)
-        for (i in 0 until 20) {
-            val x = 6f + i * 8f
-            paint.color = if (i % 2 == 0) p.ink else p.bgOuter
-            canvas.drawRect(x, 76f, x + 4f, 79f, paint)
-            paint.color = if (i % 2 == 0) p.bgOuter else p.ink
-            canvas.drawRect(x + 4f, 76f, x + 8f, 79f, paint)
-        }
-        // Racing accent stripe at bottom of banner
-        paint.color = p.accentPrimary
-        canvas.drawRect(6f, 112f, 166f, 115f, paint)
-        paint.style = Paint.Style.STROKE; paint.color = p.panelBorder
-        canvas.drawRoundRect(RectF(6f, 8f, 166f, 70f), 8f, 8f, paint)
-        canvas.drawRoundRect(RectF(6f, 121f, 166f, 312f), 8f, 8f, paint)
-        paint.style = Paint.Style.FILL; paint.color = p.accentPrimary
-        canvas.drawRect(91f, 14f, 93f, 64f, paint)
-        drawBannerText(bmp, p, cfg)
-    }
-
-    // ---- 10. E-INK PAPER / BAUHAUS (Architectural matte ink lines on paper) ----
-    private fun drawEinkPaperFrame(bmp: Bitmap, canvas: Canvas, p: ColorPalette, cfg: Config) {
-        val paint = Paint().apply { isAntiAlias = false }
-        paint.color = p.panelBase
-        canvas.drawRect(4f, 4f, 168f, 316f, paint)
-        // Crisp 2px Bauhaus black outer & section rules
-        paint.style = Paint.Style.STROKE; paint.strokeWidth = 2f; paint.color = p.panelBorder
-        canvas.drawRect(6f, 8f, 166f, 70f, paint)
-        canvas.drawRect(6f, 121f, 166f, 312f, paint)
-        paint.strokeWidth = 1f
-        // Solid high-contrast Bauhaus title block with geometric color accent square
-        paint.style = Paint.Style.FILL; paint.color = p.bannerBg
-        canvas.drawRect(6f, 76f, 166f, 115f, paint)
-        paint.color = p.accentPrimary
-        canvas.drawRect(6f, 76f, 16f, 115f, paint)
-        paint.color = p.panelBorder
-        canvas.drawRect(91f, 10f, 93f, 68f, paint)
-        drawBannerText(bmp, p, cfg, xOffset = 4)
-    }
-
-    // ---- 11. POCKET BOT (Original cute teal handheld robot-console with D-pad, toy buttons & smiling face!) ----
-    private fun drawPocketBotFrame(bmp: Bitmap, canvas: Canvas, p: ColorPalette, cfg: Config) {
-        val paint = Paint().apply { isAntiAlias = false }
-        // Rounded handheld toy console shell highlight
-        paint.style = Paint.Style.STROKE; paint.strokeWidth = 2f; paint.color = p.panelBorder
-        canvas.drawRoundRect(RectF(2f, 2f, 170f, 318f), 20f, 20f, paint)
-        paint.strokeWidth = 1f
-        // Top & main pastel console screens
-        paint.style = Paint.Style.FILL; paint.color = p.panelBase
-        canvas.drawRoundRect(RectF(8f, 8f, 164f, 70f), 10f, 10f, paint)
-        canvas.drawRoundRect(RectF(8f, 121f, 164f, 312f), 12f, 12f, paint)
-        paint.style = Paint.Style.STROKE; paint.strokeWidth = 2f; paint.color = p.panelBorder
-        canvas.drawRoundRect(RectF(8f, 8f, 164f, 70f), 10f, 10f, paint)
-        canvas.drawRoundRect(RectF(8f, 121f, 164f, 312f), 12f, 12f, paint)
-        paint.strokeWidth = 1f
-        paint.style = Paint.Style.FILL; paint.color = p.rule
-        canvas.drawLine(92f, 15f, 92f, 64f, paint)
-
-        // Middle console control strip (y=75..116): Left gold D-pad + Center cute smiling pixel face + Right toy buttons!
-        paint.color = p.bannerBg
-        canvas.drawRoundRect(RectF(8f, 75f, 164f, 116f), 8f, 8f, paint)
-        // Left D-Pad cross (gold)
-        paint.color = p.accentSecondary
-        canvas.drawRect(22f, 85f, 28f, 105f, paint)
-        canvas.drawRect(15f, 92f, 35f, 98f, paint)
-        paint.color = p.panelBorder
-        canvas.drawRect(24f, 94f, 26f, 96f, paint)
-        // Cute original smiling pixel robot face capsule in center (x=46..126, y=79..112)
-        paint.color = p.panelBase
-        canvas.drawRoundRect(RectF(46f, 79f, 126f, 112f), 6f, 6f, paint)
-        paint.style = Paint.Style.STROKE; paint.color = p.panelBorder
-        canvas.drawRoundRect(RectF(46f, 79f, 126f, 112f), 6f, 6f, paint)
-        // Smiling eyes (^ ^) + smile + tiny rosy cheeks + title
-        paint.style = Paint.Style.FILL; paint.color = p.ink
-        canvas.drawCircle(60f, 89f, 2.5f, paint)
-        canvas.drawCircle(112f, 89f, 2.5f, paint)
-        // Crisp pixel smile arc between eyes
-        canvas.drawRect(78f, 92f, 94f, 94f, paint)
-        canvas.drawRect(75f, 89f, 78f, 92f, paint)
-        canvas.drawRect(94f, 89f, 97f, 92f, paint)
-        // Rosy blush pixels
-        paint.color = p.accentPrimary
-        canvas.drawRect(54f, 93f, 58f, 95f, paint)
-        canvas.drawRect(114f, 93f, 118f, 95f, paint)
-        // Tiny custom title below smile
-        val cleanTitle = cfg.title.trim().uppercase().take(10).ifBlank { cfg.theme.defaultTitle }
-        val tw = textWidth(cleanTitle, FONT_3X5)
-        drawPixelText(bmp, cleanTitle, (172 - tw) / 2, 102, p.ink, FONT_3X5)
-        // Right action buttons (coral circle + blue triangle/square!)
-        paint.color = p.accentPrimary
-        canvas.drawCircle(149f, 90f, 5f, paint)
-        paint.color = p.accentSecondary
-        canvas.drawCircle(139f, 102f, 4f, paint)
-        paint.color = p.panelBase
-        canvas.drawRect(148f, 99f, 156f, 104f, paint)
-    }
-
-    // ---- 12. PORTAL SCI-FI (Original glowing dimensional vortex rings & cosmic lab aesthetic!) ----
-    private fun drawPortalScifiFrame(bmp: Bitmap, canvas: Canvas, p: ColorPalette, cfg: Config) {
-        val paint = Paint().apply { isAntiAlias = false }
-        // Subtle cosmic star pixels in outer space margin
-        paint.color = p.accentSecondary
-        for ((sx, sy) in listOf(4 to 14, 167 to 26, 3 to 108, 168 to 140, 4 to 240, 167 to 290)) {
-            canvas.drawRect(sx.toFloat(), sy.toFloat(), (sx + 2).toFloat(), (sy + 2).toFloat(), paint)
-        }
-        // Top & main dark lab panels with glowing dimensional border
-        paint.color = p.panelBase
-        canvas.drawRoundRect(RectF(7f, 8f, 165f, 70f), 10f, 10f, paint)
-        canvas.drawRoundRect(RectF(7f, 121f, 165f, 312f), 12f, 12f, paint)
-        paint.style = Paint.Style.STROKE; paint.strokeWidth = 2f; paint.color = p.panelBorder
-        canvas.drawRoundRect(RectF(7f, 8f, 165f, 70f), 10f, 10f, paint)
-        canvas.drawRoundRect(RectF(7f, 121f, 165f, 312f), 12f, 12f, paint)
-        paint.strokeWidth = 1f
-        paint.style = Paint.Style.FILL; paint.color = p.accentPrimary
-        canvas.drawRect(91f, 15f, 93f, 63f, paint)
-
-        // Banner with twin swirling dimensional vortex portals flanking the lab title!
-        paint.color = p.bannerBg
-        canvas.drawRoundRect(RectF(7f, 76f, 165f, 115f), 8f, 8f, paint)
-        paint.style = Paint.Style.STROKE; paint.color = p.accentPrimary
-        canvas.drawRoundRect(RectF(7f, 76f, 165f, 115f), 8f, 8f, paint)
-        // Left & right concentric sci-fi vortex rings
-        for (vx in floatArrayOf(24f, 148f)) {
-            paint.style = Paint.Style.STROKE; paint.strokeWidth = 2f
-            paint.color = p.accentPrimary; canvas.drawCircle(vx, 95f, 12f, paint)
-            paint.color = p.ink; canvas.drawCircle(vx, 95f, 8f, paint)
-            paint.color = p.inkCore; canvas.drawCircle(vx, 95f, 4f, paint)
-            paint.style = Paint.Style.FILL; paint.color = p.accentSecondary
-            canvas.drawCircle(vx, 95f, 2f, paint)
-        }
-        paint.strokeWidth = 1f
-        drawBannerText(bmp, p, cfg)
-    }
-
-    // ---- 13. VIRTUAL PET (Original 90s pastel candy shell + cute pixel pet creature & pixel heart!) ----
-    private fun drawVirtualPetFrame(bmp: Bitmap, canvas: Canvas, p: ColorPalette, cfg: Config) {
-        val paint = Paint().apply { isAntiAlias = false }
-        // Candy shell inner contour
-        paint.style = Paint.Style.STROKE; paint.strokeWidth = 2f; paint.color = p.panelBorder
-        canvas.drawRoundRect(RectF(3f, 3f, 169f, 317f), 24f, 24f, paint)
-        paint.strokeWidth = 1f
-        // Top & main classic 90s monochrome pixel-LCD windows
-        paint.style = Paint.Style.FILL; paint.color = p.panelBase
-        canvas.drawRoundRect(RectF(9f, 9f, 163f, 69f), 8f, 8f, paint)
-        canvas.drawRoundRect(RectF(9f, 121f, 163f, 310f), 10f, 10f, paint)
-        paint.style = Paint.Style.STROKE; paint.strokeWidth = 2f; paint.color = p.panelBorder
-        canvas.drawRoundRect(RectF(9f, 9f, 163f, 69f), 8f, 8f, paint)
-        canvas.drawRoundRect(RectF(9f, 121f, 163f, 310f), 10f, 10f, paint)
-        paint.strokeWidth = 1f
-        paint.style = Paint.Style.FILL; paint.color = p.rule
-        canvas.drawLine(92f, 15f, 92f, 63f, paint)
-
-        // Banner strip: Cute original 8-bit pixel pet buddy on left + title + pixel heart on right!
-        paint.color = p.bannerBg
-        canvas.drawRoundRect(RectF(9f, 75f, 163f, 115f), 8f, 8f, paint)
-        // Original 9x8 pixel-art pet kitten silhouette (left, x=17, y=86, 2x scale)
-        val petSprite = listOf(
-            "1000001",
-            "1100011",
-            "1111111",
-            "1011101",
-            "1110111",
-            "0111110",
-            "0100010",
-        )
-        paint.color = p.accentSecondary
-        for (r in petSprite.indices) {
-            for (col in petSprite[r].indices) {
-                if (petSprite[r][col] == '1') {
-                    canvas.drawRect((16 + col * 2).toFloat(), (88 + r * 2).toFloat(), (18 + col * 2).toFloat(), (90 + r * 2).toFloat(), paint)
-                }
-            }
-        }
-        // Cute 7x6 pixel heart (right, x=140, y=89, 2x scale)
-        val heartSprite = listOf(
-            "0110110",
-            "1111111",
-            "1111111",
-            "0111110",
-            "0011100",
-            "0001000",
-        )
-        paint.color = p.accentSecondary
-        for (r in heartSprite.indices) {
-            for (col in heartSprite[r].indices) {
-                if (heartSprite[r][col] == '1') {
-                    canvas.drawRect((140 + col * 2).toFloat(), (89 + r * 2).toFloat(), (142 + col * 2).toFloat(), (91 + r * 2).toFloat(), paint)
-                }
-            }
-        }
-        drawBannerText(bmp, p, cfg)
-    }
-
-    // ---- 14. COMIC POP-ART (Thick black ink comic panels + Ben-Day halftone dots!) ----
-    private fun drawComicPopFrame(bmp: Bitmap, canvas: Canvas, p: ColorPalette, cfg: Config) {
-        val paint = Paint().apply { isAntiAlias = false }
-        // Bold comic panel backgrounds with thick 3px ink frames
-        paint.style = Paint.Style.FILL; paint.color = p.panelBase
-        canvas.drawRect(6f, 7f, 166f, 70f, paint)
-        canvas.drawRect(6f, 121f, 166f, 313f, paint)
-        // Subtle Ben-Day halftone dot strip at top of main panel
-        paint.color = p.panelAlt
-        for (hx in 10..162 step 6) {
-            canvas.drawCircle(hx.toFloat(), 126f, 1.5f, paint)
-            canvas.drawCircle((hx + 3).toFloat(), 130f, 1.2f, paint)
-        }
-        // Punchy comic action banner with Ben-Day corner dots & thick black border
-        paint.color = p.bannerBg
-        canvas.drawRect(6f, 75f, 166f, 116f, paint)
-        paint.color = p.accentSecondary
-        for (dy in 80..110 step 6) {
-            canvas.drawCircle(13f, dy.toFloat(), 1.8f, paint)
-            canvas.drawCircle(19f, (dy + 3).toFloat(), 1.5f, paint)
-            canvas.drawCircle(159f, dy.toFloat(), 1.8f, paint)
-            canvas.drawCircle(153f, (dy + 3).toFloat(), 1.5f, paint)
-        }
-        // Thick 3px black comic-book ink borders around every panel
-        paint.style = Paint.Style.STROKE; paint.strokeWidth = 3f; paint.color = p.panelBorder
-        canvas.drawRect(6f, 7f, 166f, 70f, paint)
-        canvas.drawRect(6f, 75f, 166f, 116f, paint)
-        canvas.drawRect(6f, 121f, 166f, 313f, paint)
-        paint.strokeWidth = 1f
-        paint.style = Paint.Style.FILL; paint.color = p.panelBorder
-        canvas.drawRect(91f, 7f, 94f, 70f, paint)
-        drawBannerText(bmp, p, cfg)
-    }
-
     // =========================================================================
     // Shared Drawing Primitives
     // =========================================================================
@@ -811,14 +813,17 @@ object RetroLcdGenerator {
         drawBannerText(bmp, p, cfg)
     }
 
-    private fun drawBannerText(bmp: Bitmap, p: ColorPalette, cfg: Config, xOffset: Int = 0) {
+    private fun drawBannerText(bmp: Bitmap, p: ColorPalette, cfg: Config, xOffset: Int = 0) =
+        drawBannerTextAt(bmp, p, cfg, titleY = 85, subY = 99, xOffset = xOffset)
+
+    private fun drawBannerTextAt(bmp: Bitmap, p: ColorPalette, cfg: Config, titleY: Int, subY: Int, xOffset: Int = 0) {
         val cleanTitle = cfg.title.trim().uppercase().take(12).ifBlank { cfg.theme.defaultTitle }
         val cleanSub = cfg.subtitle.trim().uppercase().take(22)
         val tw = textWidth(cleanTitle, FONT_5X7, spacing = 2)
-        drawPixelText(bmp, cleanTitle, ((172 - tw) / 2 + xOffset).coerceIn(14, 158 - tw), 85, p.bannerText, FONT_5X7, spacing = 2)
+        drawPixelText(bmp, cleanTitle, ((172 - tw) / 2 + xOffset).coerceIn(14, 158 - tw), titleY, p.bannerText, FONT_5X7, spacing = 2)
         if (cleanSub.isNotBlank()) {
             val sw = textWidth(cleanSub, FONT_3X5)
-            drawPixelText(bmp, cleanSub, ((172 - sw) / 2 + xOffset).coerceIn(14, 158 - sw), 99, p.accentSecondary, FONT_3X5)
+            drawPixelText(bmp, cleanSub, ((172 - sw) / 2 + xOffset).coerceIn(14, 158 - sw), subY, p.accentSecondary, FONT_3X5)
         }
     }
 
