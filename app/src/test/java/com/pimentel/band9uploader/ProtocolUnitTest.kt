@@ -252,6 +252,15 @@ class ProtocolUnitTest {
         // Re-patching with Amber ink (#FFAA2B -> 0xFD45) must succeed idempotently!
         assertTrue(com.pimentel.band9uploader.n69.Dial15LiveHook.applyInPlace(fakeBin, 0xFFFFAA2B.toInt()))
         assertEquals(0xFD45, bb.getShort(0x1000 + 0x5EA8).toInt() and 0xFFFF)
+
+        // Carousel identity sync: "dial_15\0" -> "dial_91\0", localized title slots, header 0x74 & N69 filename!
+        "dial_15\u0000".toByteArray(Charsets.US_ASCII).copyInto(fakeBin, 0x1000 + 0x613C)
+        assertTrue(com.pimentel.band9uploader.n69.Dial15LiveHook.patchDial15IdentityInPlace(fakeBin, 91, "Pocket Bot"))
+        assertEquals("dial_91", String(fakeBin, 0x1000 + 0x613C, 7, Charsets.US_ASCII))
+        assertEquals(0, fakeBin[0x1000 + 0x613C + 7].toInt())
+        assertEquals("Pocket Bot", String(fakeBin, 0x1000 + 0x61DA, 10, Charsets.US_ASCII))
+        assertEquals(91, bb.getInt(N69Watchface.ID_OFFSET))
+        assertEquals("N69_id_91_005B_dial_nine_v1.bin", String(fakeBin, N69Watchface.NAME_OFFSET, 31, Charsets.US_ASCII))
     }
 
     @Test

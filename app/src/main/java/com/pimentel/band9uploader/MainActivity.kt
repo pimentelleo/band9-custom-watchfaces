@@ -404,7 +404,10 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         }
         btnPickBin.setOnClickListener { pickFileLauncher.launch(arrayOf("*/*")) }
         btnRandomId.setOnClickListener {
-            etFaceId.setText((200_000L..999_999L).random().toString())
+            val used = service?.installedWatchfaces.orEmpty().mapNotNull { it.id.toIntOrNull() }.toSet()
+            val avail = (80..99).filter { it !in used }
+            val nextId = if (avail.isNotEmpty()) avail.random() else (80..99).random()
+            etFaceId.setText(nextId.toString())
             cbPatchId.isChecked = true
         }
         btnUpload.setOnClickListener {
@@ -415,7 +418,12 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
             }
             val desiredId = etFaceId.text?.toString()?.trim()?.toLongOrNull() ?: wf.faceId
             val bytesToSend = if (cbPatchId.isChecked && wf.format == N69Watchface.Format.N69_CDAB3412) {
-                wf.withPatchedIdentity(desiredId)
+                val copy = wf.bytes.copyOf()
+                if (desiredId in 10L..99L && com.pimentel.band9uploader.n69.Dial15LiveHook.patchDial15IdentityInPlace(copy, desiredId.toInt(), wf.fileName.removeSuffix(".bin"))) {
+                    copy
+                } else {
+                    wf.withPatchedIdentity(desiredId)
+                }
             } else {
                 wf.bytes
             }

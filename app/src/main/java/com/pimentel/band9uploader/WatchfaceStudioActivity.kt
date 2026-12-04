@@ -357,6 +357,17 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         ivStudioPreview.setImageDrawable(drawable)
     }
 
+    /**
+     * Picks a clean 2-digit face ID (80..99) not currently installed on the band so
+     * header 0x74, N69_id_<id>_... filename, and app.so "dial_<id>" stay 100% consistent
+     * for the Band 9 Active on-watch carousel.
+     */
+    private fun pickCarouselSafeFaceId(): Long {
+        val used = service?.installedWatchfaces.orEmpty().mapNotNull { it.id.toIntOrNull() }.toSet()
+        val available = (80..99).filter { it !in used }
+        return (if (available.isNotEmpty()) available.random() else (80..99).random()).toLong()
+    }
+
     private fun buildAndUpload() {
         val base = cachedBaseFace ?: run {
             toast("Importe a base dial15_nine primeiro.")
@@ -369,8 +380,8 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         }
         val cfg = currentConfig()
         val pack = lastPack ?: RetroLcdGenerator.generate(cfg)
-        val faceId = (300_000L..999_999L).random()
-        val faceName = "Studio_${etStudioTitle.text?.toString()?.trim()?.take(16).orEmpty().ifBlank { cfg.theme.defaultTitle }}"
+        val faceId = pickCarouselSafeFaceId()
+        val faceName = etStudioTitle.text?.toString()?.trim()?.take(20).orEmpty().ifBlank { cfg.theme.defaultTitle }
 
         btnStudioBuildAndSend.isEnabled = false
         tvStudioStatus.text = "Compilando watchface N69 (.bin) no celular..."
@@ -405,11 +416,12 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         }
         val cfg = currentConfig()
         val pack = lastPack ?: RetroLcdGenerator.generate(cfg)
-        val faceId = (300_000L..999_999L).random()
+        val faceId = pickCarouselSafeFaceId()
         val slug = (etStudioTitle.text?.toString()?.trim()?.lowercase() ?: cfg.theme.name.lowercase())
             .replace(Regex("[^a-z0-9]+"), "_")
             .trim('_')
             .ifBlank { "watchface" }
+        val displayTitle = etStudioTitle.text?.toString()?.trim()?.take(20).orEmpty().ifBlank { cfg.theme.defaultTitle }
 
         tvStudioStatus.text = "Compilando .bin para exportar..."
         worker.execute {
@@ -417,7 +429,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
                 val binBytes = base.build(
                     replacements = pack.frames,
                     newFaceId = faceId,
-                    newName = "Studio_$slug",
+                    newName = displayTitle,
                     enableLiveArmHook = cfg.liveArmMode && cfg.customPhoto == null,
                     liveInkArgb = pack.liveInkArgb,
                 )

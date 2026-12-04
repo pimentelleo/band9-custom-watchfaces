@@ -81,16 +81,30 @@ class N69ElfFace private constructor(
             System.arraycopy(blob, 0, out, info.mapOff, blob.size)
         }
 
-        if (newFaceId != null) {
-            ByteBuffer.wrap(out, N69Watchface.ID_OFFSET, 4)
-                .order(ByteOrder.LITTLE_ENDIAN)
-                .putInt((newFaceId and 0xFFFFFFFFL).toInt())
+        // Keep container ID, N69 filename, and app.so internal AMS name ("dial_XX") 100% in sync
+        // so the Band 9 Active on-watch carousel activates the face instead of falling back to #0!
+        val syncedIdentity = if (newFaceId != null && newFaceId in 10L..99L) {
+            Dial15LiveHook.patchDial15IdentityInPlace(
+                bin = out,
+                faceId = newFaceId.toInt(),
+                displayTitle = newName ?: name,
+            )
+        } else {
+            false
         }
-        if (!newName.isNullOrBlank()) {
-            out.fill(0, N69Watchface.NAME_OFFSET, N69Watchface.NAME_END)
-            val nb = newName.toByteArray(Charsets.UTF_8)
-            val len = minOf(nb.size, N69Watchface.NAME_END - N69Watchface.NAME_OFFSET - 1)
-            System.arraycopy(nb, 0, out, N69Watchface.NAME_OFFSET, len)
+
+        if (!syncedIdentity) {
+            if (newFaceId != null) {
+                ByteBuffer.wrap(out, N69Watchface.ID_OFFSET, 4)
+                    .order(ByteOrder.LITTLE_ENDIAN)
+                    .putInt((newFaceId and 0xFFFFFFFFL).toInt())
+            }
+            if (!newName.isNullOrBlank()) {
+                out.fill(0, N69Watchface.NAME_OFFSET, N69Watchface.NAME_END)
+                val nb = newName.toByteArray(Charsets.UTF_8)
+                val len = minOf(nb.size, N69Watchface.NAME_END - N69Watchface.NAME_OFFSET - 1)
+                System.arraycopy(nb, 0, out, N69Watchface.NAME_OFFSET, len)
+            }
         }
 
         if (enableLiveArmHook) {
