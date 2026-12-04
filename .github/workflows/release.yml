@@ -1,39 +1,136 @@
-name: Release APK
+name: CI & Auto Release APK
 
 on:
   push:
+    branches:
+      - main
     tags:
       - 'v*'
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
     inputs:
-      tag:
-        description: 'Release tag (e.g. v1.0.0)'
+      bump:
+        description: 'Version bump (auto-updates versionCode/versionName, tags & publishes Release)'
         required: true
-        type: string
+        default: 'patch'
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+          - current
 
 permissions:
   contents: write
 
+concurrency:
+  group: ci-release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
-  release:
+  build-and-release:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: 17
+          java-version: '17'
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
 
       - name: Run unit tests
         run: ./gradlew --no-daemon testDebugUnitTest
 
+      - name: Determine release version & bump if requested
+        id: version
+        if: github.event_name != 'pull_request'
+        run: |
+          python3 - <<'PY'
+          import os, re, subprocess, sys
+
+          gradle_path = "app/build.gradle.kts"
+          text = open(gradle_path, "r", encoding="utf-8").read()
+          m_code = re.search(r'versionCode\s*=\s*(\d+)', text)
+          m_name = re.search(r'versionName\s*=\s*"([^"]+)"', text)
+          if not m_code or not m_name:
+              sys.exit("Could not parse versionCode / versionName from app/build.gradle.kts")
+
+          code = int(m_code.group(1))
+          name = m_name.group(1).strip()
+          event = os.environ["GITHUB_EVENT_NAME"]
+          ref_name = os.environ["GITHUB_REF_NAME"]
+          ref_type = os.environ["GITHUB_REF_TYPE"]
+          bump = os.environ.get("INPUT_BUMP", "")
+
+          def tag_exists(t: str) -> bool:
+              return subprocess.run(
+                  ["git", "rev-parse", "-q", "--verify", f"refs/tags/{t}"],
+                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+              ).returncode == 0
+
+          should_release = False
+          bumped = False
+          tag = f"v{name}"
+
+          if event == "workflow_dispatch":
+              if bump in ("patch", "minor", "major"):
+                  parts = [int(p) for p in name.split(".")]
+                  while len(parts) < 3:
+                      parts.append(0)
+                  if bump == "major":
+                      parts = [parts[0] + 1, 0, 0]
+                  elif bump == "minor":
+                      parts = [parts[0], parts[1] + 1, 0]
+                  else:
+                      parts = [parts[0], parts[1], parts[2] + 1]
+                  name = f"{parts[0]}.{parts[1]}.{parts[2]}"
+                  code += 1
+                  tag = f"v{name}"
+                  new_text = re.sub(r'versionCode\s*=\s*\d+', f'versionCode = {code}', text, count=1)
+                  new_text = re.sub(r'versionName\s*=\s*"[^"]+"', f'versionName = "{name}"', new_text, count=1)
+                  open(gradle_path, "w", encoding="utf-8", newline="\n").write(new_text)
+                  bumped = True
+              should_release = True
+          elif event == "push" and ref_type == "tag":
+              tag = ref_name
+              should_release = True
+          elif event == "push" and ref_name == "main":
+              # Auto-release whenever versionName in app/build.gradle.kts has no git tag yet
+              if not tag_exists(tag):
+                  should_release = True
+
+          print(f"Detected versionName={name}, versionCode={code}, tag={tag}, should_release={should_release}, bumped={bumped}")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"tag={tag}\n")
+              out.write(f"version_name={name}\n")
+              out.write(f"version_code={code}\n")
+              out.write(f"should_release={'true' if should_release else 'false'}\n")
+              out.write(f"bumped={'true' if bumped else 'false'}\n")
+          PY
+        env:
+          INPUT_BUMP: ${{ inputs.bump }}
+
+      - name: Commit bumped version to main (workflow_dispatch)
+        if: steps.version.outputs.bumped == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/build.gradle.kts
+          git commit -m "Release ${{ steps.version.outputs.tag }} (versionCode ${{ steps.version.outputs.version_code }})"
+          git push origin HEAD:main
+
       - name: Decode signing keystore
         id: sign
+        if: steps.version.outputs.should_release == 'true'
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 || secrets.SIGNING_KEYSTORE_BASE64 }}
         run: |
@@ -45,6 +142,7 @@ jobs:
           echo "keystore_path=${{ runner.temp }}/release.jks" >> "$GITHUB_OUTPUT"
 
       - name: Build signed release APK
+        if: steps.version.outputs.should_release == 'true'
         env:
           KEYSTORE_PATH: ${{ steps.sign.outputs.keystore_path }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -54,15 +152,15 @@ jobs:
 
       - name: Verify APK signature and prepare release assets
         id: asset
+        if: steps.version.outputs.should_release == 'true'
         run: |
-          TAG="${{ inputs.tag || github.ref_name }}"
+          TAG="${{ steps.version.outputs.tag }}"
           SRC="app/build/outputs/apk/release/app-release.apk"
           OUT="band9-companion-${TAG}.apk"
           cp "$SRC" "$OUT"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)"
           "$APKSIGNER" verify --print-certs "$OUT"
           sha256sum "$OUT" > "${OUT}.sha256"
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "apk=$OUT" >> "$GITHUB_OUTPUT"
           echo "sha=${OUT}.sha256" >> "$GITHUB_OUTPUT"
 
@@ -70,12 +168,26 @@ jobs:
         if: always()
         run: rm -f "${{ runner.temp }}/release.jks"
 
-      - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          name: Band 9 Companion ${{ steps.asset.outputs.tag }}
-          tag_name: ${{ steps.asset.outputs.tag }}
-          generate_release_notes: true
-          files: |
-            ${{ steps.asset.outputs.apk }}
-            ${{ steps.asset.outputs.sha }}
+      - name: Create git tag & publish GitHub Release
+        if: steps.version.outputs.should_release == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ steps.version.outputs.tag }}"
+          APK="${{ steps.asset.outputs.apk }}"
+          SHA="${{ steps.asset.outputs.sha }}"
+
+          if ! git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null 2>&1; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a "$TAG" -m "Band 9 Companion ${TAG}"
+            git push origin "$TAG"
+          fi
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" "$SHA" --clobber
+          else
+            gh release create "$TAG" "$APK" "$SHA" \
+              --title "Band 9 Companion ${TAG}" \
+              --generate-notes
+          fi
