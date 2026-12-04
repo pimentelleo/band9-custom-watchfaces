@@ -1,36 +1,46 @@
 # Band 9 Companion (`band9-custom-watchfaces`)
 
-A lightweight, open-source Android companion app for the **Xiaomi Smart Band 9 Active** built for **minimal phone battery drain** — replacing heavy background apps with a strictly event-driven BLE V2 engine.
+A lightweight, open-source Android companion & on-device **Watchface Studio** for the **Xiaomi Smart Band 9 Active** (`M2435B1` / N69), built for **minimal phone battery drain** with a strictly event-driven BLE V2 engine and a hardware-verified native ARMv8-M watchface extension.
 
 > **Unofficial community project, not affiliated with Xiaomi.** Use at your own risk.
 
 ---
 
 ## Why it saves phone battery
-- **Hardware-managed BLE reconnect (`autoConnect = true`):** when the band goes out of range, the Bluetooth controller chip handles reconnection without waking the CPU out of Doze every minute.
+- **Hardware-managed BLE reconnect (`autoConnect = true` + Android Companion Device Manager):** when the band goes out of range, Android's Bluetooth controller chip handles presence & reconnection without waking the CPU out of Doze.
 - **Zero WakeLocks, zero continuous BLE scans, zero polling loops.**
-- **100% event-driven bridges:** notifications (`NotificationListenerService`), calls, and music (`MediaSessionManager`) only wake for milliseconds when an actual event occurs.
-- **Zero GPS in background:** weather uses [Open-Meteo](https://open-meteo.com/) with a saved city (no API key, no location tracking).
-- **On-demand health sync:** steps, calories, distance, and heart rate are fetched only when you tap **Atualizar** (or once on connect).
+- **100% event-driven bridges:** notifications (`NotificationListenerService`), calls, media (`MediaSessionManager`), and calendar observer only activate while BLE is connected.
+- **Zero GPS:** weather uses [Open-Meteo](https://open-meteo.com/) with a saved city or opt-in coarse Wi-Fi/cell location (`ACCESS_COARSE_LOCATION` only — never GPS or background location).
+- **On-demand health sync:** steps, calories, distance, and heart rate are fetched only on connect or when you tap **Atualizar**.
 
 ---
 
 ## Features
-- **Filtered App Notifications:** searchable checklist of installed apps, anti-spam/dedup filter, and bi-directional dismiss.
-- **Incoming Calls:** caller name/number alert on the band + reject/mute call from the wrist.
-- **Music Control:** live track title, artist, play/pause state, volume, and next/prev/play/pause/volume commands from the band.
-- **Weather (Open-Meteo):** current weather + 6-day daily forecast in Celsius, without background GPS.
-- **Alarms:** list, add, toggle, and delete alarms stored on the band.
-- **Time Sync, Battery & Find Band / Find Phone:** automatic time/timezone sync, battery indicator, vibrate band, and ring phone from the band.
-- **On-Demand Health Stats:** today's steps, kcal, distance, and heart rate.
-- **Custom N69 Watchfaces (`.bin`, `CD AB 34 12`):** upload watchfaces built with [n69face-editor](https://github.com/bernardmotoni/n69face-editor), patch Face ID (`0x74`) to avoid cache collisions, and list/activate/delete faces on the band.
+- **On-Device Watchface Studio (21 Themes · 86 Palettes · 4 Layouts):**
+  - Build custom Band 9 Active (`.bin`) watchfaces directly on your phone — from *Retro LCD*, *Nothing Dots*, *Cyber HUD*, *Terminal CRT*, *Flip Clock*, *Apollo DSKY*, *Sol Nascente (Ukiyo-e)*, *Metrô Suíço (Metrô SP / NYC / Tokyo / SBB)* to photo faces.
+  - **Hardware-verified native ARMv8-M live widgets (`firmware_hook/`):** live digital seconds, 15-block `0..60` chronograph bar, `D S T Q Q S S` weekday indicator, blinking `:`, and opt-in native animations (*Pocket Bot* blinking eyes, *Virtual Pet* hop & pulsing heart, *Fita K7 80s* spinning reels, *Sonar Radar* pulsing contacts, *Synthwave 80s* twinkling stars).
+  - **On-watch carousel support:** syncs unique 2-digit face IDs (`80..99`) across N69 header, filename, and internal `app.so` AMS identity (`dial_XX`).
+- **Filtered App Notifications:** searchable app checklist, anti-spam dedup, bounded memory cache, and bi-directional dismiss.
+- **Music Control:** live track/artist/state/volume sync and remote next/prev/play/pause/volume from the wrist.
+- **Incoming Calls:** caller name/number alert + reject/mute from the band.
+- **Weather (Open-Meteo):** current weather, 24h hourly, and 6-day daily forecast in Celsius — with optional zero-GPS coarse auto-location.
+- **Calendar Sync:** syncs upcoming 7-day Android Calendar events (`wear_calendar.proto`) on connect, on changes, and at 2 configurable daily inexact windows (default `00:00` and `18:00`).
+- **Alarms, Time Sync, Battery & Find Band / Find Phone.**
 
 ---
 
-## Installation
+## Installation (Obtainium · GitHub Store · Direct APK)
 
-- **GitHub Store / Obtainium:** add `https://github.com/pimentelleo/band9-custom-watchfaces`
-- **Manual:** download the latest `.apk` from [Releases](https://github.com/pimentelleo/band9-custom-watchfaces/releases)
+- **Obtainium:** add `https://github.com/pimentelleo/band9-custom-watchfaces` (automatically tracks signed `.apk` releases)
+- **GitHub Store:** search `Band 9 Companion` or `band9-custom-watchfaces`
+- **Direct APK:** download the signed `band9-companion-v*.apk` from [Releases](https://github.com/pimentelleo/band9-custom-watchfaces/releases)
+
+**Release Signing Certificate (SHA-256):**
+```text
+3F:54:B5:BF:30:29:15:DD:73:20:D1:D8:B4:1F:D9:66:85:95:0E:33:57:D0:84:B5:16:F1:97:15:39:DF:26:F1
+```
+
+> **Note for testers upgrading from a local debug build:** because Release APKs are signed with the permanent release keystore (different from the Android debug key), uninstall any prior debug APK once before installing the signed Release APK via Obtainium / GitHub Store.
 
 ---
 
