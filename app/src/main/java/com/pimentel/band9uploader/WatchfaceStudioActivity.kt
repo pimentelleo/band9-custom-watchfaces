@@ -32,6 +32,7 @@ import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.google.android.material.textfield.TextInputEditText
 import com.pimentel.band9uploader.n69.N69ElfFace
 import com.pimentel.band9uploader.n69.RetroLcdGenerator
+import com.pimentel.band9uploader.n69.WatchfaceThemes
 import com.pimentel.band9uploader.protocol.Band9BleClient
 import com.pimentel.band9uploader.service.Band9CompanionService
 import java.io.File
@@ -57,6 +58,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
     private lateinit var cardStudioBase: MaterialCardView
     private lateinit var tvStudioBaseHint: TextView
     private lateinit var btnImportBase: MaterialButton
+    private lateinit var chipGroupThemes: ChipGroup
     private lateinit var chipGroupPresets: ChipGroup
     private lateinit var swStudioLiveArm: MaterialSwitch
     private lateinit var swStudioGhosts: MaterialSwitch
@@ -69,7 +71,11 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
     private lateinit var studioProgress: LinearProgressIndicator
     private lateinit var tvStudioStatus: TextView
 
-    private var selectedPreset = RetroLcdGenerator.ThemePreset.CASIO_CLASSIC
+    private var selectedTheme = WatchfaceThemes.ThemeStyle.RETRO_LCD
+    private var selectedPalette = WatchfaceThemes.ThemeStyle.RETRO_LCD.palettes.first()
+    private var userEditedTitle = false
+    private var userEditedSubtitle = false
+    private var programmaticTextUpdate = false
     private var customPhoto: Bitmap? = null
     private var lastPack: RetroLcdGenerator.GeneratedPack? = null
     private var cachedBaseFace: N69ElfFace? = null
@@ -163,6 +169,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         cardStudioBase = findViewById(R.id.cardStudioBase)
         tvStudioBaseHint = findViewById(R.id.tvStudioBaseHint)
         btnImportBase = findViewById(R.id.btnImportBase)
+        chipGroupThemes = findViewById(R.id.chipGroupThemes)
         chipGroupPresets = findViewById(R.id.chipGroupPresets)
         swStudioLiveArm = findViewById(R.id.swStudioLiveArm)
         swStudioGhosts = findViewById(R.id.swStudioGhosts)
@@ -178,14 +185,44 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
     }
 
     private fun setupPresetChips() {
-        RetroLcdGenerator.ThemePreset.entries.forEachIndexed { idx, preset ->
+        chipGroupThemes.removeAllViews()
+        WatchfaceThemes.ThemeStyle.entries.forEachIndexed { idx, theme ->
             val chip = Chip(this).apply {
                 id = View.generateViewId()
-                text = preset.displayName
+                text = theme.displayName
                 isCheckable = true
                 isChecked = idx == 0
                 setOnClickListener {
-                    selectedPreset = preset
+                    selectTheme(theme)
+                }
+            }
+            chipGroupThemes.addView(chip)
+        }
+        rebuildPaletteChips(selectedTheme)
+    }
+
+    private fun selectTheme(theme: WatchfaceThemes.ThemeStyle) {
+        selectedTheme = theme
+        selectedPalette = theme.palettes.first()
+        swStudioGhosts.isEnabled = theme.supportsGhosts
+        programmaticTextUpdate = true
+        if (!userEditedTitle) etStudioTitle.setText(theme.defaultTitle)
+        if (!userEditedSubtitle) etStudioSubtitle.setText(theme.defaultSubtitle)
+        programmaticTextUpdate = false
+        rebuildPaletteChips(theme)
+        renderLivePreview()
+    }
+
+    private fun rebuildPaletteChips(theme: WatchfaceThemes.ThemeStyle) {
+        chipGroupPresets.removeAllViews()
+        theme.palettes.forEachIndexed { idx, pal ->
+            val chip = Chip(this).apply {
+                id = View.generateViewId()
+                text = pal.displayName
+                isCheckable = true
+                isChecked = idx == 0
+                setOnClickListener {
+                    selectedPalette = pal
                     renderLivePreview()
                 }
             }
@@ -204,13 +241,22 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
             renderLivePreview()
         }
 
-        val watcher = object : TextWatcher {
+        etStudioTitle.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = renderLivePreview()
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                if (!programmaticTextUpdate) userEditedTitle = true
+                renderLivePreview()
+            }
             override fun afterTextChanged(s: Editable?) {}
-        }
-        etStudioTitle.addTextChangedListener(watcher)
-        etStudioSubtitle.addTextChangedListener(watcher)
+        })
+        etStudioSubtitle.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                if (!programmaticTextUpdate) userEditedSubtitle = true
+                renderLivePreview()
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
 
         btnStudioBuildAndSend.setOnClickListener { buildAndUpload() }
         btnStudioExport.setOnClickListener { buildAndExport() }
@@ -292,7 +338,8 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
     }
 
     private fun currentConfig(): RetroLcdGenerator.Config = RetroLcdGenerator.Config(
-        preset = selectedPreset,
+        theme = selectedTheme,
+        palette = selectedPalette,
         title = etStudioTitle.text?.toString().orEmpty(),
         subtitle = etStudioSubtitle.text?.toString().orEmpty(),
         showGhosts = swStudioGhosts.isChecked,
@@ -323,7 +370,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         val cfg = currentConfig()
         val pack = lastPack ?: RetroLcdGenerator.generate(cfg)
         val faceId = (300_000L..999_999L).random()
-        val faceName = "Studio_${etStudioTitle.text?.toString()?.trim()?.take(16).orEmpty().ifBlank { "LCD91" }}"
+        val faceName = "Studio_${etStudioTitle.text?.toString()?.trim()?.take(16).orEmpty().ifBlank { cfg.theme.defaultTitle }}"
 
         btnStudioBuildAndSend.isEnabled = false
         tvStudioStatus.text = "Compilando watchface N69 (.bin) no celular..."
@@ -336,7 +383,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
                     newFaceId = faceId,
                     newName = faceName,
                     enableLiveArmHook = cfg.liveArmMode && cfg.customPhoto == null,
-                    liveInkArgb = cfg.preset.lcdInk,
+                    liveInkArgb = pack.liveInkArgb,
                 )
                 runOnUiThread {
                     tvStudioStatus.text = "Compilado (${binBytes.size} B, ID=$faceId). Enviando via BLE..."
@@ -359,10 +406,10 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         val cfg = currentConfig()
         val pack = lastPack ?: RetroLcdGenerator.generate(cfg)
         val faceId = (300_000L..999_999L).random()
-        val slug = (etStudioTitle.text?.toString()?.trim()?.lowercase() ?: "lcd91")
+        val slug = (etStudioTitle.text?.toString()?.trim()?.lowercase() ?: cfg.theme.name.lowercase())
             .replace(Regex("[^a-z0-9]+"), "_")
             .trim('_')
-            .ifBlank { "lcd91" }
+            .ifBlank { "watchface" }
 
         tvStudioStatus.text = "Compilando .bin para exportar..."
         worker.execute {
@@ -372,7 +419,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
                     newFaceId = faceId,
                     newName = "Studio_$slug",
                     enableLiveArmHook = cfg.liveArmMode && cfg.customPhoto == null,
-                    liveInkArgb = cfg.preset.lcdInk,
+                    liveInkArgb = pack.liveInkArgb,
                 )
                 runOnUiThread {
                     pendingExportBytes = binBytes

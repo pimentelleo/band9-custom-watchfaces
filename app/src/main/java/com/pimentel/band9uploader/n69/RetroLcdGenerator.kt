@@ -4,128 +4,25 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
+import com.pimentel.band9uploader.n69.WatchfaceThemes.ColorPalette
+import com.pimentel.band9uploader.n69.WatchfaceThemes.ThemeStyle
 
 /**
- * On-device Watchface Studio renderer for Xiaomi Smart Band 9 Active (dial15_nine layout, 172x320).
- * Generates all 48 LVGL sprites (background, chamfered 7-segment time/steps/date digits,
- * segmented battery icons, STEPS/KCAL labels, and app preview) directly using Android Canvas!
+ * Unified 10-Theme on-device Watchface Studio renderer for Xiaomi Smart Band 9 Active
+ * (172x320, dial15_nine layout + verified ARMv8-M Live Hook).
+ *
+ * Generates all 48 LVGL sprites (themed background, bespoke digits, segmented battery icons,
+ * STEPS/KCAL labels, and live-simulated preview) directly on Android Canvas.
  */
 object RetroLcdGenerator {
 
-    enum class ThemePreset(
-        val displayName: String,
-        val lcdBase: Int,
-        val lcdLight: Int,
-        val lcdShad1: Int,
-        val lcdShad2: Int,
-        val lcdGhost: Int,
-        val lcdGhostSoft: Int,
-        val lcdRule: Int,
-        val lcdDrop: Int,
-        val lcdInk: Int,
-        val accentOuter: Int,
-        val accentInner: Int,
-        val accentBadge: Int,
-    ) {
-        CASIO_CLASSIC(
-            displayName = "Casio F-91W",
-            lcdBase = 0xFF9CA989.toInt(),
-            lcdLight = 0xFFA8B496.toInt(),
-            lcdShad1 = 0xFF7A876A.toInt(),
-            lcdShad2 = 0xFF8B9879.toInt(),
-            lcdGhost = 0xFF8E9B7D.toInt(),
-            lcdGhostSoft = 0xFF93A082.toInt(),
-            lcdRule = 0xFF6A765B.toInt(),
-            lcdDrop = 0xFF7E8B6E.toInt(),
-            lcdInk = 0xFF181F16.toInt(),
-            accentOuter = 0xFF2E76BA.toInt(),
-            accentInner = 0xFFCEAB52.toInt(),
-            accentBadge = 0xFFC43A38.toInt(),
-        ),
-        INDIGLO_BLUE(
-            displayName = "Indiglo Azul",
-            lcdBase = 0xFF5FC6B8.toInt(),
-            lcdLight = 0xFF78D8CA.toInt(),
-            lcdShad1 = 0xFF3E958A.toInt(),
-            lcdShad2 = 0xFF4EAE9F.toInt(),
-            lcdGhost = 0xFF51B5A7.toInt(),
-            lcdGhostSoft = 0xFF56BCB0.toInt(),
-            lcdRule = 0xFF2E786E.toInt(),
-            lcdDrop = 0xFF429D90.toInt(),
-            lcdInk = 0xFF0A2422.toInt(),
-            accentOuter = 0xFF38BDF8.toInt(),
-            accentInner = 0xFF93C5FD.toInt(),
-            accentBadge = 0xFF0284C7.toInt(),
-        ),
-        GAMEBOY_DMG(
-            displayName = "Game Boy 89",
-            lcdBase = 0xFF8BAC0F.toInt(),
-            lcdLight = 0xFF9BBC0F.toInt(),
-            lcdShad1 = 0xFF55730F.toInt(),
-            lcdShad2 = 0xFF72910F.toInt(),
-            lcdGhost = 0xFF7B9B0F.toInt(),
-            lcdGhostSoft = 0xFF82A20F.toInt(),
-            lcdRule = 0xFF306230.toInt(),
-            lcdDrop = 0xFF668514.toInt(),
-            lcdInk = 0xFF0F380F.toInt(),
-            accentOuter = 0xFF8B1D5C.toInt(),
-            accentInner = 0xFF9BBC0F.toInt(),
-            accentBadge = 0xFF8B1D5C.toInt(),
-        ),
-        AMBER_VINTAGE(
-            displayName = "Âmbar Retrô",
-            lcdBase = 0xFF24160A.toInt(),
-            lcdLight = 0xFF332010.toInt(),
-            lcdShad1 = 0xFF140B04.toInt(),
-            lcdShad2 = 0xFF1B1007.toInt(),
-            lcdGhost = 0xFF3A2410.toInt(),
-            lcdGhostSoft = 0xFF321E0D.toInt(),
-            lcdRule = 0xFF7A4B16.toInt(),
-            lcdDrop = 0xFF52300E.toInt(),
-            lcdInk = 0xFFFFAA2B.toInt(),
-            accentOuter = 0xFFFF8C1A.toInt(),
-            accentInner = 0xFFFFC866.toInt(),
-            accentBadge = 0xFFD9480F.toInt(),
-        ),
-        SILVER_LCD(
-            displayName = "Prata Clássico",
-            lcdBase = 0xFFB8C0C4.toInt(),
-            lcdLight = 0xFFCAD2D6.toInt(),
-            lcdShad1 = 0xFF8F989C.toInt(),
-            lcdShad2 = 0xFFA3ACB0.toInt(),
-            lcdGhost = 0xFFA7B0B4.toInt(),
-            lcdGhostSoft = 0xFFAEB7BB.toInt(),
-            lcdRule = 0xFF757E84.toInt(),
-            lcdDrop = 0xFF949DA2.toInt(),
-            lcdInk = 0xFF161A1D.toInt(),
-            accentOuter = 0xFF64748B.toInt(),
-            accentInner = 0xFFE2E8F0.toInt(),
-            accentBadge = 0xFFDC2626.toInt(),
-        ),
-        STEALTH_NEG(
-            displayName = "Stealth Escuro",
-            lcdBase = 0xFF13171B.toInt(),
-            lcdLight = 0xFF1E242A.toInt(),
-            lcdShad1 = 0xFF0A0C0E.toInt(),
-            lcdShad2 = 0xFF0E1114.toInt(),
-            lcdGhost = 0xFF222A31.toInt(),
-            lcdGhostSoft = 0xFF1D242A.toInt(),
-            lcdRule = 0xFF394652.toInt(),
-            lcdDrop = 0xFF090B0D.toInt(),
-            lcdInk = 0xFFD9F99D.toInt(),
-            accentOuter = 0xFF84CC16.toInt(),
-            accentInner = 0xFF475569.toInt(),
-            accentBadge = 0xFFEF4444.toInt(),
-        ),
-    }
-
     data class Config(
-        val preset: ThemePreset = ThemePreset.CASIO_CLASSIC,
-        val title: String = "LCD-91",
-        val subtitle: String = "CHRONO LIVE",
+        val theme: ThemeStyle = ThemeStyle.RETRO_LCD,
+        val palette: ColorPalette = ThemeStyle.RETRO_LCD.palettes.first(),
+        val title: String = ThemeStyle.RETRO_LCD.defaultTitle,
+        val subtitle: String = ThemeStyle.RETRO_LCD.defaultSubtitle,
         val showGhosts: Boolean = true,
         val liveArmMode: Boolean = true,
         val customPhoto: Bitmap? = null,
@@ -134,27 +31,11 @@ object RetroLcdGenerator {
     data class GeneratedPack(
         val frames: Map<String, Bitmap>,
         val preview: Bitmap,
+        val liveInkArgb: Int,
     )
 
-    private const val CASE_DARK = 0xFF111315.toInt()
-    private const val CASE_MID = 0xFF1C1F23.toInt()
     private const val CASE_BEVEL = 0xFF383D44.toInt()
     private const val CASE_GROOVE = 0xFF090B0C.toInt()
-    private const val TEXT_SILVER = 0xFFD6DCE2.toInt()
-    private const val TEXT_MUTED = 0xFF8E9AA6.toInt()
-
-    private val SEG_MAP = mapOf(
-        0 to "ABCDEF",
-        1 to "BC",
-        2 to "ABDEG",
-        3 to "ABCDG",
-        4 to "BCFG",
-        5 to "ACDFG",
-        6 to "ACDEFG",
-        7 to "ABC",
-        8 to "ABCDEFG",
-        9 to "ABCDFG",
-    )
 
     private val FONT_5X7 = mapOf(
         'A' to listOf("01110", "10001", "10001", "11111", "10001", "10001", "10001"),
@@ -196,6 +77,7 @@ object RetroLcdGenerator {
         '-' to listOf("00000", "00000", "00000", "11111", "00000", "00000", "00000"),
         '.' to listOf("00000", "00000", "00000", "00000", "00000", "01100", "01100"),
         '/' to listOf("00001", "00010", "00010", "00100", "01000", "01000", "10000"),
+        ':' to listOf("00000", "00100", "00100", "00000", "00100", "00100", "00000"),
         '%' to listOf("11001", "11010", "00010", "00100", "01000", "01011", "10011"),
         ' ' to listOf("000", "000", "000", "000", "000", "000", "000"),
     )
@@ -239,35 +121,41 @@ object RetroLcdGenerator {
         '9' to listOf("111", "101", "111", "001", "110"),
         '-' to listOf("000", "000", "111", "000", "000"),
         '.' to listOf("000", "000", "000", "000", "010"),
+        '·' to listOf("000", "000", "010", "000", "000"),
+        ':' to listOf("000", "010", "000", "010", "000"),
+        '/' to listOf("001", "001", "010", "100", "100"),
         ' ' to listOf("00", "00", "00", "00", "00"),
-        '<' to listOf("001", "011", "111", "011", "001"),
-        '>' to listOf("100", "110", "111", "110", "100"),
     )
 
     fun generate(cfg: Config): GeneratedPack {
-        val p = cfg.preset
+        val p = cfg.palette
+        val style = cfg.theme.digitStyle
         val frames = LinkedHashMap<String, Bitmap>()
 
-        val inkColor = if (cfg.customPhoto != null) Color.WHITE else p.lcdInk
-        val dropColor = if (cfg.customPhoto != null) 0xFF14181C.toInt() else p.lcdDrop
-        val ghostColor = if (cfg.customPhoto != null) 0xFF333C46.toInt() else p.lcdGhost
+        val inkColor = if (cfg.customPhoto != null) Color.WHITE else p.ink
+        val coreColor = if (cfg.customPhoto != null) Color.WHITE else p.inkCore
+        val dropColor = if (cfg.customPhoto != null) 0xFF14181C.toInt() else p.dropShadow
+        val ghostColor = if (cfg.customPhoto != null) 0xFF333C46.toInt() else p.ghost
+        val liveBarColor = if (cfg.customPhoto != null) Color.WHITE else p.liveBarInk
+        val useDrop = cfg.theme != ThemeStyle.MINIMAL_NOTHING && cfg.theme != ThemeStyle.EINK_PAPER
 
         val bg = renderBackground(cfg, inkColor, dropColor)
         frames["dl15_bg"] = bg
 
+        val digitShadow = if (useDrop) dropColor else null
         for (d in 0..9) {
-            frames["dl15_time_$d"] = renderTimeDigit(d, inkColor, dropColor, ghostAll = false)
-            frames["dl15_steps_$d"] = renderStepsDigit(d, inkColor, dropColor, ghostAll = false)
-            frames["dl15_date_$d"] = renderDateDigit(d, inkColor, dropColor, ghostAll = false)
+            frames["dl15_time_$d"] = DigitRenderers.renderTimeDigit(style, d, inkColor, coreColor, digitShadow, ghostAll = false)
+            frames["dl15_steps_$d"] = DigitRenderers.renderStepsDigit(style, d, inkColor, digitShadow, ghostAll = false)
+            frames["dl15_date_$d"] = DigitRenderers.renderDateDigit(style, d, inkColor, digitShadow, ghostAll = false)
         }
-        frames["dl15_date_10"] = renderDateSlash(inkColor, dropColor)
+        frames["dl15_date_10"] = renderDateSlash(inkColor, digitShadow)
 
         for (lvl in 0..10) {
-            frames["dl15_battery_icon_$lvl"] = renderBatteryIcon(lvl, inkColor, dropColor, ghostColor)
+            frames["dl15_battery_icon_$lvl"] = renderBatteryIcon(cfg.theme, lvl, inkColor, digitShadow, ghostColor, p.accentPrimary)
         }
 
-        val lblSteps = renderLabelSteps(inkColor, dropColor)
-        val lblKcal = renderLabelKcal(inkColor, dropColor)
+        val lblSteps = renderLabel(cfg.theme, "STEPS", 50, 20, 2, 14, inkColor, digitShadow, p.accentPrimary)
+        val lblKcal = renderLabel(cfg.theme, "KCAL", 36, 20, 4, 16, inkColor, digitShadow, p.accentPrimary)
         frames["dl15_steps_en"] = lblSteps
         frames["dl15_steps_zh"] = lblSteps
         frames["dl15_kcal_en"] = lblKcal
@@ -291,9 +179,9 @@ object RetroLcdGenerator {
         }
         c.drawBitmap(frames["dl15_battery_icon_8"]!!, 134f, 293f, null)
 
-        // Simulate the live ARMv8-M widgets in the preview (sec=28 -> 7 blocks, wday=3 'Q', 24H ON, colon ON)
+        // Simulate the 27 live ARMv8-M widgets in the preview (sec=28 -> 7 blocks, wday=3 'Q', 24H ON, colon ON)
         if (cfg.liveArmMode && cfg.customPhoto == null) {
-            val livePaint = Paint().apply { isAntiAlias = false; color = inkColor }
+            val livePaint = Paint().apply { isAntiAlias = false; color = liveBarColor }
             for (i in 0 until 7) {
                 val bx = 19 + i * 9
                 c.drawRect(bx.toFloat(), 168f, (bx + 7).toFloat(), 179f, livePaint)
@@ -308,141 +196,83 @@ object RetroLcdGenerator {
         }
 
         frames["dl15_preview"] = Bitmap.createScaledBitmap(preview, 124, 222, true)
-        return GeneratedPack(frames, preview)
+        return GeneratedPack(frames, preview, liveBarColor)
     }
 
+    // =========================================================================
+    // 10 Bespoke Theme Background Architectures (172x320, <= 40 discrete colors)
+    // =========================================================================
     private fun renderBackground(cfg: Config, inkColor: Int, dropColor: Int): Bitmap {
-        val p = cfg.preset
+        val p = cfg.palette
+        val theme = cfg.theme
         val bmp = Bitmap.createBitmap(172, 320, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
         val paint = Paint().apply { isAntiAlias = false }
         val isLive = cfg.liveArmMode && cfg.customPhoto == null
+        val useDrop = theme != ThemeStyle.MINIMAL_NOTHING && theme != ThemeStyle.EINK_PAPER
 
         if (cfg.customPhoto != null) {
             drawCenterCropPhoto(canvas, cfg.customPhoto, 172, 320)
-            // Subtle dark translucent glass bands behind telemetry & clock so digits pop cleanly
             paint.color = 0xAA0E1216.toInt()
             canvas.drawRoundRect(RectF(6f, 8f, 166f, 70f), 12f, 12f, paint)
             canvas.drawRoundRect(RectF(6f, 194f, 166f, 312f), 14f, 14f, paint)
         } else {
-            canvas.drawColor(CASE_DARK)
-            paint.style = Paint.Style.STROKE
-            paint.color = CASE_MID
-            canvas.drawRoundRect(RectF(1f, 1f, 170f, 318f), 22f, 22f, paint)
-            paint.style = Paint.Style.FILL
-
-            // 1. Top LCD panel (Real STEPS + Real KCAL)
-            drawLcdPanel(bmp, 7, 8, 164, 70, p)
-            paint.color = p.lcdRule
-            canvas.drawLine(92f, 14f, 92f, 66f, paint)
-            for (ty in intArrayOf(20, 32, 44, 56)) {
-                canvas.drawLine(91f, ty.toFloat(), 94f, ty.toFloat(), paint)
+            canvas.drawColor(p.bgOuter)
+            when (theme) {
+                ThemeStyle.RETRO_LCD -> drawRetroLcdFrame(bmp, canvas, p, cfg)
+                ThemeStyle.MINIMAL_NOTHING -> drawMinimalNothingFrame(bmp, canvas, p, cfg)
+                ThemeStyle.CYBER_HUD -> drawCyberHudFrame(bmp, canvas, p, cfg)
+                ThemeStyle.CRT_TERMINAL -> drawCrtTerminalFrame(bmp, canvas, p, cfg)
+                ThemeStyle.GSHOCK_TACTICAL -> drawGshockFrame(bmp, canvas, p, cfg)
+                ThemeStyle.VFD_NIXIE -> drawVfdNixieFrame(bmp, canvas, p, cfg)
+                ThemeStyle.PIXEL_ARCADE -> drawPixelArcadeFrame(bmp, canvas, p, cfg)
+                ThemeStyle.AVIATION_COCKPIT -> drawAviationCockpitFrame(bmp, canvas, p, cfg)
+                ThemeStyle.RACING_DASH -> drawRacingDashFrame(bmp, canvas, p, cfg)
+                ThemeStyle.EINK_PAPER -> drawEinkPaperFrame(bmp, canvas, p, cfg)
             }
 
-            // 2. Slim clean Retro faceplate (y=76..115) — zero fake ALM/SIG/DST/SYNC badges!
-            paint.style = Paint.Style.FILL
-            paint.color = CASE_MID
-            canvas.drawRoundRect(RectF(6f, 76f, 165f, 115f), 5f, 5f, paint)
-            paint.style = Paint.Style.STROKE
-            paint.color = p.accentOuter
-            canvas.drawRoundRect(RectF(6f, 76f, 165f, 115f), 5f, 5f, paint)
-
-            paint.style = Paint.Style.FILL
-            paint.color = CASE_DARK
-            canvas.drawRoundRect(RectF(8f, 78f, 163f, 113f), 4f, 4f, paint)
-            paint.style = Paint.Style.STROKE
-            paint.color = p.accentInner
-            canvas.drawRoundRect(RectF(8f, 78f, 163f, 113f), 4f, 4f, paint)
-            paint.style = Paint.Style.FILL
-
-            val cleanTitle = cfg.title.trim().uppercase().take(12).ifBlank { "LCD-91" }
-            val cleanSub = cfg.subtitle.trim().uppercase().take(22)
-            val tw = textWidth(cleanTitle, FONT_5X7, spacing = 2)
-            drawPixelText(bmp, cleanTitle, (172 - tw) / 2, 85, TEXT_SILVER, FONT_5X7, spacing = 2)
-            if (cleanSub.isNotBlank()) {
-                val sw = textWidth(cleanSub, FONT_3X5)
-                drawPixelText(bmp, cleanSub, (172 - sw) / 2, 99, p.accentInner, FONT_3X5)
-            }
-
-            // 3. Expanded main reflective LCD panel (y=121..312) — 100% REAL FUNCTIONAL WIDGETS!
-            drawLcdPanel(bmp, 7, 121, 164, 312, p)
-
+            // Live ARM Row 1 (D S T Q Q S S + 24H + SEC) & Row 2 (0..60 Chronograph Bar)
             if (isLive) {
-                // Row 1 (y=132..155): Real D S T Q Q S S weekday bar + Real 24H + Real SEC (00..59)
-                val days = charArrayOf('D', 'S', 'T', 'Q', 'Q', 'S', 'S')
-                for (d in days.indices) {
-                    val bx = 14 + d * 12
-                    drawPixelText(bmp, days[d].toString(), bx + 2, 133, p.lcdInk, FONT_5X7, spacing = 0)
-                    paint.color = p.lcdGhost
-                    canvas.drawRect(bx.toFloat(), 144f, (bx + 9).toFloat(), 148f, paint)
-                }
-
-                drawPixelText(bmp, "24H", 105, 135, p.lcdRule, FONT_3X5)
-                paint.color = p.lcdGhost
-                canvas.drawRect(102f, 144f, 120f, 148f, paint)
-
-                if (cfg.showGhosts) {
-                    val ghostSec = renderDateDigit(8, p.lcdGhostSoft, null, ghostAll = true)
-                    canvas.drawBitmap(ghostSec, 134f, 134f, null)
-                    canvas.drawBitmap(ghostSec, 145f, 134f, null)
-                }
-                drawPixelText(bmp, "SEC", 139, 150, p.lcdRule, FONT_3X5)
-
-                paint.color = p.lcdRule
-                canvas.drawLine(13f, 157f, 159f, 157f, paint)
-
-                // Row 2 (y=159..187): Real 60-second chronograph bar (15 unlit ghost blocks at 19+i*9, 168, 7x11)
-                for ((idx, lbl) in listOf(0 to "0", 3 to "15", 7 to "30", 11 to "45", 14 to "60")) {
-                    val bx = 19 + idx * 9 + 3
-                    drawPixelText(bmp, lbl, bx - textWidth(lbl, FONT_3X5) / 2, 160, p.lcdRule, FONT_3X5)
-                }
-                for (i in 0 until 15) {
-                    val bx = 19 + i * 9
-                    paint.color = p.lcdGhost
-                    canvas.drawRect(bx.toFloat(), 168f, (bx + 7).toFloat(), 179f, paint)
-                    paint.color = p.lcdRule
-                    val tickH = if (i == 0 || i == 4 || i == 7 || i == 11 || i == 14) 3 else 2
-                    canvas.drawLine((bx + 3).toFloat(), 181f, (bx + 3).toFloat(), (181 + tickH).toFloat(), paint)
-                }
+                drawLiveRowsBackground(bmp, canvas, theme, p, cfg.showGhosts)
             } else {
-                // Static non-ARM clean sub-header (honest model spec, zero fake active indicators)
                 val info = "BAND 9 ACTIVE · 5ATM"
-                drawPixelText(bmp, info, (172 - textWidth(info, FONT_3X5)) / 2, 154, p.lcdRule, FONT_3X5)
+                drawPixelText(bmp, info, (172 - textWidth(info, FONT_3X5)) / 2, 154, p.rule, FONT_3X5)
             }
 
-            paint.color = p.lcdRule
+            // Common structural hairlines around main clock & bottom row
+            paint.style = Paint.Style.FILL
+            paint.color = p.rule
             canvas.drawLine(13f, 189f, 159f, 189f, paint)
             canvas.drawLine(13f, 286f, 159f, 286f, paint)
             canvas.drawLine(74f, 290f, 74f, 308f, paint)
-            paint.color = p.lcdLight
-            canvas.drawLine(13f, 190f, 159f, 190f, paint)
-            canvas.drawLine(13f, 287f, 159f, 287f, paint)
         }
 
-        // Ghosted 88 segments (when enabled and not using custom photo)
-        if (cfg.showGhosts && cfg.customPhoto == null) {
-            val ghostStep = renderStepsDigit(8, p.lcdGhost, null, ghostAll = true)
+        // Ghosted 88 segments (when enabled and supported by theme)
+        if (cfg.showGhosts && cfg.customPhoto == null && theme.supportsGhosts) {
+            val ghostStep = DigitRenderers.renderStepsDigit(theme.digitStyle, 8, p.ghost, null, ghostAll = true)
             for (sx in intArrayOf(13, 25, 37, 49, 61, 112, 124, 136, 148)) {
                 canvas.drawBitmap(ghostStep, sx.toFloat(), 16f, null)
             }
-            val ghostTime = renderTimeDigit(8, p.lcdGhost, null, ghostAll = true)
+            val ghostTime = DigitRenderers.renderTimeDigit(theme.digitStyle, 8, p.ghost, p.ghost, null, ghostAll = true)
             for (tx in intArrayOf(12, 47, 93, 128)) {
                 canvas.drawBitmap(ghostTime, tx.toFloat(), 204f, null)
             }
-            val ghostDate = renderDateDigit(8, p.lcdGhostSoft, null, ghostAll = true)
+            val ghostDate = DigitRenderers.renderDateDigit(theme.digitStyle, 8, p.ghost, null, ghostAll = true)
             for (dx in intArrayOf(14, 24, 40, 50, 89, 99, 109)) {
                 canvas.drawBitmap(ghostDate, dx.toFloat(), 293f, null)
             }
         }
 
-        // Colon ':' between HH and MM (x=83..88): ghosted in Live ARM mode (blinks via ARM code!), solid otherwise
+        // Colon ':' between HH and MM (x=83..88): ghosted in Live ARM mode (blinks via ARM code!)
         for (cy in intArrayOf(223, 251)) {
             if (isLive) {
-                paint.color = p.lcdGhost
+                paint.color = p.ghost
                 canvas.drawRect(83f, cy.toFloat(), 89f, (cy + 8).toFloat(), paint)
             } else {
-                paint.color = dropColor
-                canvas.drawRect(85f, (cy + 2).toFloat(), 91f, (cy + 10).toFloat(), paint)
+                if (useDrop) {
+                    paint.color = dropColor
+                    canvas.drawRect(85f, (cy + 2).toFloat(), 91f, (cy + 10).toFloat(), paint)
+                }
                 paint.color = inkColor
                 canvas.drawRect(83f, cy.toFloat(), 89f, (cy + 8).toFloat(), paint)
             }
@@ -450,9 +280,11 @@ object RetroLcdGenerator {
 
         // Date slash '/' in gap x=34..39
         val slashPts = listOf(38 to 294, 38 to 295, 37 to 296, 37 to 297, 36 to 298, 36 to 299, 35 to 300, 35 to 301, 34 to 302, 34 to 303)
-        for ((sx, sy) in slashPts) {
-            bmp.setPixel(sx + 1, sy + 1, dropColor)
-            bmp.setPixel(sx + 2, sy + 1, dropColor)
+        if (useDrop) {
+            for ((sx, sy) in slashPts) {
+                bmp.setPixel(sx + 1, sy + 1, dropColor)
+                bmp.setPixel(sx + 2, sy + 1, dropColor)
+            }
         }
         for ((sx, sy) in slashPts) {
             bmp.setPixel(sx, sy, inkColor)
@@ -460,9 +292,369 @@ object RetroLcdGenerator {
         }
 
         // Battery '%' sign at x=122, y=296
-        drawPixelText(bmp, "%", 122, 296, inkColor, FONT_5X7, shadow = dropColor)
+        drawPixelText(bmp, "%", 122, 296, inkColor, FONT_5X7, shadow = if (useDrop) dropColor else null)
 
         return bmp
+    }
+
+    private fun drawLiveRowsBackground(
+        bmp: Bitmap,
+        canvas: Canvas,
+        theme: ThemeStyle,
+        p: ColorPalette,
+        showGhosts: Boolean,
+    ) {
+        val paint = Paint().apply { isAntiAlias = false; style = Paint.Style.FILL }
+
+        // Row 1 (y=132..155): D S T Q Q S S + 24H + SEC
+        val days = charArrayOf('D', 'S', 'T', 'Q', 'Q', 'S', 'S')
+        for (d in days.indices) {
+            val bx = 14 + d * 12
+            drawPixelText(bmp, days[d].toString(), bx + 2, 133, p.ink, FONT_5X7, spacing = 0)
+            paint.color = p.ghost
+            canvas.drawRect(bx.toFloat(), 144f, (bx + 9).toFloat(), 148f, paint)
+        }
+
+        drawPixelText(bmp, "24H", 105, 135, p.accentSecondary, FONT_3X5)
+        paint.color = p.ghost
+        canvas.drawRect(102f, 144f, 120f, 148f, paint)
+
+        if (showGhosts) {
+            val ghostSec = DigitRenderers.renderDateDigit(theme.digitStyle, 8, p.ghost, null, ghostAll = true)
+            canvas.drawBitmap(ghostSec, 134f, 134f, null)
+            canvas.drawBitmap(ghostSec, 145f, 134f, null)
+        }
+        drawPixelText(bmp, "SEC", 139, 150, p.rule, FONT_3X5)
+
+        paint.color = p.rule
+        canvas.drawLine(13f, 157f, 159f, 157f, paint)
+
+        // Row 2 (y=159..187): 60-second Chronograph Bar (15 unlit blocks at 19+i*9, 168, 7x11)
+        for ((idx, lbl) in listOf(0 to "0", 3 to "15", 7 to "30", 11 to "45", 14 to "60")) {
+            val bx = 19 + idx * 9 + 3
+            val lblColor = if (theme == ThemeStyle.RACING_DASH && idx >= 11) p.accentPrimary else p.rule
+            drawPixelText(bmp, lbl, bx - textWidth(lbl, FONT_3X5) / 2, 160, lblColor, FONT_3X5)
+        }
+        for (i in 0 until 15) {
+            val bx = 19 + i * 9
+            paint.color = p.ghost
+            canvas.drawRect(bx.toFloat(), 168f, (bx + 7).toFloat(), 179f, paint)
+            // Theme-specific chronograph track accent
+            paint.color = when {
+                theme == ThemeStyle.RACING_DASH && i >= 11 -> p.accentPrimary
+                theme == ThemeStyle.AVIATION_COCKPIT && i % 3 == 0 -> p.accentSecondary
+                else -> p.rule
+            }
+            val tickH = if (i == 0 || i == 4 || i == 7 || i == 11 || i == 14) 3 else 2
+            canvas.drawLine((bx + 3).toFloat(), 181f, (bx + 3).toFloat(), (181 + tickH).toFloat(), paint)
+        }
+    }
+
+    // ---- 1. RETRO LCD ----
+    private fun drawRetroLcdFrame(bmp: Bitmap, canvas: Canvas, p: ColorPalette, cfg: Config) {
+        val paint = Paint().apply { isAntiAlias = false }
+        paint.style = Paint.Style.STROKE; paint.color = 0xFF1C1F23.toInt()
+        canvas.drawRoundRect(RectF(1f, 1f, 170f, 318f), 22f, 22f, paint)
+        drawBeveledLcdPanel(canvas, 7, 8, 164, 70, p, scanlines = true)
+        paint.style = Paint.Style.FILL; paint.color = p.rule
+        canvas.drawLine(92f, 14f, 92f, 66f, paint)
+        for (ty in intArrayOf(20, 32, 44, 56)) canvas.drawLine(91f, ty.toFloat(), 94f, ty.toFloat(), paint)
+        drawStandardBanner(bmp, canvas, p, cfg, doubleBorder = true)
+        drawBeveledLcdPanel(canvas, 7, 121, 164, 312, p, scanlines = true)
+    }
+
+    // ---- 2. NOTHING DOTS (Ultra-minimal pitch black + red dot + micro dots) ----
+    private fun drawMinimalNothingFrame(bmp: Bitmap, canvas: Canvas, p: ColorPalette, cfg: Config) {
+        val paint = Paint().apply { isAntiAlias = false }
+        paint.style = Paint.Style.FILL; paint.color = p.panelBase
+        canvas.drawRoundRect(RectF(6f, 8f, 165f, 70f), 14f, 14f, paint)
+        canvas.drawRoundRect(RectF(6f, 121f, 165f, 312f), 14f, 14f, paint)
+        paint.style = Paint.Style.STROKE; paint.color = p.panelBorder
+        canvas.drawRoundRect(RectF(6f, 8f, 165f, 70f), 14f, 14f, paint)
+        canvas.drawRoundRect(RectF(6f, 121f, 165f, 312f), 14f, 14f, paint)
+        // Dotted vertical divider in top panel
+        paint.style = Paint.Style.FILL; paint.color = p.rule
+        for (y in 16..62 step 6) canvas.drawCircle(92f, y.toFloat(), 1.2f, paint)
+        // Clean Nothing banner with signature red LED dot!
+        paint.color = p.bannerBg
+        canvas.drawRect(6f, 76f, 165f, 115f, paint)
+        paint.color = p.accentPrimary
+        canvas.drawCircle(20f, 95f, 4f, paint)
+        drawBannerText(bmp, p, cfg, xOffset = 5)
+    }
+
+    // ---- 3. CYBERPUNK HUD (Tactical grid + chamfered neon corner brackets) ----
+    private fun drawCyberHudFrame(bmp: Bitmap, canvas: Canvas, p: ColorPalette, cfg: Config) {
+        val paint = Paint().apply { isAntiAlias = false }
+        // Subtle background HUD micro-grid
+        paint.color = p.panelAlt
+        for (gx in 12..160 step 16) canvas.drawLine(gx.toFloat(), 6f, gx.toFloat(), 314f, paint)
+        for (gy in 12..308 step 16) canvas.drawLine(6f, gy.toFloat(), 166f, gy.toFloat(), paint)
+        // Top & main tactical panels
+        paint.color = p.panelBase
+        canvas.drawRect(7f, 8f, 165f, 70f, paint)
+        canvas.drawRect(7f, 121f, 165f, 312f, paint)
+        // Neon HUD corner brackets
+        drawCornerBrackets(canvas, 7f, 8f, 165f, 70f, 10f, p.panelBorder)
+        drawCornerBrackets(canvas, 7f, 121f, 165f, 312f, 12f, p.panelBorder)
+        paint.color = p.accentPrimary
+        canvas.drawRect(91f, 16f, 93f, 64f, paint)
+        // Angular Cyber banner with diagonal accent bars
+        paint.color = p.bannerBg
+        canvas.drawRect(7f, 76f, 165f, 115f, paint)
+        paint.style = Paint.Style.STROKE; paint.color = p.accentSecondary
+        canvas.drawRect(7f, 76f, 165f, 115f, paint)
+        paint.style = Paint.Style.FILL; paint.color = p.accentPrimary
+        canvas.drawRect(7f, 76f, 13f, 115f, paint)
+        canvas.drawRect(159f, 76f, 165f, 115f, paint)
+        drawBannerText(bmp, p, cfg)
+    }
+
+    // ---- 4. CRT TERMINAL / PIP-BOY (Phosphor scanlines + console frame) ----
+    private fun drawCrtTerminalFrame(bmp: Bitmap, canvas: Canvas, p: ColorPalette, cfg: Config) {
+        val paint = Paint().apply { isAntiAlias = false }
+        paint.color = p.panelBase
+        canvas.drawRoundRect(RectF(6f, 7f, 166f, 313f), 16f, 16f, paint)
+        // CRT phosphor scanlines across the whole display
+        paint.color = p.panelAlt
+        for (y in 10..310 step 3) canvas.drawLine(8f, y.toFloat(), 164f, y.toFloat(), paint)
+        paint.style = Paint.Style.STROKE; paint.color = p.panelBorder
+        canvas.drawRoundRect(RectF(6f, 7f, 166f, 313f), 16f, 16f, paint)
+        canvas.drawRoundRect(RectF(9f, 10f, 163f, 310f), 13f, 13f, paint)
+        // Console separator bars
+        paint.style = Paint.Style.FILL; paint.color = p.panelBorder
+        canvas.drawRect(11f, 73f, 161f, 75f, paint)
+        canvas.drawRect(11f, 117f, 161f, 119f, paint)
+        canvas.drawLine(92f, 15f, 92f, 67f, paint)
+        // Console prompt prefix ">"
+        drawPixelText(bmp, "OK", 16, 86, p.accentPrimary, FONT_3X5)
+        drawBannerText(bmp, p, cfg, xOffset = 6)
+    }
+
+    // ---- 5. G-SHOCK TACTICAL (Bolted octagonal shock guard + corner hex screws) ----
+    private fun drawGshockFrame(bmp: Bitmap, canvas: Canvas, p: ColorPalette, cfg: Config) {
+        val paint = Paint().apply { isAntiAlias = false }
+        // Heavy molded case bumpers
+        paint.color = p.panelAlt
+        canvas.drawRoundRect(RectF(2f, 2f, 170f, 318f), 20f, 20f, paint)
+        paint.color = p.bgOuter
+        canvas.drawRoundRect(RectF(5f, 5f, 167f, 315f), 16f, 16f, paint)
+        // 4 metallic hex bolts in corners
+        for ((bx, by) in listOf(12f to 12f, 160f to 12f, 12f to 308f, 160f to 308f)) {
+            paint.color = p.rule
+            canvas.drawCircle(bx, by, 4f, paint)
+            paint.color = p.bgOuter
+            canvas.drawLine(bx - 2f, by, bx + 2f, by, paint)
+        }
+        // Top & main recessed tactical modules
+        paint.color = p.panelBase
+        canvas.drawRoundRect(RectF(8f, 10f, 164f, 70f), 8f, 8f, paint)
+        canvas.drawRoundRect(RectF(8f, 121f, 164f, 310f), 8f, 8f, paint)
+        paint.style = Paint.Style.STROKE; paint.color = p.panelBorder
+        canvas.drawRoundRect(RectF(8f, 10f, 164f, 70f), 8f, 8f, paint)
+        canvas.drawRoundRect(RectF(8f, 121f, 164f, 310f), 8f, 8f, paint)
+        // Industrial accent bumper banner
+        paint.style = Paint.Style.FILL; paint.color = p.bannerBg
+        canvas.drawRect(8f, 76f, 164f, 115f, paint)
+        paint.color = p.accentPrimary
+        canvas.drawRect(8f, 76f, 164f, 79f, paint)
+        canvas.drawRect(8f, 112f, 164f, 115f, paint)
+        paint.color = p.rule
+        canvas.drawRect(91f, 16f, 93f, 64f, paint)
+        drawBannerText(bmp, p, cfg)
+    }
+
+    // ---- 6. VFD / NIXIE TUBE (Recessed glass capsules + crosshatch anode mesh!) ----
+    private fun drawVfdNixieFrame(bmp: Bitmap, canvas: Canvas, p: ColorPalette, cfg: Config) {
+        val paint = Paint().apply { isAntiAlias = false }
+        paint.color = p.panelBase
+        canvas.drawRoundRect(RectF(6f, 8f, 166f, 70f), 10f, 10f, paint)
+        canvas.drawRoundRect(RectF(6f, 121f, 166f, 312f), 12f, 12f, paint)
+        paint.style = Paint.Style.STROKE; paint.color = p.panelBorder
+        canvas.drawRoundRect(RectF(6f, 8f, 166f, 70f), 10f, 10f, paint)
+        canvas.drawRoundRect(RectF(6f, 121f, 166f, 312f), 12f, 12f, paint)
+        // 4 individual glass Nixie/VFD capsules behind HH:MM with crosshatch mesh!
+        for (tx in intArrayOf(11, 46, 92, 127)) {
+            paint.style = Paint.Style.FILL; paint.color = p.bgOuter
+            canvas.drawRoundRect(RectF(tx.toFloat(), 199f, (tx + 34).toFloat(), 281f), 9f, 9f, paint)
+            // Fine anode mesh grid
+            paint.color = p.panelAlt
+            for (mx in tx + 4 until tx + 32 step 5) canvas.drawLine(mx.toFloat(), 202f, mx.toFloat(), 278f, paint)
+            for (my in 204 until 278 step 6) canvas.drawLine((tx + 2).toFloat(), my.toFloat(), (tx + 32).toFloat(), my.toFloat(), paint)
+            paint.style = Paint.Style.STROKE; paint.color = p.panelBorder
+            canvas.drawRoundRect(RectF(tx.toFloat(), 199f, (tx + 34).toFloat(), 281f), 9f, 9f, paint)
+        }
+        paint.style = Paint.Style.FILL; paint.color = p.rule
+        canvas.drawLine(92f, 14f, 92f, 64f, paint)
+        drawStandardBanner(bmp, canvas, p, cfg, doubleBorder = true)
+    }
+
+    // ---- 7. PIXEL ARCADE 8-BIT (Crisp stepped pixel cabinet border) ----
+    private fun drawPixelArcadeFrame(bmp: Bitmap, canvas: Canvas, p: ColorPalette, cfg: Config) {
+        val paint = Paint().apply { isAntiAlias = false; style = Paint.Style.FILL }
+        // Stepped 8-bit beveled cabinet boxes (zero anti-alias curves!)
+        drawPixelBox(canvas, 6, 8, 166, 70, p.panelBase, p.panelBorder, p.accentPrimary)
+        drawPixelBox(canvas, 6, 76, 166, 115, p.bannerBg, p.accentSecondary, p.accentPrimary)
+        drawPixelBox(canvas, 6, 121, 166, 312, p.panelBase, p.panelBorder, p.accentPrimary)
+        // Pixel divider dots in top scoreboard
+        paint.color = p.accentSecondary
+        for (y in 16..62 step 6) canvas.drawRect(91f, y.toFloat(), 93f, (y + 2).toFloat(), paint)
+        drawBannerText(bmp, p, cfg)
+    }
+
+    // ---- 8. AVIATION COCKPIT MFD (Flight deck instrument frame + attitude ticks) ----
+    private fun drawAviationCockpitFrame(bmp: Bitmap, canvas: Canvas, p: ColorPalette, cfg: Config) {
+        val paint = Paint().apply { isAntiAlias = false }
+        paint.color = p.panelBase
+        canvas.drawRect(6f, 8f, 166f, 70f, paint)
+        canvas.drawRect(6f, 121f, 166f, 312f, paint)
+        paint.style = Paint.Style.STROKE; paint.color = p.panelBorder
+        canvas.drawRect(6f, 8f, 166f, 70f, paint)
+        canvas.drawRect(6f, 121f, 166f, 312f, paint)
+        // Pitch-ladder aviation ticks along left/right edges of clock display
+        paint.style = Paint.Style.FILL; paint.color = p.accentPrimary
+        for (y in 206..276 step 10) {
+            val len = if (y == 236 || y == 246) 6f else 3f
+            canvas.drawLine(7f, y.toFloat(), 7f + len, y.toFloat(), paint)
+            canvas.drawLine(165f - len, y.toFloat(), 165f, y.toFloat(), paint)
+        }
+        // Center horizon chevrons in banner
+        paint.color = p.bannerBg
+        canvas.drawRect(6f, 76f, 166f, 115f, paint)
+        paint.style = Paint.Style.STROKE; paint.color = p.panelBorder
+        canvas.drawRect(6f, 76f, 166f, 115f, paint)
+        paint.style = Paint.Style.FILL; paint.color = p.accentSecondary
+        canvas.drawRect(10f, 94f, 22f, 96f, paint)
+        canvas.drawRect(150f, 94f, 162f, 96f, paint)
+        paint.color = p.rule
+        canvas.drawLine(92f, 14f, 92f, 66f, paint)
+        drawBannerText(bmp, p, cfg)
+    }
+
+    // ---- 9. MOTORSPORT RACING DASH (Carbon weave + checkered strip + redline) ----
+    private fun drawRacingDashFrame(bmp: Bitmap, canvas: Canvas, p: ColorPalette, cfg: Config) {
+        val paint = Paint().apply { isAntiAlias = false; style = Paint.Style.FILL }
+        paint.color = p.panelBase
+        canvas.drawRoundRect(RectF(6f, 8f, 166f, 70f), 8f, 8f, paint)
+        canvas.drawRoundRect(RectF(6f, 121f, 166f, 312f), 8f, 8f, paint)
+        // Banner with carbon-weave micro-checker + checkered flag top trim!
+        paint.color = p.bannerBg
+        canvas.drawRect(6f, 76f, 166f, 115f, paint)
+        paint.color = p.panelAlt
+        for (cy in 80..112 step 4) {
+            val off = if ((cy / 4) % 2 == 0) 0 else 2
+            for (cx in 10 + off..160 step 4) canvas.drawRect(cx.toFloat(), cy.toFloat(), (cx + 2).toFloat(), (cy + 2).toFloat(), paint)
+        }
+        // Checkered flag strip at top of banner (y=76..79)
+        for (i in 0 until 20) {
+            val x = 6f + i * 8f
+            paint.color = if (i % 2 == 0) p.ink else p.bgOuter
+            canvas.drawRect(x, 76f, x + 4f, 79f, paint)
+            paint.color = if (i % 2 == 0) p.bgOuter else p.ink
+            canvas.drawRect(x + 4f, 76f, x + 8f, 79f, paint)
+        }
+        // Racing accent stripe at bottom of banner
+        paint.color = p.accentPrimary
+        canvas.drawRect(6f, 112f, 166f, 115f, paint)
+        paint.style = Paint.Style.STROKE; paint.color = p.panelBorder
+        canvas.drawRoundRect(RectF(6f, 8f, 166f, 70f), 8f, 8f, paint)
+        canvas.drawRoundRect(RectF(6f, 121f, 166f, 312f), 8f, 8f, paint)
+        paint.style = Paint.Style.FILL; paint.color = p.accentPrimary
+        canvas.drawRect(91f, 14f, 93f, 64f, paint)
+        drawBannerText(bmp, p, cfg)
+    }
+
+    // ---- 10. E-INK PAPER / BAUHAUS (Architectural matte ink lines on paper) ----
+    private fun drawEinkPaperFrame(bmp: Bitmap, canvas: Canvas, p: ColorPalette, cfg: Config) {
+        val paint = Paint().apply { isAntiAlias = false }
+        paint.color = p.panelBase
+        canvas.drawRect(4f, 4f, 168f, 316f, paint)
+        // Crisp 2px Bauhaus black outer & section rules
+        paint.style = Paint.Style.STROKE; paint.strokeWidth = 2f; paint.color = p.panelBorder
+        canvas.drawRect(6f, 8f, 166f, 70f, paint)
+        canvas.drawRect(6f, 121f, 166f, 312f, paint)
+        paint.strokeWidth = 1f
+        // Solid high-contrast Bauhaus title block with geometric color accent square
+        paint.style = Paint.Style.FILL; paint.color = p.bannerBg
+        canvas.drawRect(6f, 76f, 166f, 115f, paint)
+        paint.color = p.accentPrimary
+        canvas.drawRect(6f, 76f, 16f, 115f, paint)
+        paint.color = p.panelBorder
+        canvas.drawRect(91f, 10f, 93f, 68f, paint)
+        drawBannerText(bmp, p, cfg, xOffset = 4)
+    }
+
+    // =========================================================================
+    // Shared Drawing Primitives
+    // =========================================================================
+    private fun drawBeveledLcdPanel(canvas: Canvas, x0: Int, y0: Int, x1: Int, y1: Int, p: ColorPalette, scanlines: Boolean) {
+        val paint = Paint().apply { isAntiAlias = false; style = Paint.Style.FILL }
+        paint.color = CASE_BEVEL
+        canvas.drawRoundRect(RectF((x0 - 3).toFloat(), (y0 - 3).toFloat(), (x1 + 4).toFloat(), (y1 + 4).toFloat()), 12f, 12f, paint)
+        paint.color = CASE_GROOVE
+        canvas.drawRoundRect(RectF((x0 - 2).toFloat(), (y0 - 2).toFloat(), (x1 + 3).toFloat(), (y1 + 3).toFloat()), 11f, 11f, paint)
+        paint.color = p.panelBorder
+        canvas.drawRoundRect(RectF(x0.toFloat(), y0.toFloat(), (x1 + 1).toFloat(), (y1 + 1).toFloat()), 9f, 9f, paint)
+        paint.color = p.panelBase
+        canvas.drawRoundRect(RectF((x0 + 3).toFloat(), (y0 + 3).toFloat(), x1.toFloat(), y1.toFloat()), 7f, 7f, paint)
+        if (scanlines) {
+            paint.color = p.panelAlt
+            for (y in y0 + 5 until y1 - 2 step 3) {
+                canvas.drawLine((x0 + 4).toFloat(), y.toFloat(), (x1 - 1).toFloat(), y.toFloat(), paint)
+            }
+        }
+    }
+
+    private fun drawStandardBanner(bmp: Bitmap, canvas: Canvas, p: ColorPalette, cfg: Config, doubleBorder: Boolean) {
+        val paint = Paint().apply { isAntiAlias = false }
+        paint.style = Paint.Style.FILL; paint.color = p.bannerBg
+        canvas.drawRoundRect(RectF(6f, 76f, 165f, 115f), 5f, 5f, paint)
+        paint.style = Paint.Style.STROKE; paint.color = p.accentPrimary
+        canvas.drawRoundRect(RectF(6f, 76f, 165f, 115f), 5f, 5f, paint)
+        if (doubleBorder) {
+            paint.color = p.accentSecondary
+            canvas.drawRoundRect(RectF(8f, 78f, 163f, 113f), 4f, 4f, paint)
+        }
+        drawBannerText(bmp, p, cfg)
+    }
+
+    private fun drawBannerText(bmp: Bitmap, p: ColorPalette, cfg: Config, xOffset: Int = 0) {
+        val cleanTitle = cfg.title.trim().uppercase().take(12).ifBlank { cfg.theme.defaultTitle }
+        val cleanSub = cfg.subtitle.trim().uppercase().take(22)
+        val tw = textWidth(cleanTitle, FONT_5X7, spacing = 2)
+        drawPixelText(bmp, cleanTitle, ((172 - tw) / 2 + xOffset).coerceIn(14, 158 - tw), 85, p.bannerText, FONT_5X7, spacing = 2)
+        if (cleanSub.isNotBlank()) {
+            val sw = textWidth(cleanSub, FONT_3X5)
+            drawPixelText(bmp, cleanSub, ((172 - sw) / 2 + xOffset).coerceIn(14, 158 - sw), 99, p.accentSecondary, FONT_3X5)
+        }
+    }
+
+    private fun drawCornerBrackets(canvas: Canvas, l: Float, t: Float, r: Float, b: Float, len: Float, color: Int) {
+        val paint = Paint().apply { isAntiAlias = false; strokeWidth = 2f; this.color = color }
+        // Top-left
+        canvas.drawLine(l, t, l + len, t, paint); canvas.drawLine(l, t, l, t + len, paint)
+        // Top-right
+        canvas.drawLine(r - len, t, r, t, paint); canvas.drawLine(r, t, r, t + len, paint)
+        // Bottom-left
+        canvas.drawLine(l, b, l + len, b, paint); canvas.drawLine(l, b - len, l, b, paint)
+        // Bottom-right
+        canvas.drawLine(r - len, b, r, b, paint); canvas.drawLine(r, b - len, r, b, paint)
+    }
+
+    private fun drawPixelBox(canvas: Canvas, l: Int, t: Int, r: Int, b: Int, fill: Int, border: Int, corner: Int) {
+        val p = Paint().apply { isAntiAlias = false; style = Paint.Style.FILL }
+        p.color = fill
+        canvas.drawRect((l + 2).toFloat(), (t + 2).toFloat(), (r - 2).toFloat(), (b - 2).toFloat(), p)
+        p.color = border
+        canvas.drawRect((l + 2).toFloat(), t.toFloat(), (r - 2).toFloat(), (t + 2).toFloat(), p)
+        canvas.drawRect((l + 2).toFloat(), (b - 2).toFloat(), (r - 2).toFloat(), b.toFloat(), p)
+        canvas.drawRect(l.toFloat(), (t + 2).toFloat(), (l + 2).toFloat(), (b - 2).toFloat(), p)
+        canvas.drawRect((r - 2).toFloat(), (t + 2).toFloat(), r.toFloat(), (b - 2).toFloat(), p)
+        p.color = corner
+        canvas.drawRect((l + 2).toFloat(), (t + 2).toFloat(), (l + 5).toFloat(), (t + 5).toFloat(), p)
+        canvas.drawRect((r - 5).toFloat(), (t + 2).toFloat(), (r - 2).toFloat(), (t + 5).toFloat(), p)
+        canvas.drawRect((l + 2).toFloat(), (b - 5).toFloat(), (l + 5).toFloat(), (b - 2).toFloat(), p)
+        canvas.drawRect((r - 5).toFloat(), (b - 5).toFloat(), (r - 2).toFloat(), (b - 2).toFloat(), p)
     }
 
     private fun drawCenterCropPhoto(canvas: Canvas, src: Bitmap, dstW: Int, dstH: Int) {
@@ -475,116 +667,22 @@ object RetroLcdGenerator {
         canvas.drawBitmap(src, Rect(sx, sy, sx + sw, sy + sh), Rect(0, 0, dstW, dstH), paint)
     }
 
-    private fun drawLcdPanel(bmp: Bitmap, x0: Int, y0: Int, x1: Int, y1: Int, p: ThemePreset) {
-        val c = Canvas(bmp)
-        val paint = Paint().apply { isAntiAlias = false }
-        paint.color = CASE_BEVEL
-        c.drawRoundRect(RectF((x0 - 3).toFloat(), (y0 - 3).toFloat(), (x1 + 4).toFloat(), (y1 + 4).toFloat()), 12f, 12f, paint)
-        paint.color = CASE_GROOVE
-        c.drawRoundRect(RectF((x0 - 2).toFloat(), (y0 - 2).toFloat(), (x1 + 3).toFloat(), (y1 + 3).toFloat()), 11f, 11f, paint)
-        paint.color = p.lcdShad1
-        c.drawRoundRect(RectF(x0.toFloat(), y0.toFloat(), (x1 + 1).toFloat(), (y1 + 1).toFloat()), 9f, 9f, paint)
-        paint.color = p.lcdShad2
-        c.drawRoundRect(RectF((x0 + 2).toFloat(), (y0 + 2).toFloat(), (x1 + 1).toFloat(), (y1 + 1).toFloat()), 8f, 8f, paint)
-        paint.color = p.lcdBase
-        c.drawRoundRect(RectF((x0 + 4).toFloat(), (y0 + 4).toFloat(), x1.toFloat(), y1.toFloat()), 7f, 7f, paint)
-    }
-
-    private fun timeSegmentPolys(): Map<Char, List<Pair<Float, Float>>> {
-        val x0 = 2f; val x1 = 29f
-        val y0 = 3f; val ym = 37f; val y1 = 71f
-        val t = 6f; val h = 3f
-        return mapOf(
-            'A' to listOf(x0 + 2 to y0, x1 - 2 to y0, x1 - t - 1 to y0 + t, x0 + t + 1 to y0 + t),
-            'D' to listOf(x0 + t + 1 to y1 - t, x1 - t - 1 to y1 - t, x1 - 2 to y1, x0 + 2 to y1),
-            'G' to listOf(x0 + h + 1 to ym, x0 + t + 1 to ym - h, x1 - t - 1 to ym - h, x1 - h - 1 to ym, x1 - t - 1 to ym + h, x0 + t + 1 to ym + h),
-            'F' to listOf(x0 to y0 + 2, x0 + t to y0 + t + 2, x0 + t to ym - h - 2, x0 + h - 1 to ym - 1, x0 to ym - h),
-            'B' to listOf(x1 to y0 + 2, x1 to ym - h, x1 - h + 1 to ym - 1, x1 - t to ym - h - 2, x1 - t to y0 + t + 2),
-            'E' to listOf(x0 to ym + h, x0 + h - 1 to ym + 1, x0 + t to ym + h + 2, x0 + t to y1 - t - 2, x0 to y1 - 2),
-            'C' to listOf(x1 to ym + h, x1 to y1 - 2, x1 - t to y1 - t - 2, x1 - t to ym + h + 2, x1 - h + 1 to ym + 1),
-        )
-    }
-
-    private fun drawPoly(canvas: Canvas, pts: List<Pair<Float, Float>>, dx: Float, dy: Float, paint: Paint) {
-        val path = Path()
-        pts.forEachIndexed { idx, (px, py) ->
-            if (idx == 0) path.moveTo(px + dx, py + dy) else path.lineTo(px + dx, py + dy)
-        }
-        path.close()
-        canvas.drawPath(path, paint)
-    }
-
-    private fun renderTimeDigit(d: Int, color: Int, shadow: Int?, ghostAll: Boolean): Bitmap {
-        val bmp = Bitmap.createBitmap(32, 76, Bitmap.Config.ARGB_8888)
-        val c = Canvas(bmp)
-        val paint = Paint().apply { isAntiAlias = false; style = Paint.Style.FILL }
-        val segs = timeSegmentPolys()
-        val active = if (ghostAll) "ABCDEFG" else SEG_MAP[d]!!
-        if (shadow != null) {
-            paint.color = shadow
-            for (ch in active) drawPoly(c, segs[ch]!!, 2f, 2f, paint)
-        }
-        paint.color = color
-        for (ch in active) drawPoly(c, segs[ch]!!, 0f, 0f, paint)
-        return bmp
-    }
-
-    private fun renderStepsDigit(d: Int, color: Int, shadow: Int?, ghostAll: Boolean): Bitmap {
-        val bmp = Bitmap.createBitmap(12, 28, Bitmap.Config.ARGB_8888)
-        val active = if (ghostAll) "ABCDEFG" else SEG_MAP[d]!!
-        val map = mapOf(
-            'A' to ((2..8).map { it to 3 } + (3..7).map { it to 4 }),
-            'D' to ((3..7).map { it to 22 } + (2..8).map { it to 23 }),
-            'G' to ((3..7).map { it to 12 } + (2..8).map { it to 13 } + (3..7).map { it to 14 }),
-            'F' to ((4..11).map { 1 to it } + (5..11).map { 2 to it }),
-            'B' to ((4..11).map { 9 to it } + (5..11).map { 8 to it }),
-            'E' to ((15..22).map { 1 to it } + (15..21).map { 2 to it }),
-            'C' to ((15..22).map { 9 to it } + (15..21).map { 8 to it }),
-        )
-        val coords = HashSet<Pair<Int, Int>>()
-        for (ch in active) coords.addAll(map[ch]!!)
-        if (shadow != null) {
-            for ((x, y) in coords) if (x + 1 < 12 && y + 1 < 28) bmp.setPixel(x + 1, y + 1, shadow)
-        }
-        for ((x, y) in coords) bmp.setPixel(x, y, color)
-        return bmp
-    }
-
-    private fun renderDateDigit(d: Int, color: Int, shadow: Int?, ghostAll: Boolean): Bitmap {
-        val bmp = Bitmap.createBitmap(10, 14, Bitmap.Config.ARGB_8888)
-        val active = if (ghostAll) "ABCDEFG" else SEG_MAP[d]!!
-        val map = mapOf(
-            'A' to ((2..6).map { it to 1 } + (3..5).map { it to 2 }),
-            'D' to ((2..6).map { it to 11 } + (3..5).map { it to 10 }),
-            'G' to (2..6).map { it to 6 },
-            'F' to ((2..5).map { 1 to it } + (3..5).map { 2 to it }),
-            'B' to ((2..5).map { 7 to it } + (3..5).map { 6 to it }),
-            'E' to ((7..10).map { 1 to it } + (7..9).map { 2 to it }),
-            'C' to ((7..10).map { 7 to it } + (7..9).map { 6 to it }),
-        )
-        val coords = HashSet<Pair<Int, Int>>()
-        for (ch in active) coords.addAll(map[ch]!!)
-        if (shadow != null) {
-            for ((x, y) in coords) if (x + 1 < 10 && y + 1 < 14) bmp.setPixel(x + 1, y + 1, shadow)
-        }
-        for ((x, y) in coords) bmp.setPixel(x, y, color)
-        return bmp
-    }
-
-    private fun renderDateSlash(color: Int, shadow: Int): Bitmap {
+    private fun renderDateSlash(color: Int, shadow: Int?): Bitmap {
         val bmp = Bitmap.createBitmap(14, 14, Bitmap.Config.ARGB_8888)
         drawPixelText(bmp, "/", 4, 3, color, FONT_5X7, shadow = shadow)
         return bmp
     }
 
-    private fun renderBatteryIcon(level: Int, ink: Int, drop: Int, ghost: Int): Bitmap {
+    private fun renderBatteryIcon(theme: ThemeStyle, level: Int, ink: Int, drop: Int?, ghost: Int, accent: Int): Bitmap {
         val bmp = Bitmap.createBitmap(24, 14, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val paint = Paint().apply { isAntiAlias = false }
-        paint.style = Paint.Style.STROKE; paint.color = drop
-        c.drawRect(2f, 3f, 20f, 12f, paint)
-        paint.style = Paint.Style.FILL
-        c.drawRect(21f, 5f, 24f, 11f, paint)
+        if (drop != null) {
+            paint.style = Paint.Style.STROKE; paint.color = drop
+            c.drawRect(2f, 3f, 20f, 12f, paint)
+            paint.style = Paint.Style.FILL
+            c.drawRect(21f, 5f, 24f, 11f, paint)
+        }
         paint.style = Paint.Style.STROKE; paint.color = ink
         c.drawRect(1f, 2f, 19f, 11f, paint)
         paint.style = Paint.Style.FILL
@@ -593,7 +691,7 @@ object RetroLcdGenerator {
         val barsX = intArrayOf(3, 6, 9, 12, 15)
         paint.color = ghost
         for (bx in barsX) c.drawRect(bx.toFloat(), 4f, (bx + 2).toFloat(), 10f, paint)
-        paint.color = ink
+        paint.color = if (level <= 2 && theme != ThemeStyle.RETRO_LCD) accent else ink
         var col = 0
         for (bx in barsX) {
             for (dx in 0..1) {
@@ -604,25 +702,35 @@ object RetroLcdGenerator {
         return bmp
     }
 
-    private fun renderLabelSteps(ink: Int, drop: Int): Bitmap {
-        val bmp = Bitmap.createBitmap(50, 20, Bitmap.Config.ARGB_8888)
+    private fun renderLabel(
+        theme: ThemeStyle,
+        text: String,
+        w: Int,
+        h: Int,
+        y0: Int,
+        y1: Int,
+        ink: Int,
+        drop: Int?,
+        accent: Int,
+    ): Bitmap {
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val paint = Paint().apply { isAntiAlias = false; style = Paint.Style.STROKE }
-        paint.color = drop; c.drawRect(2f, 3f, 47f, 15f, paint)
-        paint.color = ink; c.drawRect(1f, 2f, 46f, 14f, paint)
-        val tw = textWidth("STEPS", FONT_5X7)
-        drawPixelText(bmp, "STEPS", 1 + (46 - tw) / 2, 5, ink, FONT_5X7, shadow = drop)
-        return bmp
-    }
-
-    private fun renderLabelKcal(ink: Int, drop: Int): Bitmap {
-        val bmp = Bitmap.createBitmap(36, 20, Bitmap.Config.ARGB_8888)
-        val c = Canvas(bmp)
-        val paint = Paint().apply { isAntiAlias = false; style = Paint.Style.STROKE }
-        paint.color = drop; c.drawRect(2f, 5f, 34f, 17f, paint)
-        paint.color = ink; c.drawRect(1f, 4f, 33f, 16f, paint)
-        val tw = textWidth("KCAL", FONT_5X7)
-        drawPixelText(bmp, "KCAL", 1 + (33 - tw) / 2, 7, ink, FONT_5X7, shadow = drop)
+        val showBox = theme != ThemeStyle.MINIMAL_NOTHING && theme != ThemeStyle.EINK_PAPER
+        if (showBox) {
+            if (drop != null) {
+                paint.color = drop
+                c.drawRect(2f, (y0 + 1).toFloat(), (w - 3).toFloat(), (y1 + 1).toFloat(), paint)
+            }
+            paint.color = if (theme == ThemeStyle.CYBER_HUD || theme == ThemeStyle.RACING_DASH) accent else ink
+            c.drawRect(1f, y0.toFloat(), (w - 4).toFloat(), y1.toFloat(), paint)
+        } else {
+            paint.style = Paint.Style.FILL
+            paint.color = accent
+            c.drawRect(1f, y1.toFloat(), (w - 4).toFloat(), (y1 + 1).toFloat(), paint)
+        }
+        val tw = textWidth(text, FONT_5X7)
+        drawPixelText(bmp, text, 1 + (w - 4 - tw) / 2, y0 + 3, ink, FONT_5X7, shadow = drop)
         return bmp
     }
 
