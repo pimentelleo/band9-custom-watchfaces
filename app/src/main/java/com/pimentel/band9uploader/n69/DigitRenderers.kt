@@ -591,19 +591,27 @@ object DigitRenderers {
                 path.lineTo(r, 28f); path.lineTo(l, 56f); path.lineTo(l, b); path.lineTo(r, b)
             }
             3 -> {
-                path.moveTo(l, t); path.lineTo(r, t); path.lineTo(r, m); path.lineTo(11f, m)
-                path.moveTo(r, m); path.lineTo(r, b); path.lineTo(l, b)
+                path.moveTo(l + 1f, 14f)
+                path.cubicTo(l + 2f, t, r, t, r, 19f)
+                path.cubicTo(r, 31f, 20f, m, 12f, m)
+                path.cubicTo(20f, m, r, 44f, r, 55f)
+                path.cubicTo(r, b, l + 2f, b, l + 1f, 60f)
             }
             4 -> {
                 path.moveTo(23f, b); path.lineTo(23f, t); path.lineTo(l, 48f); path.lineTo(r + 1f, 48f)
             }
             5 -> {
-                path.moveTo(r, t); path.lineTo(l, t); path.lineTo(l, 34f); path.lineTo(r - 4f, 34f)
-                path.cubicTo(r, 34f, r, b, r - 4f, b); path.lineTo(l, b)
+                path.moveTo(r, t); path.lineTo(l + 1f, t); path.lineTo(l, 34f)
+                path.lineTo(r - 6f, 34f)
+                path.cubicTo(r, 34f, r, 44f, r, 52f)
+                path.cubicTo(r, b, l + 4f, b, l, 62f)
             }
             6 -> {
-                path.moveTo(r, t); path.lineTo(l, t); path.lineTo(l, b)
-                path.addRoundRect(RectF(l, 35f, r, b), radius * 0.7f, radius * 0.7f, Path.Direction.CW)
+                // Smooth curved top arch descending into the bottom bowl (no flat top, no protruding leg!)
+                path.moveTo(r - 2f, 14f)
+                path.cubicTo(r - 4f, t, l, t, l, 26f)
+                path.lineTo(l, 52f)
+                path.addRoundRect(RectF(l, 35f, r, b), radius * 0.85f, radius * 0.85f, Path.Direction.CW)
             }
             7 -> {
                 path.moveTo(l, t); path.lineTo(r, t); path.lineTo(12f, b)
@@ -613,8 +621,11 @@ object DigitRenderers {
                 path.addRoundRect(RectF(l, m, r, b), radius * 0.75f, radius * 0.75f, Path.Direction.CW)
             }
             9 -> {
-                path.addRoundRect(RectF(l, t, r, 40f), radius * 0.7f, radius * 0.7f, Path.Direction.CW)
-                path.moveTo(r, 22f); path.lineTo(r, b); path.lineTo(l, b)
+                // Clean symmetric mirror of '6' (no protruding bottom-right corner!)
+                path.addRoundRect(RectF(l, t, r, 40f), radius * 0.85f, radius * 0.85f, Path.Direction.CW)
+                path.moveTo(r, 23f)
+                path.lineTo(r, 49f)
+                path.cubicTo(r, b, l + 4f, b, l + 2f, 61f)
             }
         }
         return path
