@@ -1,0 +1,503 @@
+package com.pimentel.band9uploader.service
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.bluetooth.BluetoothAdapter
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ServiceInfo
+import android.os.Binder
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
+import com.pimentel.band9uploader.MainActivity
+import com.pimentel.band9uploader.R
+import com.pimentel.band9uploader.features.AppPrefs
+import com.pimentel.band9uploader.features.CallMonitor
+import com.pimentel.band9uploader.features.MediaBridge
+import com.pimentel.band9uploader.features.PhoneFinder
+import com.pimentel.band9uploader.features.WeatherClient
+import com.pimentel.band9uploader.protocol.Band9BleClient
+import com.pimentel.band9uploader.protocol.XiaomiProto
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.Executors
+
+/**
+ * Ultra-low-power ForegroundService (connectedDevice) that owns the single BLE connection
+ * and event-driven bridges (notifications, calls, music, time, find-phone, weather).
+ *
+ * Battery guarantees:
+ * - ZERO WakeLocks
+ * - ZERO AlarmManager 64-second wake loops
+ * - ZERO GPS polling (Open-Meteo fixed city, manual or >=3h interval)
+ * - ZERO continuous health polling (on-demand only)
+ * - Reconnection delegated to Bluetooth hardware via autoConnect=true
+ */
+class Band9CompanionService : Service(), Band9BleClient.Listener {
+
+    interface UiObserver {
+        fun onServiceStateChanged()
+        fun onLogAppended(line: String)
+        fun onDeviceFound(device: Band9BleClient.DiscoveredDevice)
+        fun onUploadProgress(percent: Int, detail: String)
+        fun onUploadFinished(success: Boolean, message: String)
+    }
+
+    companion object {
+        private const val CHANNEL_STATUS = "band9_status"
+        private const val CHANNEL_FIND = "band9_find_phone"
+        private const val NOTIF_ID_STATUS = 1001
+        private const val NOTIF_ID_FIND = 1002
+        const val ACTION_DISCONNECT_STOP = "com.pimentel.band9uploader.ACTION_DISCONNECT_STOP"
+        const val ACTION_STOP_FIND = "com.pimentel.band9uploader.ACTION_STOP_FIND"
+
+        @Volatile
+        var instance: Band9CompanionService? = null
+            private set
+    }
+
+    inner class LocalBinder : Binder() {
+        fun service(): Band9CompanionService = this@Band9CompanionService
+    }
+
+    private val binder = LocalBinder()
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val weatherExecutor = Executors.newSingleThreadExecutor()
+    private val timeFmt = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
+
+    lateinit var prefs: AppPrefs
+        private set
+    lateinit var bleClient: Band9BleClient
+        private set
+    private lateinit var mediaBridge: MediaBridge
+    private lateinit var callMonitor: CallMonitor
+    private lateinit var phoneFinder: PhoneFinder
+
+    var uiObserver: UiObserver? = null
+
+    // Cached live state for instant UI hydration when Activity opens
+    var connectionState: Band9BleClient.State = Band9BleClient.State.DISCONNECTED
+        private set
+    var stateDetail: String = ""
+        private set
+    var batteryPercent: Int = -1
+        private set
+    var batteryChargeStatus: Int = 0
+        private set
+    var firmwareVersion: String = ""
+        private set
+    var deviceModel: String = ""
+        private set
+    var lastFitness: XiaomiProto.BasicFitnessData? = null
+        private set
+    var installedAlarms: List<XiaomiProto.BandAlarm> = emptyList()
+        private set
+    var maxAlarms: Int = 10
+        private set
+    var installedWatchfaces: List<XiaomiProto.InstalledWatchface> = emptyList()
+        private set
+    var lastMedia: MediaBridge.MediaSnapshot? = null
+        private set
+    var cachedWeather: XiaomiProto.WeatherSnapshot? = null
+        private set
+
+    private val logLines = ArrayDeque<String>()
+    private var weatherInFlight = false
+    private var receiversRegistered = false
+
+    private val systemReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            when (intent.action) {
+                Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_TIME_CHANGED -> {
+                    if (bleClient.isAuthenticated) bleClient.syncTime()
+                }
+                BluetoothAdapter.ACTION_STATE_CHANGED -> {
+                    val state = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)
+                    if (state == BluetoothAdapter.STATE_ON) {
+                        bleClient.onBluetoothEnabled()
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        instance = this
+        prefs = AppPrefs(this)
+        createNotificationChannels()
+
+        bleClient = Band9BleClient(applicationContext, this)
+        phoneFinder = PhoneFinder(this)
+        mediaBridge = MediaBridge(
+            context = this,
+            onStateChanged = { snap ->
+                lastMedia = snap
+                if (prefs.musicEnabled && bleClient.isAuthenticated) {
+                    bleClient.syncMediaInfo(snap)
+                }
+                notifyUiState()
+            },
+            onLog = { onLog(it) },
+        )
+        callMonitor = CallMonitor(
+            context = this,
+            onIncomingCall = { name, number ->
+                if (prefs.callsEnabled && bleClient.isAuthenticated) {
+                    bleClient.sendIncomingCall(name, number)
+                }
+            },
+            onCallEnded = {
+                if (prefs.callsEnabled && bleClient.isAuthenticated) {
+                    bleClient.sendCallEnded()
+                }
+            },
+            onLog = { onLog(it) },
+        )
+
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_TIMEZONE_CHANGED)
+            addAction(Intent.ACTION_TIME_CHANGED)
+            addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
+        }
+        ContextCompat.registerReceiver(this, systemReceiver, filter, ContextCompat.RECEIVER_EXPORTED)
+        receiversRegistered = true
+
+        mediaBridge.start()
+        callMonitor.start()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_DISCONNECT_STOP -> {
+                phoneFinder.stop()
+                bleClient.disconnect()
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            ACTION_STOP_FIND -> {
+                phoneFinder.stop()
+                cancelFindNotification()
+                return START_STICKY
+            }
+        }
+        promoteForegroundIfAllowed()
+        return START_STICKY
+    }
+
+    override fun onBind(intent: Intent?): IBinder = binder
+
+    override fun onDestroy() {
+        super.onDestroy()
+        if (instance === this) instance = null
+        phoneFinder.stop()
+        mediaBridge.stop()
+        callMonitor.stop()
+        if (receiversRegistered) {
+            try {
+                unregisterReceiver(systemReceiver)
+            } catch (_: Exception) {
+            }
+            receiversRegistered = false
+        }
+        bleClient.release()
+        weatherExecutor.shutdownNow()
+    }
+
+    fun startForegroundAndConnect(mac: String, authKey: String) {
+        prefs.mac = mac
+        prefs.authKey = authKey
+        if (prefs.backgroundServiceEnabled) {
+            ContextCompat.startForegroundService(this, Intent(this, Band9CompanionService::class.java))
+            promoteForegroundIfAllowed()
+        }
+        mediaBridge.start()
+        callMonitor.start()
+        bleClient.connect(mac, authKey, autoReconnect = prefs.backgroundServiceEnabled, passiveAutoConnect = false)
+    }
+
+    fun disconnectAndStopForeground() {
+        phoneFinder.stop()
+        bleClient.disconnect()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+    }
+
+    fun onNotificationListenerConnected() {
+        mainHandler.post {
+            mediaBridge.start()
+            mediaBridge.emitCurrent(force = true)
+        }
+    }
+
+    fun refreshPermissionsDependentBridges() {
+        mediaBridge.start()
+        callMonitor.start()
+    }
+
+    fun forwardNotification(uid: Int, packageName: String, appName: String, title: String, body: String, whenMs: Long, key: String?) {
+        if (!prefs.notificationsEnabled || !bleClient.isAuthenticated) return
+        bleClient.sendNotification(uid, packageName, appName, title, body, whenMs, key)
+    }
+
+    fun dismissNotificationOnWatch(uid: Int, packageName: String, key: String?) {
+        if (!prefs.notificationsEnabled || !bleClient.isAuthenticated) return
+        bleClient.dismissNotification(uid, packageName, key)
+    }
+
+    fun refreshWeatherNow(forceNetwork: Boolean = true) {
+        if (!prefs.hasWeatherCity()) {
+            onLog("Clima: escolha uma cidade primeiro na aba Recursos.")
+            return
+        }
+        val staleMs = maxOf(1, prefs.weatherAutoHours) * 3_600_000L
+        val cached = cachedWeather
+        if (!forceNetwork && cached != null && (System.currentTimeMillis() - prefs.lastWeatherFetchMs) < staleMs) {
+            if (bleClient.isAuthenticated) bleClient.sendWeather(cached)
+            return
+        }
+        if (weatherInFlight) return
+        weatherInFlight = true
+        val city = prefs.weatherCity
+        val lat = prefs.weatherLat
+        val lon = prefs.weatherLon
+        onLog("Consultando Open-Meteo para $city (sem GPS)...")
+        weatherExecutor.execute {
+            try {
+                val snap = WeatherClient.fetchWeather(city, lat, lon)
+                cachedWeather = snap
+                prefs.lastWeatherFetchMs = System.currentTimeMillis()
+                prefs.lastWeatherSummary = "${snap.cityName}: ${snap.tempC}°C · ${WeatherClient.wmoDescriptionPt(snap.conditionCode)} (${snap.humidityPct}%)"
+                mainHandler.post {
+                    weatherInFlight = false
+                    if (bleClient.isAuthenticated) {
+                        bleClient.sendWeather(snap)
+                    } else {
+                        onLog("Clima atualizado localmente (${prefs.lastWeatherSummary}); será enviado ao conectar.")
+                    }
+                    notifyUiState()
+                }
+            } catch (e: Exception) {
+                mainHandler.post {
+                    weatherInFlight = false
+                    onLog("Erro ao buscar clima: ${e.message}")
+                }
+            }
+        }
+    }
+
+    fun getLogText(): String = logLines.joinToString("\n")
+    fun clearLogs() = logLines.clear()
+
+    // =========================================================================
+    // Band9BleClient.Listener
+    // =========================================================================
+    override fun onLog(message: String) {
+        val line = "[${timeFmt.format(Date())}] $message"
+        logLines.addLast(line)
+        while (logLines.size > 250) logLines.removeFirst()
+        uiObserver?.onLogAppended(line)
+    }
+
+    override fun onStateChanged(state: Band9BleClient.State, detail: String) {
+        connectionState = state
+        stateDetail = detail
+        updateStatusNotification()
+        notifyUiState()
+
+        if (state == Band9BleClient.State.READY) {
+            // Single clean post-auth sync burst (event-driven, zero polling!)
+            bleClient.syncTime()
+            bleClient.requestBatteryAndInfo()
+            bleClient.requestBasicFitness()
+            bleClient.requestAlarms()
+            bleClient.requestWatchfaceList()
+            if (prefs.musicEnabled) mediaBridge.emitCurrent(force = true)
+            if (prefs.weatherEnabled && prefs.hasWeatherCity()) {
+                refreshWeatherNow(forceNetwork = false)
+            }
+        }
+    }
+
+    override fun onDeviceFound(device: Band9BleClient.DiscoveredDevice) {
+        uiObserver?.onDeviceFound(device)
+    }
+
+    override fun onBatteryUpdated(percent: Int, chargeStatus: Int) {
+        batteryPercent = percent
+        batteryChargeStatus = chargeStatus
+        updateStatusNotification()
+        notifyUiState()
+    }
+
+    override fun onDeviceInfoUpdated(firmware: String, model: String, serial: String) {
+        firmwareVersion = firmware
+        deviceModel = model
+        notifyUiState()
+    }
+
+    override fun onFitnessUpdated(data: XiaomiProto.BasicFitnessData) {
+        lastFitness = data
+        notifyUiState()
+    }
+
+    override fun onAlarmsUpdated(alarms: List<XiaomiProto.BandAlarm>, maxAlarms: Int) {
+        installedAlarms = alarms
+        this.maxAlarms = maxAlarms
+        notifyUiState()
+    }
+
+    override fun onWatchfacesUpdated(items: List<XiaomiProto.InstalledWatchface>) {
+        installedWatchfaces = items
+        notifyUiState()
+    }
+
+    override fun onUploadProgress(percent: Int, detail: String) {
+        uiObserver?.onUploadProgress(percent, detail)
+    }
+
+    override fun onUploadFinished(success: Boolean, message: String) {
+        uiObserver?.onUploadFinished(success, message)
+    }
+
+    override fun onWatchFindPhone(start: Boolean) {
+        if (start) {
+            phoneFinder.start()
+            showFindPhoneNotification()
+        } else {
+            phoneFinder.stop()
+            cancelFindNotification()
+        }
+    }
+
+    override fun onWatchMediaInfoRequested() {
+        if (prefs.musicEnabled) mediaBridge.emitCurrent(force = true)
+    }
+
+    override fun onWatchMediaControl(command: Int, volume: Int?) {
+        if (prefs.musicEnabled) mediaBridge.handleWatchControl(command, volume)
+    }
+
+    override fun onWatchCallAction(reject: Boolean) {
+        if (prefs.callsEnabled) callMonitor.handleWatchCallAction(reject)
+    }
+
+    override fun onWatchDismissNotifications(uids: List<Int>, keys: List<String>) {
+        Band9NotificationListener.instance?.dismissOnPhone(uids, keys)
+    }
+
+    override fun onWatchWeatherRequested() {
+        if (prefs.weatherEnabled && prefs.hasWeatherCity()) {
+            // Respect 30-min cache so opening weather repeatedly on the band doesn't spam network
+            val ageMs = System.currentTimeMillis() - prefs.lastWeatherFetchMs
+            refreshWeatherNow(forceNetwork = ageMs > 30 * 60_000L || cachedWeather == null)
+        }
+    }
+
+    // =========================================================================
+    // Notifications
+    // =========================================================================
+    private fun notifyUiState() {
+        uiObserver?.onServiceStateChanged()
+    }
+
+    private fun createNotificationChannels() {
+        val nm = getSystemService(NotificationManager::class.java) ?: return
+        val statusCh = NotificationChannel(
+            CHANNEL_STATUS,
+            "Conexão Band 9 Active",
+            NotificationManager.IMPORTANCE_MIN,
+        ).apply {
+            setShowBadge(false)
+            description = "Notificação silenciosa para manter a conexão BLE passiva."
+        }
+        val findCh = NotificationChannel(
+            CHANNEL_FIND,
+            "Encontrar celular",
+            NotificationManager.IMPORTANCE_HIGH,
+        )
+        nm.createNotificationChannel(statusCh)
+        nm.createNotificationChannel(findCh)
+    }
+
+    private fun buildStatusNotification(): Notification {
+        val openPi = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val stopPi = PendingIntent.getService(
+            this, 1, Intent(this, Band9CompanionService::class.java).setAction(ACTION_DISCONNECT_STOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val statusText = when (connectionState) {
+            Band9BleClient.State.READY -> {
+                if (batteryPercent >= 0) "Conectada · Bateria $batteryPercent%" else "Conectada e pronta"
+            }
+            Band9BleClient.State.UPLOADING -> "Enviando watchface..."
+            Band9BleClient.State.CONNECTING, Band9BleClient.State.AUTHENTICATING -> "Conectando na Band 9 Active..."
+            Band9BleClient.State.WAITING_RECONNECT -> "Aguardando pulseira por perto (modo passivo)"
+            Band9BleClient.State.DISCONNECTED -> "Desconectada"
+        }
+        return NotificationCompat.Builder(this, CHANNEL_STATUS)
+            .setSmallIcon(R.drawable.ic_launcher)
+            .setContentTitle("Band 9 Companion")
+            .setContentText(statusText)
+            .setOngoing(true)
+            .setSilent(true)
+            .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setContentIntent(openPi)
+            .addAction(0, "Desconectar", stopPi)
+            .build()
+    }
+
+    private fun promoteForegroundIfAllowed() {
+        if (!prefs.backgroundServiceEnabled) return
+        try {
+            val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+            } else {
+                0
+            }
+            ServiceCompat.startForeground(this, NOTIF_ID_STATUS, buildStatusNotification(), fgsType)
+        } catch (e: Exception) {
+            onLog("Aviso ForegroundService: ${e.message}")
+        }
+    }
+
+    private fun updateStatusNotification() {
+        if (!prefs.backgroundServiceEnabled) return
+        val nm = getSystemService(NotificationManager::class.java) ?: return
+        nm.notify(NOTIF_ID_STATUS, buildStatusNotification())
+    }
+
+    private fun showFindPhoneNotification() {
+        val stopPi = PendingIntent.getService(
+            this, 2, Intent(this, Band9CompanionService::class.java).setAction(ACTION_STOP_FIND),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val n = NotificationCompat.Builder(this, CHANNEL_FIND)
+            .setSmallIcon(R.drawable.ic_launcher)
+            .setContentTitle("Band 9 Active está procurando seu celular")
+            .setContentText("Toque para silenciar.")
+            .setAutoCancel(true)
+            .setContentIntent(stopPi)
+            .addAction(0, "Parar toque", stopPi)
+            .build()
+        getSystemService(NotificationManager::class.java)?.notify(NOTIF_ID_FIND, n)
+    }
+
+    private fun cancelFindNotification() {
+        getSystemService(NotificationManager::class.java)?.cancel(NOTIF_ID_FIND)
+    }
+}

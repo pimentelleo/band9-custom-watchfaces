@@ -3,26 +3,91 @@ package com.pimentel.band9uploader.protocol
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.GregorianCalendar
+import java.util.Locale
+import java.util.TimeZone
 
 /**
- * Minimal zero-dependency Protobuf wire codec for the exact subset of Xiaomi wear*.proto
- * needed for Band 9 Active auth, watchface listing/install/set/delete, and mass data upload.
+ * Minimal zero-dependency Protobuf wire codec for Xiaomi wear*.proto
+ * covering Auth, System (time/battery/info/find), WatchFace, Notification/Calls,
+ * Fitness (basic stats), Weather, Clock (alarms), Media, and Mass Data upload.
  */
 object XiaomiProto {
 
+    // WearPacket.Type
     const val TYPE_ACCOUNT = 1
+    const val TYPE_SYSTEM = 2
     const val TYPE_WATCH_FACE = 4
+    const val TYPE_NOTIFICATION = 7
+    const val TYPE_FITNESS = 8
+    const val TYPE_WEATHER = 10
+    const val TYPE_CLOCK = 17
+    const val TYPE_MEDIA = 18
     const val TYPE_MASS = 22
 
+    // Account IDs
     const val ACCOUNT_AUTH_VERIFY = 26
     const val ACCOUNT_AUTH_CONFIRM = 27
 
+    // System IDs
+    const val SYS_GET_DEVICE_STATUS = 1
+    const val SYS_GET_DEVICE_INFO = 2
+    const val SYS_SET_SYSTEM_TIME = 3
+    const val SYS_FIND_PHONE = 17
+    const val SYS_FIND_WEAR = 18
+    const val SYS_REPORT_BATTERY_STATUS = 97
+
+    // WatchFace IDs
     const val WF_GET_INSTALLED_LIST = 0
     const val WF_SET_WATCH_FACE = 1
     const val WF_REMOVE_WATCH_FACE = 2
     const val WF_PREPARE_INSTALL = 4
     const val WF_REPORT_INSTALL_RESULT = 5
 
+    // Notification IDs
+    const val NOTIF_ADD = 0
+    const val NOTIF_REMOVE = 1
+    const val NOTIF_HANG_UP = 2
+    const val NOTIF_CALL_MUTE = 5
+    const val NOTIF_OPEN = 8
+
+    // Fitness IDs
+    const val FITNESS_GET_BASIC_DATA = 44
+    const val FITNESS_REPORT_BASIC_DATA = 47
+
+    // Weather IDs
+    const val WEATHER_LATEST = 0
+    const val WEATHER_DAILY_FORECAST = 1
+    const val WEATHER_WEAR_REQUEST = 3
+    const val WEATHER_ADD_CITY_KEY = 7
+    const val WEATHER_SET_CONFIG = 10
+
+    // Clock (Alarm) IDs
+    const val CLOCK_GET_LIST = 0
+    const val CLOCK_ADD = 1
+    const val CLOCK_UPDATE = 2
+    const val CLOCK_REMOVE = 3
+
+    // Media IDs
+    const val MEDIA_WEAR_REQUEST = 0
+    const val MEDIA_SYNC_PLAYER_INFO = 1
+    const val MEDIA_CONTROL_PLAYER = 2
+
+    const val MEDIA_STATE_NONE = 0
+    const val MEDIA_STATE_PLAYING = 1
+    const val MEDIA_STATE_PAUSED = 2
+
+    const val MEDIA_CMD_PLAY = 0
+    const val MEDIA_CMD_PAUSE = 1
+    const val MEDIA_CMD_STOP = 2
+    const val MEDIA_CMD_PREV = 3
+    const val MEDIA_CMD_NEXT = 4
+    const val MEDIA_CMD_ADJUST_VOLUME = 5
+
+    // Mass Upload IDs
     const val MASS_PREPARE = 0
     const val MASS_DATA_TYPE_WATCHFACE = 16
 
@@ -36,7 +101,21 @@ object XiaomiProto {
             return this
         }
 
-        fun writeVarint(fieldNumber: Int, value: Int): Writer = writeVarint(fieldNumber, value.toLong() and 0xFFFFFFFFL)
+        fun writeVarint(fieldNumber: Int, value: Int): Writer =
+            writeVarint(fieldNumber, value.toLong() and 0xFFFFFFFFL)
+
+        /** Protobuf int32: negative values are sign-extended to 64-bit two's complement varint. */
+        fun writeInt32(fieldNumber: Int, value: Int): Writer =
+            writeVarint(fieldNumber, value.toLong())
+
+        /** Protobuf sint32: ZigZag encoded. */
+        fun writeSint32(fieldNumber: Int, value: Int): Writer {
+            val zigzag = ((value shl 1) xor (value shr 31)).toLong() and 0xFFFFFFFFL
+            return writeVarint(fieldNumber, zigzag)
+        }
+
+        fun writeBool(fieldNumber: Int, value: Boolean): Writer =
+            writeVarint(fieldNumber, if (value) 1L else 0L)
 
         fun writeFloat(fieldNumber: Int, value: Float): Writer {
             writeTag(fieldNumber, 5)
@@ -141,7 +220,9 @@ object XiaomiProto {
     private fun List<Field>.firstString(num: Int, default: String = ""): String =
         firstBytes(num)?.toString(Charsets.UTF_8) ?: default
 
-    // ----- Builders -----
+    // =========================================================================
+    // Builders — Auth
+    // =========================================================================
     fun buildAuthVerify(phoneNonce: ByteArray): ByteArray = Writer()
         .writeVarint(1, TYPE_ACCOUNT)
         .writeVarint(2, ACCOUNT_AUTH_VERIFY)
@@ -171,6 +252,367 @@ object XiaomiProto {
         }
         .toByteArray()
 
+    // =========================================================================
+    // Builders — System (Status, Info, Time, Find Wear)
+    // =========================================================================
+    fun buildGetDeviceStatus(): ByteArray = Writer()
+        .writeVarint(1, TYPE_SYSTEM)
+        .writeVarint(2, SYS_GET_DEVICE_STATUS)
+        .toByteArray()
+
+    fun buildGetDeviceInfo(): ByteArray = Writer()
+        .writeVarint(1, TYPE_SYSTEM)
+        .writeVarint(2, SYS_GET_DEVICE_INFO)
+        .toByteArray()
+
+    fun buildSetSystemTime(calendar: Calendar = GregorianCalendar.getInstance(), is12Hour: Boolean = false): ByteArray {
+        val tz = calendar.timeZone ?: TimeZone.getDefault()
+        val zoneOffset15Min = (calendar.get(Calendar.ZONE_OFFSET) / 1000 / 60) / 15
+        val dstOffset15Min = (calendar.get(Calendar.DST_OFFSET) / 1000 / 60) / 15
+
+        return Writer()
+            .writeVarint(1, TYPE_SYSTEM)
+            .writeVarint(2, SYS_SET_SYSTEM_TIME)
+            .writeMessage(4) {
+                writeMessage(4) { // SystemTime
+                    writeMessage(1) { // Date
+                        writeVarint(1, calendar.get(Calendar.YEAR))
+                        writeVarint(2, calendar.get(Calendar.MONTH) + 1)
+                        writeVarint(3, calendar.get(Calendar.DAY_OF_MONTH))
+                    }
+                    writeMessage(2) { // Time
+                        writeVarint(1, calendar.get(Calendar.HOUR_OF_DAY))
+                        writeVarint(2, calendar.get(Calendar.MINUTE))
+                        writeVarint(3, calendar.get(Calendar.SECOND))
+                        writeVarint(4, calendar.get(Calendar.MILLISECOND))
+                    }
+                    writeMessage(3) { // Timezone
+                        writeInt32(1, zoneOffset15Min)
+                        writeInt32(2, dstOffset15Min)
+                        writeString(3, tz.id)
+                    }
+                    writeBool(4, is12Hour)
+                }
+            }
+            .toByteArray()
+    }
+
+    fun buildFindWear(start: Boolean): ByteArray = Writer()
+        .writeVarint(1, TYPE_SYSTEM)
+        .writeVarint(2, SYS_FIND_WEAR)
+        .writeMessage(4) {
+            writeVarint(5, if (start) 0 else 1)
+        }
+        .toByteArray()
+
+    // =========================================================================
+    // Builders — Notifications & Calls (type=7)
+    // =========================================================================
+    private fun formatNotificationTimestamp(whenMs: Long): String {
+        val sdf = SimpleDateFormat("yyyyMMdd'T'HHmmss", Locale.ROOT)
+        return sdf.format(Date(whenMs))
+    }
+
+    fun buildAddNotification(
+        uid: Int,
+        packageName: String,
+        appName: String,
+        title: String,
+        text: String,
+        whenMs: Long,
+        key: String? = null,
+    ): ByteArray = Writer()
+        .writeVarint(1, TYPE_NOTIFICATION)
+        .writeVarint(2, NOTIF_ADD)
+        .writeMessage(9) {
+            writeMessage(3) { // NotifyData.List
+                writeMessage(1) { // NotifyData
+                    writeString(1, packageName)
+                    writeString(2, appName.ifBlank { packageName })
+                    writeString(3, title.take(120))
+                    writeString(4, "")
+                    writeString(5, text.take(400))
+                    writeString(6, formatNotificationTimestamp(whenMs))
+                    writeVarint(7, uid)
+                    if (!key.isNullOrEmpty()) {
+                        writeString(12, key)
+                        writeBool(13, true)
+                    }
+                }
+            }
+        }
+        .toByteArray()
+
+    fun buildRemoveNotification(uid: Int, packageName: String, key: String? = null): ByteArray = Writer()
+        .writeVarint(1, TYPE_NOTIFICATION)
+        .writeVarint(2, NOTIF_REMOVE)
+        .writeMessage(9) {
+            writeMessage(4) { // NotifyId.List
+                writeMessage(1) { // NotifyId
+                    writeVarint(1, uid)
+                    writeString(2, packageName)
+                    if (!key.isNullOrEmpty()) {
+                        writeString(4, key)
+                    }
+                }
+            }
+        }
+        .toByteArray()
+
+    fun buildIncomingCall(callerName: String, phoneNumber: String): ByteArray = Writer()
+        .writeVarint(1, TYPE_NOTIFICATION)
+        .writeVarint(2, NOTIF_ADD)
+        .writeMessage(9) {
+            writeMessage(3) {
+                writeMessage(1) {
+                    writeString(1, "phone")
+                    writeString(2, "phone")
+                    writeString(3, callerName.ifBlank { phoneNumber.ifBlank { "Chamada" } })
+                    writeString(4, "")
+                    writeString(5, phoneNumber.ifBlank { "?" })
+                    writeString(6, formatNotificationTimestamp(System.currentTimeMillis()))
+                    writeVarint(7, 0)
+                    writeVarint(8, 1) // CallType.INCOMING_CALL
+                    writeString(10, phoneNumber)
+                    writeBool(11, false)
+                }
+            }
+        }
+        .toByteArray()
+
+    fun buildEndCall(): ByteArray = buildRemoveNotification(uid = 0, packageName = "phone")
+
+    // =========================================================================
+    // Builders — Media / Music (type=18)
+    // =========================================================================
+    fun buildSyncPlayerInfo(
+        state: Int,
+        volumePercent: Int,
+        playerName: String,
+        title: String,
+        artist: String,
+        positionSec: Int = 0,
+        durationSec: Int = 0,
+    ): ByteArray = Writer()
+        .writeVarint(1, TYPE_MEDIA)
+        .writeVarint(2, MEDIA_SYNC_PLAYER_INFO)
+        .writeMessage(20) {
+            writeMessage(1) { // PlayerInfo
+                writeVarint(1, state)
+                writeVarint(2, volumePercent.coerceIn(0, 100))
+                if (state != MEDIA_STATE_NONE) {
+                    writeString(3, playerName.take(40))
+                    writeString(4, title.take(100))
+                    writeString(5, artist.take(80))
+                    if (positionSec >= 0) writeVarint(6, positionSec)
+                    if (durationSec > 0) writeVarint(7, durationSec)
+                }
+            }
+        }
+        .toByteArray()
+
+    // =========================================================================
+    // Builders — Alarms / Clock (type=17)
+    // =========================================================================
+    data class BandAlarm(
+        val id: Int,
+        val hour: Int,
+        val minute: Int,
+        val mode: Int,       // 0=ONCE, 1=EVERY_DAY, 4=MON_FRI, 5=CUSTOM
+        val weekDays: Int,   // bitmask Mon=1..Sun=64
+        val enabled: Boolean,
+        val label: String,
+    )
+
+    fun buildGetAlarms(): ByteArray = Writer()
+        .writeVarint(1, TYPE_CLOCK)
+        .writeVarint(2, CLOCK_GET_LIST)
+        .toByteArray()
+
+    fun buildAddAlarm(hour: Int, minute: Int, mode: Int, weekDays: Int, enabled: Boolean, label: String): ByteArray =
+        Writer()
+            .writeVarint(1, TYPE_CLOCK)
+            .writeVarint(2, CLOCK_ADD)
+            .writeMessage(19) {
+                writeMessage(2) { // ClockInfo.Data
+                    writeMessage(2) { // Time
+                        writeVarint(1, hour)
+                        writeVarint(2, minute)
+                    }
+                    writeVarint(3, mode)
+                    if (weekDays != 0) writeVarint(4, weekDays)
+                    writeBool(5, enabled)
+                    writeString(6, label.take(32))
+                }
+            }
+            .toByteArray()
+
+    fun buildUpdateAlarm(alarm: BandAlarm): ByteArray = Writer()
+        .writeVarint(1, TYPE_CLOCK)
+        .writeVarint(2, CLOCK_UPDATE)
+        .writeMessage(19) {
+            writeMessage(3) { // ClockInfo
+                writeVarint(1, alarm.id)
+                writeMessage(2) { // ClockInfo.Data
+                    writeMessage(2) { // Time
+                        writeVarint(1, alarm.hour)
+                        writeVarint(2, alarm.minute)
+                    }
+                    writeVarint(3, alarm.mode)
+                    if (alarm.weekDays != 0) writeVarint(4, alarm.weekDays)
+                    writeBool(5, alarm.enabled)
+                    writeString(6, alarm.label.take(32))
+                }
+            }
+        }
+        .toByteArray()
+
+    fun buildRemoveAlarm(id: Int): ByteArray = Writer()
+        .writeVarint(1, TYPE_CLOCK)
+        .writeVarint(2, CLOCK_REMOVE)
+        .writeMessage(19) {
+            writeVarint(4, id)
+        }
+        .toByteArray()
+
+    // =========================================================================
+    // Builders — Fitness / Health on-demand (type=8)
+    // =========================================================================
+    fun buildGetBasicFitnessData(): ByteArray = Writer()
+        .writeVarint(1, TYPE_FITNESS)
+        .writeVarint(2, FITNESS_GET_BASIC_DATA)
+        .toByteArray()
+
+    // =========================================================================
+    // Builders — Weather (type=10)
+    // =========================================================================
+    data class DailyWeatherDay(
+        val conditionCode: Int,
+        val minTempC: Int,
+        val maxTempC: Int,
+        val sunriseIso: String = "",
+        val sunsetIso: String = "",
+    )
+
+    data class WeatherSnapshot(
+        val cityName: String,
+        val pubTimeIso: String,
+        val conditionCode: Int,
+        val tempC: Int,
+        val humidityPct: Int,
+        val windBeaufort: Int,
+        val windDirDeg: Int,
+        val uvIndex: Int,
+        val pressurePa: Float,
+        val daily: List<DailyWeatherDay>,
+    )
+
+    fun locationKeyFor(cityName: String): String =
+        String.format(Locale.ROOT, "accu:%d", kotlin.math.abs(cityName.hashCode()) % 1_000_000)
+
+    fun buildWeatherConfigCelsius(): ByteArray = Writer()
+        .writeVarint(1, TYPE_WEATHER)
+        .writeVarint(2, WEATHER_SET_CONFIG)
+        .writeMessage(12) {
+            writeMessage(6) { // WeatherConfig
+                writeVarint(1, 1) // CENTIGRADE
+            }
+        }
+        .toByteArray()
+
+    fun buildWeatherAddLocation(cityName: String): ByteArray = Writer()
+        .writeVarint(1, TYPE_WEATHER)
+        .writeVarint(2, WEATHER_ADD_CITY_KEY)
+        .writeMessage(12) {
+            writeMessage(5) { // CityKey
+                writeString(1, locationKeyFor(cityName))
+                writeString(2, cityName)
+            }
+        }
+        .toByteArray()
+
+    fun buildWeatherLatest(w: WeatherSnapshot): ByteArray = Writer()
+        .writeVarint(1, TYPE_WEATHER)
+        .writeVarint(2, WEATHER_LATEST)
+        .writeMessage(12) {
+            writeMessage(1) { // WeatherLatest
+                writeMessage(1) { // WeatherId
+                    writeString(1, w.pubTimeIso)
+                    writeString(2, "")
+                    writeString(3, w.cityName)
+                    writeString(4, locationKeyFor(w.cityName))
+                    writeBool(5, true)
+                }
+                writeVarint(2, w.conditionCode.coerceIn(0, 33))
+                writeMessage(3) { // temperature
+                    writeString(1, "℃")
+                    writeInt32(2, w.tempC)
+                }
+                writeMessage(4) { // humidity
+                    writeString(1, "%")
+                    writeInt32(2, w.humidityPct)
+                }
+                writeMessage(5) { // wind
+                    writeString(1, w.windDirDeg.toString())
+                    writeInt32(2, w.windBeaufort)
+                }
+                writeMessage(6) { // uvindex
+                    writeString(1, "")
+                    writeInt32(2, w.uvIndex)
+                }
+                writeMessage(7) { // aqi
+                    writeString(1, "Good")
+                    writeInt32(2, 0)
+                }
+                writeMessage(8) { } // Alerts.List
+                writeFloat(9, w.pressurePa)
+            }
+        }
+        .toByteArray()
+
+    fun buildWeatherDailyForecast(w: WeatherSnapshot): ByteArray = Writer()
+        .writeVarint(1, TYPE_WEATHER)
+        .writeVarint(2, WEATHER_DAILY_FORECAST)
+        .writeMessage(12) {
+            writeMessage(2) { // WeatherForecast
+                writeMessage(1) { // WeatherId
+                    writeString(1, w.pubTimeIso)
+                    writeString(2, "")
+                    writeString(3, w.cityName)
+                    writeString(4, locationKeyFor(w.cityName))
+                    writeBool(5, true)
+                }
+                writeMessage(2) { // Data.List
+                    for (day in w.daily.take(7)) {
+                        writeMessage(1) {
+                            writeMessage(1) {
+                                writeString(1, "Good")
+                                writeInt32(2, 0)
+                            }
+                            writeMessage(2) { // weather RangeValue (sint32)
+                                val c = day.conditionCode.coerceIn(0, 33)
+                                writeSint32(1, c)
+                                writeSint32(2, c)
+                            }
+                            writeMessage(3) { // temperature RangeValue (from=max, to=min)
+                                writeSint32(1, day.maxTempC)
+                                writeSint32(2, day.minTempC)
+                            }
+                            writeString(4, "℃")
+                            writeMessage(5) {
+                                writeString(1, day.sunriseIso)
+                                writeString(2, day.sunsetIso)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .toByteArray()
+
+    // =========================================================================
+    // Builders — Watchface & Mass Upload (type=4, type=22)
+    // =========================================================================
     fun buildWatchfaceListRequest(): ByteArray = Writer()
         .writeVarint(1, TYPE_WATCH_FACE)
         .writeVarint(2, WF_GET_INSTALLED_LIST)
@@ -215,7 +657,9 @@ object XiaomiProto {
         }
         .toByteArray()
 
-    // ----- Parsed responses -----
+    // =========================================================================
+    // Parsed Incoming Responses
+    // =========================================================================
     data class InstalledWatchface(
         val id: String,
         val name: String,
@@ -223,13 +667,32 @@ object XiaomiProto {
         val canRemove: Boolean,
     )
 
+    data class BasicFitnessData(
+        val steps: Int,
+        val calories: Int,
+        val distanceMeters: Int,
+        val heartRate: Int,
+        val intensity: Int,
+        val validStand: Int,
+    )
+
     sealed class IncomingCommand {
         data class DeviceVerify(val deviceRandom: ByteArray, val deviceSign: ByteArray) : IncomingCommand()
         data class DeviceConfirm(val confirmed: Boolean) : IncomingCommand()
+        data class BatteryStatus(val percent: Int, val chargeStatus: Int) : IncomingCommand()
+        data class DeviceInfo(val serial: String, val firmware: String, val model: String) : IncomingCommand()
+        data class FindPhone(val start: Boolean) : IncomingCommand()
         data class WatchfaceList(val items: List<InstalledWatchface>) : IncomingCommand()
         data class WatchfacePrepareReply(val status: Int, val id: String?, val expectedSliceLen: Int?) : IncomingCommand()
         data class WatchfaceInstallResult(val id: String, val code: Int) : IncomingCommand()
         data class WatchfaceAck(val subtype: Int, val success: Boolean) : IncomingCommand()
+        data class WatchDismissNotifications(val uids: List<Int>, val keys: List<String>) : IncomingCommand()
+        data class WatchCallAction(val reject: Boolean) : IncomingCommand()
+        data object WatchMediaInfoRequest : IncomingCommand()
+        data class WatchMediaControl(val command: Int, val volume: Int?) : IncomingCommand()
+        data class AlarmList(val alarms: List<BandAlarm>, val maxAlarms: Int) : IncomingCommand()
+        data object WatchWeatherRequest : IncomingCommand()
+        data class FitnessBasic(val data: BasicFitnessData) : IncomingCommand()
         data class MassPrepareReply(val status: Int, val resumePos: Int, val chunkSize: Int) : IncomingCommand()
         data class Unknown(val type: Int, val subtype: Int, val errorCode: Int?) : IncomingCommand()
     }
@@ -272,20 +735,49 @@ object XiaomiProto {
                         val dv = parseFields(dvBytes)
                         val rand = dv.firstBytes(1)
                         val sign = dv.firstBytes(2)
-                        if (rand != null && sign != null) {
-                            return IncomingCommand.DeviceVerify(rand, sign)
-                        }
+                        if (rand != null && sign != null) return IncomingCommand.DeviceVerify(rand, sign)
                     }
                 } else if (subtype == ACCOUNT_AUTH_CONFIRM) {
                     val dcBytes = acc.firstBytes(33)
-                    val ok = if (dcBytes != null) {
-                        parseFields(dcBytes).firstVarint(1, 1) != 0
-                    } else {
-                        acc.firstVarint(3, 0) == 0 // no error_code
-                    }
+                    val ok = if (dcBytes != null) parseFields(dcBytes).firstVarint(1, 1) != 0 else acc.firstVarint(3, 0) == 0
                     return IncomingCommand.DeviceConfirm(ok)
                 }
             }
+
+            TYPE_SYSTEM -> {
+                val sysBytes = top.firstBytes(4) ?: return IncomingCommand.Unknown(type, subtype, topErr)
+                val sys = parseFields(sysBytes)
+                when (subtype) {
+                    SYS_GET_DEVICE_STATUS -> {
+                        val ds = sys.firstBytes(2)?.let { parseFields(it) }
+                        val bat = ds?.firstBytes(1)?.let { parseFields(it) }
+                        if (bat != null) {
+                            return IncomingCommand.BatteryStatus(bat.firstVarint(1, -1), bat.firstVarint(2, 0))
+                        }
+                    }
+                    SYS_REPORT_BATTERY_STATUS -> {
+                        val bat = sys.firstBytes(63)?.let { parseFields(it) }
+                        if (bat != null) {
+                            return IncomingCommand.BatteryStatus(bat.firstVarint(1, -1), bat.firstVarint(2, 0))
+                        }
+                    }
+                    SYS_GET_DEVICE_INFO -> {
+                        val di = sys.firstBytes(3)?.let { parseFields(it) }
+                        if (di != null) {
+                            return IncomingCommand.DeviceInfo(
+                                serial = di.firstString(1),
+                                firmware = di.firstString(2),
+                                model = di.firstString(4),
+                            )
+                        }
+                    }
+                    SYS_FIND_PHONE -> {
+                        val mode = sys.firstVarint(5, 0)
+                        return IncomingCommand.FindPhone(start = mode == 0)
+                    }
+                }
+            }
+
             TYPE_WATCH_FACE -> {
                 val wfBytes = top.firstBytes(6) ?: return IncomingCommand.Unknown(type, subtype, topErr)
                 val wf = parseFields(wfBytes)
@@ -315,25 +807,102 @@ object XiaomiProto {
                                 expectedSliceLen = r.firstOrNull { it.number == 4 }?.varint?.toInt(),
                             )
                         }
-                        val status = wf.firstVarint(5, -1)
-                        return IncomingCommand.WatchfacePrepareReply(status, null, null)
+                        return IncomingCommand.WatchfacePrepareReply(wf.firstVarint(5, -1), null, null)
                     }
                     WF_REPORT_INSTALL_RESULT -> {
                         val resBytes = wf.firstBytes(7)
                         if (resBytes != null) {
                             val r = parseFields(resBytes)
-                            return IncomingCommand.WatchfaceInstallResult(
-                                id = r.firstString(1),
-                                code = r.firstVarint(2, -1),
-                            )
+                            return IncomingCommand.WatchfaceInstallResult(r.firstString(1), r.firstVarint(2, -1))
                         }
                     }
                     WF_SET_WATCH_FACE, WF_REMOVE_WATCH_FACE -> {
-                        val ok = wf.firstVarint(4, 1) != 0
-                        return IncomingCommand.WatchfaceAck(subtype, ok)
+                        return IncomingCommand.WatchfaceAck(subtype, wf.firstVarint(4, 1) != 0)
                     }
                 }
             }
+
+            TYPE_NOTIFICATION -> {
+                when (subtype) {
+                    NOTIF_HANG_UP -> return IncomingCommand.WatchCallAction(reject = true)
+                    NOTIF_CALL_MUTE -> return IncomingCommand.WatchCallAction(reject = false)
+                    NOTIF_REMOVE -> {
+                        val nBytes = top.firstBytes(9) ?: return IncomingCommand.Unknown(type, subtype, topErr)
+                        val idListBytes = parseFields(nBytes).firstBytes(4) ?: return IncomingCommand.WatchDismissNotifications(emptyList(), emptyList())
+                        val uids = mutableListOf<Int>()
+                        val keys = mutableListOf<String>()
+                        for (f in parseFields(idListBytes).filter { it.number == 1 && it.bytes != null }) {
+                            val idf = parseFields(f.bytes!!)
+                            uids.add(idf.firstVarint(1, -1))
+                            val k = idf.firstString(4)
+                            if (k.isNotEmpty()) keys.add(k)
+                        }
+                        return IncomingCommand.WatchDismissNotifications(uids, keys)
+                    }
+                }
+            }
+
+            TYPE_MEDIA -> {
+                when (subtype) {
+                    MEDIA_WEAR_REQUEST -> return IncomingCommand.WatchMediaInfoRequest
+                    MEDIA_CONTROL_PLAYER -> {
+                        val mBytes = top.firstBytes(20) ?: return IncomingCommand.Unknown(type, subtype, topErr)
+                        val ctrlBytes = parseFields(mBytes).firstBytes(2) ?: return IncomingCommand.Unknown(type, subtype, topErr)
+                        val ctrl = parseFields(ctrlBytes)
+                        val cmdCode = ctrl.firstVarint(1, -1)
+                        val vol = ctrl.firstOrNull { it.number == 2 && it.wireType == 0 }?.varint?.toInt()
+                        return IncomingCommand.WatchMediaControl(cmdCode, vol)
+                    }
+                }
+            }
+
+            TYPE_CLOCK -> {
+                if (subtype == CLOCK_GET_LIST) {
+                    val cBytes = top.firstBytes(19) ?: return IncomingCommand.AlarmList(emptyList(), 10)
+                    val listBytes = parseFields(cBytes).firstBytes(1) ?: return IncomingCommand.AlarmList(emptyList(), 10)
+                    val listFields = parseFields(listBytes)
+                    val maxAlarms = listFields.firstVarint(2, 10)
+                    val alarms = listFields.filter { it.number == 1 && it.bytes != null }.mapNotNull { f ->
+                        val ci = parseFields(f.bytes!!)
+                        val id = ci.firstVarint(1, -1)
+                        val data = ci.firstBytes(2)?.let { parseFields(it) } ?: return@mapNotNull null
+                        val time = data.firstBytes(2)?.let { parseFields(it) } ?: return@mapNotNull null
+                        BandAlarm(
+                            id = id,
+                            hour = time.firstVarint(1, 0),
+                            minute = time.firstVarint(2, 0),
+                            mode = data.firstVarint(3, 0),
+                            weekDays = data.firstVarint(4, 0),
+                            enabled = data.firstVarint(5, 0) != 0,
+                            label = data.firstString(6),
+                        )
+                    }
+                    return IncomingCommand.AlarmList(alarms, maxAlarms)
+                }
+            }
+
+            TYPE_WEATHER -> {
+                if (subtype == WEATHER_WEAR_REQUEST) return IncomingCommand.WatchWeatherRequest
+            }
+
+            TYPE_FITNESS -> {
+                if (subtype == FITNESS_GET_BASIC_DATA || subtype == FITNESS_REPORT_BASIC_DATA) {
+                    val fBytes = top.firstBytes(10) ?: return IncomingCommand.Unknown(type, subtype, topErr)
+                    val bdBytes = parseFields(fBytes).firstBytes(39) ?: return IncomingCommand.Unknown(type, subtype, topErr)
+                    val bd = parseFields(bdBytes)
+                    return IncomingCommand.FitnessBasic(
+                        BasicFitnessData(
+                            steps = bd.firstVarint(1, 0),
+                            calories = bd.firstVarint(2, 0),
+                            distanceMeters = bd.firstVarint(3, 0),
+                            heartRate = bd.firstVarint(4, 0),
+                            intensity = bd.firstVarint(5, 0),
+                            validStand = bd.firstVarint(6, 0),
+                        )
+                    )
+                }
+            }
+
             TYPE_MASS -> {
                 val massBytes = top.firstBytes(24) ?: return IncomingCommand.Unknown(type, subtype, topErr)
                 val mass = parseFields(massBytes)

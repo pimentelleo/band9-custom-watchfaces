@@ -1,1 +1,1 @@
-Upload custom N69 watchfaces to Smart Band 9 Active via BLE, 100% offline.
+Ultra-light BLE companion & N69 watchface uploader for Smart Band 9 Active.

@@ -132,4 +132,68 @@ class ProtocolUnitTest {
         assertEquals(919191L, wf2.faceId)
         assertEquals("RetroLCD91", wf2.embeddedName)
     }
+
+    @Test
+    fun companionProtoEncodesTimeWeatherMediaAlarmsAndDecodesFitness() {
+        // 1. System time with negative Brazil timezone (-3h = -12 quarter-hours)
+        val cal = java.util.GregorianCalendar(java.util.TimeZone.getTimeZone("GMT-03:00")).apply {
+            set(2026, java.util.Calendar.DECEMBER, 4, 13, 15, 30)
+        }
+        val timeBytes = XiaomiProto.buildSetSystemTime(cal, is12Hour = false)
+        val top = XiaomiProto.parseFields(timeBytes)
+        assertEquals(XiaomiProto.TYPE_SYSTEM, top.first { it.number == 1 }.varint.toInt())
+        assertEquals(XiaomiProto.SYS_SET_SYSTEM_TIME, top.first { it.number == 2 }.varint.toInt())
+        val sysTime = XiaomiProto.parseFields(XiaomiProto.parseFields(top.first { it.number == 4 }.bytes!!).first { it.number == 4 }.bytes!!)
+        val tzFields = XiaomiProto.parseFields(sysTime.first { it.number == 3 }.bytes!!)
+        assertEquals(-12, tzFields.first { it.number == 1 }.varint.toInt())
+
+        // 2. Fitness basic data decode
+        val fitResp = XiaomiProto.Writer()
+            .writeVarint(1, XiaomiProto.TYPE_FITNESS)
+            .writeVarint(2, XiaomiProto.FITNESS_GET_BASIC_DATA)
+            .writeMessage(10) {
+                writeMessage(39) {
+                    writeVarint(1, 8420)
+                    writeVarint(2, 345)
+                    writeVarint(3, 6100)
+                    writeVarint(4, 72)
+                }
+            }
+            .toByteArray()
+        val parsedFit = XiaomiProto.parseWearPacket(fitResp) as XiaomiProto.IncomingCommand.FitnessBasic
+        assertEquals(8420, parsedFit.data.steps)
+        assertEquals(345, parsedFit.data.calories)
+        assertEquals(72, parsedFit.data.heartRate)
+
+        // 3. Media control from watch decode
+        val mediaCtrl = XiaomiProto.Writer()
+            .writeVarint(1, XiaomiProto.TYPE_MEDIA)
+            .writeVarint(2, XiaomiProto.MEDIA_CONTROL_PLAYER)
+            .writeMessage(20) {
+                writeMessage(2) {
+                    writeVarint(1, XiaomiProto.MEDIA_CMD_NEXT)
+                }
+            }
+            .toByteArray()
+        val parsedMedia = XiaomiProto.parseWearPacket(mediaCtrl) as XiaomiProto.IncomingCommand.WatchMediaControl
+        assertEquals(XiaomiProto.MEDIA_CMD_NEXT, parsedMedia.command)
+
+        // 4. Weather WMO mapping stays within Xiaomi safe range 0..33
+        assertEquals(0, com.pimentel.band9uploader.features.WeatherClient.wmoToXiaomi(0))
+        assertEquals(4, com.pimentel.band9uploader.features.WeatherClient.wmoToXiaomi(95))
+        val snap = XiaomiProto.WeatherSnapshot(
+            cityName = "Curitiba",
+            pubTimeIso = "2026-12-04T13:00:00",
+            conditionCode = 1,
+            tempC = 22,
+            humidityPct = 65,
+            windBeaufort = 2,
+            windDirDeg = 180,
+            uvIndex = 6,
+            pressurePa = 101300f,
+            daily = listOf(XiaomiProto.DailyWeatherDay(1, -2, 18, "06:00", "19:00")),
+        )
+        assertTrue(XiaomiProto.buildWeatherLatest(snap).size > 20)
+        assertTrue(XiaomiProto.buildWeatherDailyForecast(snap).size > 20)
+    }
 }

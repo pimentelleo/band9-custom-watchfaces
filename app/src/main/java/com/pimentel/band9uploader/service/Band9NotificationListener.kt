@@ -1,0 +1,129 @@
+package com.pimentel.band9uploader.service
+
+import android.app.Notification
+import android.content.ComponentName
+import android.content.Context
+import android.provider.Settings
+import android.service.notification.NotificationListenerService
+import android.service.notification.StatusBarNotification
+import com.pimentel.band9uploader.features.AppPrefs
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * 100% event-driven NotificationListenerService.
+ * Forwards ONLY user-selected app packages, skips ongoing/group-summary/progress spam,
+ * deduplicates identical notifications within 3s, and supports bi-directional dismiss.
+ */
+class Band9NotificationListener : NotificationListenerService() {
+
+    companion object {
+        @Volatile
+        var instance: Band9NotificationListener? = null
+            private set
+
+        fun isEnabled(context: Context): Boolean {
+            val flat = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners") ?: return false
+            val expected = ComponentName(context, Band9NotificationListener::class.java).flattenToString()
+            return flat.split(":").any { it.equals(expected, ignoreCase = true) }
+        }
+    }
+
+    private val recentDedup = ConcurrentHashMap<String, Long>()
+    private val keyToUid = ConcurrentHashMap<String, Int>()
+    private val uidToKey = ConcurrentHashMap<Int, String>()
+
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        instance = this
+        Band9CompanionService.instance?.onNotificationListenerConnected()
+    }
+
+    override fun onListenerDisconnected() {
+        super.onListenerDisconnected()
+        if (instance === this) instance = null
+    }
+
+    override fun onNotificationPosted(sbn: StatusBarNotification?) {
+        sbn ?: return
+        val pkg = sbn.packageName ?: return
+        if (pkg == packageName) return
+
+        val prefs = AppPrefs(this)
+        if (!prefs.notificationsEnabled) return
+        val allowed = prefs.allowedPackages
+        if (!allowed.contains(pkg)) return
+
+        val notif = sbn.notification ?: return
+        val flags = notif.flags
+        // Ignore ongoing (music players, downloads, VPN, foreground services) & group summaries
+        if ((flags and Notification.FLAG_ONGOING_EVENT) != 0) return
+        if ((flags and Notification.FLAG_GROUP_SUMMARY) != 0) return
+        if ((flags and Notification.FLAG_LOCAL_ONLY) != 0 && notif.extras?.getInt(Notification.EXTRA_PROGRESS_MAX, 0) ?: 0 > 0) return
+
+        val extras = notif.extras
+        val title = extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
+        val bigText = extras?.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.trim().orEmpty()
+        val shortText = extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
+        val body = bigText.ifBlank { shortText }
+
+        if (title.isBlank() && body.isBlank()) return
+
+        // Deduplicate rapid repeated updates (e.g., messaging apps updating badge twice in 500ms)
+        val now = System.currentTimeMillis()
+        val dedupKey = "$pkg|$title|$body"
+        val prev = recentDedup[dedupKey]
+        if (prev != null && now - prev < 3_000L) return
+        recentDedup[dedupKey] = now
+        if (recentDedup.size > 100) {
+            recentDedup.entries.removeIf { now - it.value > 15_000L }
+        }
+
+        val appName = resolveAppLabel(pkg)
+        val uid = (sbn.key.hashCode() and 0x7FFFFFFF).let { if (it == 0) 1 else it }
+        keyToUid[sbn.key] = uid
+        uidToKey[uid] = sbn.key
+
+        Band9CompanionService.instance?.forwardNotification(
+            uid = uid,
+            packageName = pkg,
+            appName = appName,
+            title = title.ifBlank { appName },
+            body = body.ifBlank { title },
+            whenMs = sbn.postTime.takeIf { it > 0 } ?: now,
+            key = sbn.key,
+        )
+    }
+
+    override fun onNotificationRemoved(sbn: StatusBarNotification?) {
+        sbn ?: return
+        val uid = keyToUid.remove(sbn.key) ?: return
+        uidToKey.remove(uid)
+        Band9CompanionService.instance?.dismissNotificationOnWatch(uid, sbn.packageName, sbn.key)
+    }
+
+    fun dismissOnPhone(uids: List<Int>, keys: List<String>) {
+        for (k in keys) {
+            try {
+                cancelNotification(k)
+            } catch (_: Exception) {
+            }
+        }
+        for (uid in uids) {
+            val k = uidToKey.remove(uid) ?: continue
+            keyToUid.remove(k)
+            try {
+                cancelNotification(k)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun resolveAppLabel(pkg: String): String {
+        return try {
+            val pm = packageManager
+            pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+        } catch (_: Exception) {
+            pkg
+        }
+    }
+}

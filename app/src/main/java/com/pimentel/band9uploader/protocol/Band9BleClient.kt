@@ -18,6 +18,8 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
 import android.os.ParcelUuid
+import android.util.Log
+import com.pimentel.band9uploader.features.MediaBridge
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.ArrayDeque
@@ -25,8 +27,12 @@ import java.util.Locale
 import java.util.UUID
 
 /**
- * Self-contained BLE V2 client for Xiaomi Smart Band 9 Active (Service 0xFE95, RX 005e, TX 005f).
- * Runs strictly while the user interacts with the Activity — zero background services or WakeLocks.
+ * Ultra-lean BLE V2 client for Xiaomi Smart Band 9 Active (Service 0xFE95, RX 005e, TX 005f).
+ *
+ * Battery efficiency guarantees:
+ * - Zero WakeLocks, zero AlarmManager Doze wakeups, zero polling loops.
+ * - Uses connectGatt(..., autoConnect = true) for passive hardware-managed reconnection when out of range.
+ * - Strictly event-driven GATT callbacks on a single HandlerThread.
  */
 @SuppressLint("MissingPermission")
 class Band9BleClient(
@@ -38,20 +44,31 @@ class Band9BleClient(
         val address: String,
         val rssi: Int,
         val isXiaomi: Boolean,
-        val sourceTag: String, // "Pareado", "Conectado", "Xiaomi BLE", "BLE"
+        val sourceTag: String,
     )
 
     interface Listener {
         fun onLog(message: String)
         fun onStateChanged(state: State, detail: String = "")
         fun onDeviceFound(device: DiscoveredDevice)
+        fun onBatteryUpdated(percent: Int, chargeStatus: Int)
+        fun onDeviceInfoUpdated(firmware: String, model: String, serial: String)
+        fun onFitnessUpdated(data: XiaomiProto.BasicFitnessData)
+        fun onAlarmsUpdated(alarms: List<XiaomiProto.BandAlarm>, maxAlarms: Int)
         fun onWatchfacesUpdated(items: List<XiaomiProto.InstalledWatchface>)
         fun onUploadProgress(percent: Int, detail: String)
         fun onUploadFinished(success: Boolean, message: String)
+        fun onWatchFindPhone(start: Boolean)
+        fun onWatchMediaInfoRequested()
+        fun onWatchMediaControl(command: Int, volume: Int?)
+        fun onWatchCallAction(reject: Boolean)
+        fun onWatchDismissNotifications(uids: List<Int>, keys: List<String>)
+        fun onWatchWeatherRequested()
     }
 
     enum class State {
         DISCONNECTED,
+        WAITING_RECONNECT,
         CONNECTING,
         AUTHENTICATING,
         READY,
@@ -59,6 +76,7 @@ class Band9BleClient(
     }
 
     companion object {
+        private const val TAG = "Band9Ble"
         val SERVICE_UUID: UUID = UUID.fromString("0000fe95-0000-1000-8000-00805f9b34fb")
         val RX_UUID: UUID = UUID.fromString("0000005e-0000-1000-8000-00805f9b34fb")
         val TX_UUID: UUID = UUID.fromString("0000005f-0000-1000-8000-00805f9b34fb")
@@ -89,17 +107,21 @@ class Band9BleClient(
     private var gattWriteInFlight = false
     private val writeTimeoutRunnable = Runnable {
         if (gattWriteInFlight) {
-            log("Timeout aguardando confirmação de escrita GATT; avançando fila.")
+            log("Timeout escrita GATT; avançando fila.")
             gattWriteInFlight = false
             drainGattWriteQueue()
         }
     }
 
     private var seqCounter = 0
+    private var targetMac: String? = null
     private var secretKey: ByteArray? = null
+    private var keepReconnecting = false
     private var phoneNonce: ByteArray? = null
     private var sessionKeys: XiaomiSessionKeys? = null
-    private var authenticated = false
+    @Volatile
+    var isAuthenticated = false
+        private set
     private var mtuHandled = false
 
     // Upload state
@@ -108,7 +130,7 @@ class Band9BleClient(
     private var uploadParts: List<ByteArray> = emptyList()
     private var nextPartIndex = 0
     private var totalPartsCount = 0
-    private var sentDataFrames = LinkedHashMap<Int, ByteArray>() // seq -> encoded packet for NACK retry
+    private var sentDataFrames = LinkedHashMap<Int, ByteArray>()
     private var unackedDataCount = 0
     private var uploadStartTimeMs = 0L
 
@@ -134,7 +156,6 @@ class Band9BleClient(
                 rec?.getManufacturerSpecificData(HUAMI_MANUFACTURER_ID) != null
             val isXiaomi = hasFe95Uuid || hasFe95Data || hasXiaomiMfg || looksLikeXiaomiName(rawName)
 
-            // Hide nameless non-Xiaomi beacons unless the user opted into showing all BLE devices
             if (!scanShowAll && !isXiaomi && rawName == null) return
 
             val displayName = rawName ?: if (isXiaomi) "Dispositivo Xiaomi BLE" else "(Sem nome)"
@@ -149,7 +170,6 @@ class Band9BleClient(
         }
     }
 
-    /** Immediately emits already-connected GATT and Android-bonded devices (even if not advertising!). */
     fun emitKnownDevices() {
         val btMgr = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager ?: return
         val adapter = btMgr.adapter ?: return
@@ -158,8 +178,7 @@ class Band9BleClient(
             for (dev in btMgr.getConnectedDevices(BluetoothProfile.GATT)) {
                 val addr = dev.address ?: continue
                 val name = dev.name?.takeIf { it.isNotBlank() } ?: "Conectado GATT"
-                val item = DiscoveredDevice(name, addr, 0, looksLikeXiaomiName(name), "Conectado agora")
-                mainHandler.post { listener.onDeviceFound(item) }
+                mainHandler.post { listener.onDeviceFound(DiscoveredDevice(name, addr, 0, looksLikeXiaomiName(name), "Conectado agora")) }
             }
         } catch (_: Exception) {
         }
@@ -168,8 +187,7 @@ class Band9BleClient(
             for (dev in adapter.bondedDevices.orEmpty()) {
                 val addr = dev.address ?: continue
                 val name = dev.name?.takeIf { it.isNotBlank() } ?: "Pareado"
-                val item = DiscoveredDevice(name, addr, -1, looksLikeXiaomiName(name), "Pareado no Android")
-                mainHandler.post { listener.onDeviceFound(item) }
+                mainHandler.post { listener.onDeviceFound(DiscoveredDevice(name, addr, -1, looksLikeXiaomiName(name), "Pareado no Android")) }
             }
         } catch (_: Exception) {
         }
@@ -178,28 +196,19 @@ class Band9BleClient(
     fun startScan(showAllBle: Boolean = false) {
         val adapter = bluetoothAdapter
         if (adapter == null || !adapter.isEnabled) {
-            log("Bluetooth desativado. Ative o Bluetooth e tente novamente.")
+            log("Bluetooth desativado.")
             return
         }
         stopScan()
         scanShowAll = showAllBle
-
-        // First surface bonded/connected devices immediately (a connected Band stops advertising!)
         emitKnownDevices()
 
-        val scanner = adapter.bluetoothLeScanner ?: run {
-            log("Scanner BLE indisponível.")
-            return
-        }
+        val scanner = adapter.bluetoothLeScanner ?: return
         val settings = ScanSettings.Builder()
             .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
             .build()
         isScanning = true
-        log(
-            if (showAllBle) "Buscando todos os dispositivos BLE próximos..."
-            else "Buscando dispositivos pareados/conectados e Xiaomi BLE (0xFE95 / 0x038F)..."
-        )
-        // Unfiltered hardware scan so we catch 0xFE95 Service Data + 0x038F Manufacturer Data too
+        log(if (showAllBle) "Buscando todos os dispositivos BLE..." else "Buscando dispositivos pareados/conectados e Xiaomi BLE...")
         scanner.startScan(null, settings, scanCallback)
         bleHandler.postDelayed({ stopScan() }, 15_000L)
     }
@@ -213,7 +222,7 @@ class Band9BleClient(
         }
     }
 
-    fun connect(macAddress: String, authKeyHex: String) {
+    fun connect(macAddress: String, authKeyHex: String, autoReconnect: Boolean = true, passiveAutoConnect: Boolean = false) {
         stopScan()
         val parsedKey = try {
             XiaomiCrypto.parseAuthKey(authKeyHex)
@@ -235,73 +244,169 @@ class Band9BleClient(
         }
 
         bleHandler.post {
-            disconnectInternal(notifyUi = false)
+            disconnectInternal(notifyUi = false, clearReconnect = false)
+            targetMac = cleanMac
             secretKey = parsedKey
-            authenticated = false
-            sessionKeys = null
-            mtuHandled = false
-            seqCounter = 0
-            maxWriteChunk = 20
-            streamDecoder.reset()
-            gattWriteQueue.clear()
-            gattWriteInFlight = false
-            clearUploadState()
-
-            setState(State.CONNECTING, cleanMac)
-            log("Conectando em $cleanMac (BLE)...")
-            val remote = adapter.getRemoteDevice(cleanMac)
-            gatt = remote.connectGatt(context, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
+            keepReconnecting = autoReconnect
+            openGatt(cleanMac, passiveAutoConnect)
         }
     }
 
+    private fun openGatt(cleanMac: String, autoConnect: Boolean) {
+        val adapter = bluetoothAdapter ?: return
+        if (!adapter.isEnabled) {
+            setState(State.DISCONNECTED, "Bluetooth desligado")
+            return
+        }
+        isAuthenticated = false
+        sessionKeys = null
+        mtuHandled = false
+        seqCounter = 0
+        maxWriteChunk = 20
+        streamDecoder.reset()
+        gattWriteQueue.clear()
+        gattWriteInFlight = false
+        clearUploadState()
+
+        if (autoConnect) {
+            setState(State.WAITING_RECONNECT, cleanMac)
+            log("Aguardando Band 9 Active por hardware BLE (autoConnect=true, 0% CPU em Doze)...")
+        } else {
+            setState(State.CONNECTING, cleanMac)
+            log("Conectando em $cleanMac (BLE)...")
+        }
+        val remote = adapter.getRemoteDevice(cleanMac)
+        gatt = remote.connectGatt(context, autoConnect, gattCallback, BluetoothDevice.TRANSPORT_LE)
+    }
+
     fun disconnect() {
-        bleHandler.post { disconnectInternal(notifyUi = true) }
+        bleHandler.post { disconnectInternal(notifyUi = true, clearReconnect = true) }
+    }
+
+    fun onBluetoothEnabled() {
+        bleHandler.post {
+            val mac = targetMac
+            if (keepReconnecting && mac != null && secretKey != null && gatt == null) {
+                log("Bluetooth religado — armando reconexão passiva (autoConnect=true)...")
+                openGatt(mac, autoConnect = true)
+            }
+        }
     }
 
     fun release() {
         stopScan()
         bleHandler.post {
-            disconnectInternal(notifyUi = false)
+            disconnectInternal(notifyUi = false, clearReconnect = true)
             bleThread.quitSafely()
         }
     }
 
-    fun requestWatchfaceList() {
-        bleHandler.post {
-            if (!authenticated) {
-                log("Conecte e autentique primeiro.")
-                return@post
+    // =========================================================================
+    // High-level Band 9 Active Commands
+    // =========================================================================
+    fun syncTime() = sendIfReady("Sincronizando hora e fuso...") {
+        sendEncryptedProto(XiaomiProto.buildSetSystemTime())
+    }
+
+    fun requestBatteryAndInfo() = sendIfReady(null) {
+        sendEncryptedProto(XiaomiProto.buildGetDeviceInfo())
+        sendEncryptedProto(XiaomiProto.buildGetDeviceStatus())
+    }
+
+    fun findBand(start: Boolean) = sendIfReady(if (start) "Vibrando pulseira (Encontrar)..." else "Parando busca na pulseira...") {
+        sendEncryptedProto(XiaomiProto.buildFindWear(start))
+    }
+
+    fun sendNotification(
+        uid: Int,
+        packageName: String,
+        appName: String,
+        title: String,
+        text: String,
+        whenMs: Long,
+        key: String?,
+    ) = sendIfReady("Notificação [$appName]: $title") {
+        sendEncryptedProto(XiaomiProto.buildAddNotification(uid, packageName, appName, title, text, whenMs, key))
+    }
+
+    fun dismissNotification(uid: Int, packageName: String, key: String?) = sendIfReady(null) {
+        sendEncryptedProto(XiaomiProto.buildRemoveNotification(uid, packageName, key))
+    }
+
+    fun sendIncomingCall(callerName: String, number: String) = sendIfReady("Chamada recebida: $callerName") {
+        sendEncryptedProto(XiaomiProto.buildIncomingCall(callerName, number))
+    }
+
+    fun sendCallEnded() = sendIfReady("Chamada encerrada na pulseira.") {
+        sendEncryptedProto(XiaomiProto.buildEndCall())
+    }
+
+    fun syncMediaInfo(snap: MediaBridge.MediaSnapshot) = sendIfReady(null) {
+        sendEncryptedProto(
+            XiaomiProto.buildSyncPlayerInfo(
+                state = snap.state,
+                volumePercent = snap.volumePercent,
+                playerName = snap.playerName,
+                title = snap.title,
+                artist = snap.artist,
+                positionSec = snap.positionSec,
+                durationSec = snap.durationSec,
+            )
+        )
+    }
+
+    fun requestAlarms() = sendIfReady(null) {
+        sendEncryptedProto(XiaomiProto.buildGetAlarms())
+    }
+
+    fun addAlarm(hour: Int, minute: Int, mode: Int, weekDays: Int, enabled: Boolean, label: String) =
+        sendIfReady("Adicionando alarme %02d:%02d...".format(hour, minute)) {
+            sendEncryptedProto(XiaomiProto.buildAddAlarm(hour, minute, mode, weekDays, enabled, label))
+            bleHandler.postDelayed({ if (isAuthenticated) sendEncryptedProto(XiaomiProto.buildGetAlarms()) }, 500L)
+        }
+
+    fun updateAlarm(alarm: XiaomiProto.BandAlarm) =
+        sendIfReady("Atualizando alarme #${alarm.id}...") {
+            sendEncryptedProto(XiaomiProto.buildUpdateAlarm(alarm))
+            bleHandler.postDelayed({ if (isAuthenticated) sendEncryptedProto(XiaomiProto.buildGetAlarms()) }, 500L)
+        }
+
+    fun deleteAlarm(id: Int) = sendIfReady("Removendo alarme #$id...") {
+        sendEncryptedProto(XiaomiProto.buildRemoveAlarm(id))
+        bleHandler.postDelayed({ if (isAuthenticated) sendEncryptedProto(XiaomiProto.buildGetAlarms()) }, 500L)
+    }
+
+    fun requestBasicFitness() = sendIfReady("Sincronizando passos/calorias/BPM...") {
+        sendEncryptedProto(XiaomiProto.buildGetBasicFitnessData())
+    }
+
+    fun sendWeather(snapshot: XiaomiProto.WeatherSnapshot) =
+        sendIfReady("Enviando clima (${snapshot.cityName}, ${snapshot.tempC}°C)...") {
+            sendEncryptedProto(XiaomiProto.buildWeatherConfigCelsius())
+            sendEncryptedProto(XiaomiProto.buildWeatherAddLocation(snapshot.cityName))
+            sendEncryptedProto(XiaomiProto.buildWeatherLatest(snapshot))
+            if (snapshot.daily.isNotEmpty()) {
+                sendEncryptedProto(XiaomiProto.buildWeatherDailyForecast(snapshot))
             }
-            log("Solicitando lista de watchfaces instaladas...")
-            sendEncryptedProto(XiaomiProto.buildWatchfaceListRequest())
         }
+
+    fun requestWatchfaceList() = sendIfReady(null) {
+        sendEncryptedProto(XiaomiProto.buildWatchfaceListRequest())
     }
 
-    fun activateWatchface(id: String) {
-        bleHandler.post {
-            if (!authenticated) return@post
-            log("Ativando watchface ID=$id...")
-            sendEncryptedProto(XiaomiProto.buildWatchfaceSet(id))
-            bleHandler.postDelayed({
-                if (authenticated) sendEncryptedProto(XiaomiProto.buildWatchfaceListRequest())
-            }, 600L)
-        }
+    fun activateWatchface(id: String) = sendIfReady("Ativando watchface ID=$id...") {
+        sendEncryptedProto(XiaomiProto.buildWatchfaceSet(id))
+        bleHandler.postDelayed({ if (isAuthenticated) sendEncryptedProto(XiaomiProto.buildWatchfaceListRequest()) }, 600L)
     }
 
-    fun deleteWatchface(id: String) {
-        bleHandler.post {
-            if (!authenticated) return@post
-            log("Removendo watchface ID=$id...")
-            sendEncryptedProto(XiaomiProto.buildWatchfaceDelete(id))
-            bleHandler.postDelayed({
-                if (authenticated) sendEncryptedProto(XiaomiProto.buildWatchfaceListRequest())
-            }, 700L)
-        }
+    fun deleteWatchface(id: String) = sendIfReady("Removendo watchface ID=$id...") {
+        sendEncryptedProto(XiaomiProto.buildWatchfaceDelete(id))
+        bleHandler.postDelayed({ if (isAuthenticated) sendEncryptedProto(XiaomiProto.buildWatchfaceListRequest()) }, 700L)
     }
 
     fun startWatchfaceUpload(faceId: String, binBytes: ByteArray) {
         bleHandler.post {
-            if (!authenticated) {
+            if (!isAuthenticated) {
                 log("Não autenticado. Conecte na Band 9 Active primeiro.")
                 return@post
             }
@@ -324,15 +429,29 @@ class Band9BleClient(
         }
     }
 
-    private fun disconnectInternal(notifyUi: Boolean) {
+    private inline fun sendIfReady(logMsg: String?, crossinline block: () -> Unit) {
+        bleHandler.post {
+            if (!isAuthenticated) return@post
+            if (logMsg != null) log(logMsg)
+            block()
+        }
+    }
+
+    // =========================================================================
+    // Internals — GATT & Protocol V2
+    // =========================================================================
+    private fun disconnectInternal(notifyUi: Boolean, clearReconnect: Boolean) {
         bleHandler.removeCallbacks(writeTimeoutRunnable)
         gattWriteQueue.clear()
         gattWriteInFlight = false
         clearUploadState()
-        authenticated = false
+        isAuthenticated = false
         sessionKeys = null
         rxChar = null
         txChar = null
+        if (clearReconnect) {
+            keepReconnecting = false
+        }
         gatt?.let { g ->
             try {
                 g.disconnect()
@@ -357,25 +476,39 @@ class Band9BleClient(
         unackedDataCount = 0
     }
 
+    private fun schedulePassiveReconnectIfWanted() {
+        val mac = targetMac
+        if (keepReconnecting && mac != null && secretKey != null) {
+            bleHandler.postDelayed({
+                if (keepReconnecting && gatt == null && bluetoothAdapter?.isEnabled == true) {
+                    openGatt(mac, autoConnect = true)
+                }
+            }, 2500L)
+        }
+    }
+
     private val gattCallback = object : BluetoothGattCallback() {
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
             bleHandler.post {
                 if (g != gatt) return@post
-                if (status != BluetoothGatt.GATT_SUCCESS) {
-                    log("Conexão encerrada com status GATT=$status (dica: force parada do Gadgetbridge/Notify se houver conflito).")
-                    disconnectInternal(notifyUi = true)
+                if (status != BluetoothGatt.GATT_SUCCESS && newState != BluetoothProfile.STATE_CONNECTED) {
+                    log("BLE desconectado (status=$status).")
+                    disconnectInternal(notifyUi = !keepReconnecting, clearReconnect = false)
+                    schedulePassiveReconnectIfWanted()
                     return@post
                 }
                 when (newState) {
                     BluetoothProfile.STATE_CONNECTED -> {
-                        log("GATT conectado! Aguardando descoberta de serviços...")
+                        log("GATT conectado! Descobrindo serviços...")
+                        setState(State.CONNECTING, "Serviços GATT...")
                         bleHandler.postDelayed({
                             if (gatt == g) g.discoverServices()
                         }, 350L)
                     }
                     BluetoothProfile.STATE_DISCONNECTED -> {
-                        log("Dispositivo desconectou.")
-                        disconnectInternal(notifyUi = true)
+                        log("Pulseira desconectou.")
+                        disconnectInternal(notifyUi = !keepReconnecting, clearReconnect = false)
+                        schedulePassiveReconnectIfWanted()
                     }
                 }
             }
@@ -385,30 +518,25 @@ class Band9BleClient(
             bleHandler.post {
                 if (g != gatt) return@post
                 if (status != BluetoothGatt.GATT_SUCCESS) {
-                    log("Falha ao descobrir serviços GATT (status=$status).")
-                    disconnectInternal(notifyUi = true)
+                    log("Falha discoverServices (status=$status).")
+                    disconnectInternal(notifyUi = !keepReconnecting, clearReconnect = false)
+                    schedulePassiveReconnectIfWanted()
                     return@post
                 }
                 val service = g.getService(SERVICE_UUID)
-                if (service == null) {
-                    log("Serviço Xiaomi 0xFE95 não encontrado neste dispositivo.")
-                    disconnectInternal(notifyUi = true)
-                    return@post
-                }
-                rxChar = service.getCharacteristic(RX_UUID)
-                txChar = service.getCharacteristic(TX_UUID)
+                rxChar = service?.getCharacteristic(RX_UUID)
+                txChar = service?.getCharacteristic(TX_UUID)
                 if (rxChar == null || txChar == null) {
-                    log("Características BLE V2 (005e/005f) não encontradas. Esta é mesmo uma Band 9 Active?")
-                    disconnectInternal(notifyUi = true)
+                    log("Serviço 0xFE95 / BLE V2 (005e/005f) não encontrado.")
+                    disconnectInternal(notifyUi = true, clearReconnect = true)
                     return@post
                 }
-                log("Serviço 0xFE95 / BLE V2 encontrado. Solicitando MTU 512...")
+                log("BLE V2 (005e/005f) encontrado. Negociando MTU 512...")
                 mtuHandled = false
                 g.requestMtu(512)
-                // Fallback in case Android stack doesn't emit onMtuChanged
                 bleHandler.postDelayed({
                     if (gatt == g && !mtuHandled) {
-                        log("MTU não retornou callback; prosseguindo com chunk padrão=$maxWriteChunk.")
+                        mtuHandled = true
                         enableNotifications(g)
                     }
                 }, 2000L)
@@ -420,9 +548,7 @@ class Band9BleClient(
                 if (g != gatt) return@post
                 if (status == BluetoothGatt.GATT_SUCCESS) {
                     maxWriteChunk = minOf(512, maxOf(20, mtu - 3))
-                    log("MTU negociado: $mtu (chunk BLE = $maxWriteChunk bytes)")
-                } else {
-                    log("Negociação de MTU falhou (status=$status), mantendo $maxWriteChunk bytes.")
+                    log("MTU=$mtu (chunk=$maxWriteChunk B)")
                 }
                 if (!mtuHandled) {
                     mtuHandled = true
@@ -435,14 +561,14 @@ class Band9BleClient(
             bleHandler.post {
                 if (g != gatt) return@post
                 if (status != BluetoothGatt.GATT_SUCCESS) {
-                    log("Falha ao habilitar notificações RX (status=$status).")
-                    disconnectInternal(notifyUi = true)
+                    log("Falha CCCD (status=$status).")
+                    disconnectInternal(notifyUi = !keepReconnecting, clearReconnect = false)
+                    schedulePassiveReconnectIfWanted()
                     return@post
                 }
-                setState(State.AUTHENTICATING, "Iniciando sessão V2...")
-                log("Notificações habilitadas. Enviando SESSION_CONFIG...")
-                val frame = XiaomiPacketV2.encodeSessionStartRequest(seq = 0)
-                enqueueBleFrame(frame)
+                setState(State.AUTHENTICATING, "Sessão V2...")
+                log("Notificações RX ativas. Enviando SESSION_CONFIG...")
+                enqueueBleFrame(XiaomiPacketV2.encodeSessionStartRequest(seq = 0))
             }
         }
 
@@ -451,9 +577,6 @@ class Band9BleClient(
                 if (g != gatt) return@post
                 bleHandler.removeCallbacks(writeTimeoutRunnable)
                 gattWriteInFlight = false
-                if (status != BluetoothGatt.GATT_SUCCESS) {
-                    log("Aviso: onCharacteristicWrite status=$status")
-                }
                 drainGattWriteQueue()
                 maybeSendMoreUploadParts()
             }
@@ -481,10 +604,9 @@ class Band9BleClient(
     private fun enableNotifications(g: BluetoothGatt) {
         val rx = rxChar ?: return
         g.setCharacteristicNotification(rx, true)
-        val cccd = rx.getDescriptor(CCCD_UUID)
-        if (cccd == null) {
-            log("Descriptor CCCD não encontrado em 005e.")
-            disconnectInternal(notifyUi = true)
+        val cccd = rx.getDescriptor(CCCD_UUID) ?: run {
+            log("CCCD ausente.")
+            disconnectInternal(notifyUi = true, clearReconnect = true)
             return
         }
         val ok = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -496,8 +618,9 @@ class Band9BleClient(
             g.writeDescriptor(cccd)
         }
         if (!ok) {
-            log("Falha ao solicitar escrita de CCCD.")
-            disconnectInternal(notifyUi = true)
+            log("Falha ao habilitar CCCD.")
+            disconnectInternal(notifyUi = !keepReconnecting, clearReconnect = false)
+            schedulePassiveReconnectIfWanted()
         }
     }
 
@@ -507,7 +630,7 @@ class Band9BleClient(
         for (pkt in packets) {
             when (pkt) {
                 is XiaomiPacketV2.Packet.SessionConfig -> {
-                    log("SESSION_CONFIG recebido (opcode=${pkt.opCode}, maxPkt=${pkt.maxPacketSize}, txWin=${pkt.txWin}). Iniciando Auth...")
+                    log("SESSION_CONFIG OK (maxPkt=${pkt.maxPacketSize}, txWin=${pkt.txWin}). Autenticando...")
                     startAuthHandshake()
                 }
                 is XiaomiPacketV2.Packet.Ack -> {
@@ -517,17 +640,16 @@ class Band9BleClient(
                     }
                 }
                 is XiaomiPacketV2.Packet.Nack -> {
-                    log("NACK recebido! Pulseira espera seq=${pkt.seq}. Retransmitindo pendentes...")
+                    log("NACK seq=${pkt.seq}; retransmitindo...")
                     retransmitFromSeq(pkt.seq)
                 }
                 is XiaomiPacketV2.Packet.Data -> {
-                    // Always ACK incoming data frames immediately
                     enqueueBleFrame(XiaomiPacketV2.encodeAck(pkt.seq))
                     if (pkt.channel == XiaomiPacketV2.CHANNEL_PROTOBUF) {
                         val plain = try {
                             pkt.decryptedPayload(sessionKeys)
                         } catch (e: Exception) {
-                            log("Erro ao descriptografar pacote seq=${pkt.seq}: ${e.message}")
+                            log("Erro decrypt seq=${pkt.seq}: ${e.message}")
                             continue
                         }
                         handleProtobufCommand(plain)
@@ -540,9 +662,8 @@ class Band9BleClient(
     private fun startAuthHandshake() {
         val nonce = XiaomiCrypto.randomNonce16()
         phoneNonce = nonce
-        val cmd = XiaomiProto.buildAuthVerify(nonce)
-        log("Auth passo 1: enviando phoneNonce...")
-        sendPlaintextProto(cmd)
+        log("Auth 1/2: enviando phoneNonce...")
+        sendPlaintextProto(XiaomiProto.buildAuthVerify(nonce))
     }
 
     private fun handleProtobufCommand(protoBytes: ByteArray) {
@@ -552,8 +673,8 @@ class Band9BleClient(
                 val pNonce = phoneNonce ?: return
                 val keys = XiaomiCrypto.deriveSessionKeys(key, pNonce, cmd.deviceRandom)
                 if (!XiaomiCrypto.verifyWatchHmac(keys, cmd.deviceRandom, pNonce, cmd.deviceSign)) {
-                    log("ERRO: HMAC da pulseira não bate! Verifique se a Auth Key (32 hex) está correta.")
-                    disconnectInternal(notifyUi = true)
+                    log("ERRO: HMAC inválido! Confira a Auth Key (32 hex).")
+                    disconnectInternal(notifyUi = true, clearReconnect = true)
                     return
                 }
                 sessionKeys = keys
@@ -561,73 +682,110 @@ class Band9BleClient(
                 val region = Locale.getDefault().language.take(2).uppercase(Locale.ROOT).ifEmpty { "BR" }
                 val companion = XiaomiProto.buildCompanionDevice(Build.VERSION.SDK_INT, Build.MODEL ?: "Android", region)
                 val encCompanion = XiaomiCrypto.encryptCompanionDevice(keys, companion)
-                log("Auth passo 2: HMAC verificado! Enviando AppConfirm...")
+                log("Auth 2/2: HMAC verificado! Enviando AppConfirm...")
                 sendPlaintextProto(XiaomiProto.buildAuthConfirm(appSign, encCompanion))
             }
 
             is XiaomiProto.IncomingCommand.DeviceConfirm -> {
                 if (!cmd.confirmed) {
-                    log("ERRO: Pulseira recusou Auth Confirm. Confira a Auth Key.")
-                    disconnectInternal(notifyUi = true)
+                    log("ERRO: Pulseira recusou Auth Confirm.")
+                    disconnectInternal(notifyUi = true, clearReconnect = true)
                     return
                 }
-                authenticated = true
-                setState(State.READY, "Autenticado")
-                log("Autenticado com sucesso na Band 9 Active! Buscando watchfaces...")
-                sendEncryptedProto(XiaomiProto.buildWatchfaceListRequest())
+                isAuthenticated = true
+                setState(State.READY, "Conectada")
+                log("Autenticado com sucesso na Band 9 Active!")
+            }
+
+            is XiaomiProto.IncomingCommand.BatteryStatus -> {
+                log("Bateria da pulseira: ${cmd.percent}% (status=${cmd.chargeStatus})")
+                mainHandler.post { listener.onBatteryUpdated(cmd.percent, cmd.chargeStatus) }
+            }
+
+            is XiaomiProto.IncomingCommand.DeviceInfo -> {
+                log("Dispositivo: ${cmd.model} · FW ${cmd.firmware}")
+                mainHandler.post { listener.onDeviceInfoUpdated(cmd.firmware, cmd.model, cmd.serial) }
+            }
+
+            is XiaomiProto.IncomingCommand.FindPhone -> {
+                log(if (cmd.start) "Pulseira acionou: Encontrar celular!" else "Pulseira parou: Encontrar celular.")
+                mainHandler.post { listener.onWatchFindPhone(cmd.start) }
+            }
+
+            is XiaomiProto.IncomingCommand.FitnessBasic -> {
+                val d = cmd.data
+                log("Saúde hoje: ${d.steps} passos · ${d.calories} kcal · ${d.distanceMeters}m · ${d.heartRate} bpm")
+                mainHandler.post { listener.onFitnessUpdated(d) }
+            }
+
+            is XiaomiProto.IncomingCommand.AlarmList -> {
+                log("Alarmes recebidos: ${cmd.alarms.size}/${cmd.maxAlarms}")
+                mainHandler.post { listener.onAlarmsUpdated(cmd.alarms, cmd.maxAlarms) }
+            }
+
+            is XiaomiProto.IncomingCommand.WatchMediaInfoRequest -> {
+                mainHandler.post { listener.onWatchMediaInfoRequested() }
+            }
+
+            is XiaomiProto.IncomingCommand.WatchMediaControl -> {
+                log("Comando de música da pulseira: cmd=${cmd.command}, vol=${cmd.volume}")
+                mainHandler.post { listener.onWatchMediaControl(cmd.command, cmd.volume) }
+            }
+
+            is XiaomiProto.IncomingCommand.WatchCallAction -> {
+                mainHandler.post { listener.onWatchCallAction(cmd.reject) }
+            }
+
+            is XiaomiProto.IncomingCommand.WatchDismissNotifications -> {
+                mainHandler.post { listener.onWatchDismissNotifications(cmd.uids, cmd.keys) }
+            }
+
+            is XiaomiProto.IncomingCommand.WatchWeatherRequest -> {
+                log("Pulseira pediu atualização de clima.")
+                mainHandler.post { listener.onWatchWeatherRequested() }
             }
 
             is XiaomiProto.IncomingCommand.WatchfaceList -> {
-                log("Watchfaces na pulseira: ${cmd.items.size} encontradas.")
+                log("Watchfaces: ${cmd.items.size} encontradas.")
                 mainHandler.post { listener.onWatchfacesUpdated(cmd.items) }
             }
 
             is XiaomiProto.IncomingCommand.WatchfacePrepareReply -> {
                 val bytes = pendingUploadBytes ?: return
-                log("Resposta PrepareInstall: ${XiaomiProto.prepareStatusName(cmd.status)}")
+                log("PrepareInstall: ${XiaomiProto.prepareStatusName(cmd.status)}")
                 if (cmd.status != 0) {
-                    val reason = XiaomiProto.prepareStatusName(cmd.status)
-                    finishUpload(false, "Pulseira recusou preparo: $reason")
+                    finishUpload(false, "Pulseira recusou preparo: ${XiaomiProto.prepareStatusName(cmd.status)}")
                     return
                 }
                 val md5 = XiaomiCrypto.md5(bytes)
-                log("Solicitando canal de dados (Mass Prepare, MD5=${XiaomiCrypto.toHex(md5, 8)})...")
-                sendEncryptedProto(
-                    XiaomiProto.buildMassPrepareRequest(
-                        XiaomiProto.MASS_DATA_TYPE_WATCHFACE,
-                        md5,
-                        bytes.size,
-                    )
-                )
+                sendEncryptedProto(XiaomiProto.buildMassPrepareRequest(XiaomiProto.MASS_DATA_TYPE_WATCHFACE, md5, bytes.size))
             }
 
             is XiaomiProto.IncomingCommand.MassPrepareReply -> {
                 val bytes = pendingUploadBytes ?: return
-                log("Resposta MassPrepare: ${XiaomiProto.prepareStatusName(cmd.status)}, resume=${cmd.resumePos}, slice=${cmd.chunkSize}")
+                log("MassPrepare: ${XiaomiProto.prepareStatusName(cmd.status)}, resume=${cmd.resumePos}, slice=${cmd.chunkSize}")
                 if (cmd.status != 0) {
-                    finishUpload(false, "Pulseira recusou Mass Upload: ${XiaomiProto.prepareStatusName(cmd.status)}")
+                    finishUpload(false, "Pulseira recusou upload: ${XiaomiProto.prepareStatusName(cmd.status)}")
                     return
                 }
                 prepareDataPartsAndStart(bytes, cmd.resumePos, cmd.chunkSize)
             }
 
             is XiaomiProto.IncomingCommand.WatchfaceInstallResult -> {
-                log("Resultado de instalação (ID=${cmd.id}): ${XiaomiProto.installResultName(cmd.code)}")
+                log("InstallResult (ID=${cmd.id}): ${XiaomiProto.installResultName(cmd.code)}")
                 val ok = cmd.code == 2 || cmd.code == 3
                 if (pendingUploadBytes != null || !ok) {
                     finishUpload(ok, XiaomiProto.installResultName(cmd.code))
                 }
-                if (ok) {
-                    sendEncryptedProto(XiaomiProto.buildWatchfaceListRequest())
-                }
+                if (ok) sendEncryptedProto(XiaomiProto.buildWatchfaceListRequest())
             }
 
             is XiaomiProto.IncomingCommand.WatchfaceAck -> {
-                log("ACK comando watchface subtype=${cmd.subtype}: ok=${cmd.success}")
+                log("Watchface ACK subtype=${cmd.subtype}: ok=${cmd.success}")
             }
 
             is XiaomiProto.IncomingCommand.Unknown -> {
-                log("Pacote protobuf ignorado: type=${cmd.type}, subtype=${cmd.subtype}, err=${cmd.errorCode}")
+                Log.d(TAG, "Unhandled packet type=${cmd.type} subtype=${cmd.subtype} err=${cmd.errorCode}")
             }
         }
     }
@@ -636,7 +794,6 @@ class Band9BleClient(
         val safeResume = resumePos.coerceIn(0, binBytes.size)
         val md5 = XiaomiCrypto.md5(binBytes)
 
-        // [0x00, TYPE_WATCHFACE(16), md5(16), totalSize(u32 LE), data[resume..]] + crc32(u32 LE)
         val remaining = binBytes.size - safeResume
         val buf1 = ByteBuffer.allocate(2 + 16 + 4 + remaining).order(ByteOrder.LITTLE_ENDIAN)
         buf1.put(0.toByte())
@@ -673,7 +830,7 @@ class Band9BleClient(
         nextPartIndex = 0
         sentDataFrames.clear()
         unackedDataCount = 0
-        log("Enviando $totalParts partes (${payload.size} bytes no canal DATA)...")
+        log("Enviando $totalParts partes (${payload.size} bytes)...")
         maybeSendMoreUploadParts()
     }
 
@@ -681,7 +838,6 @@ class Band9BleClient(
         val faceId = pendingUploadId ?: return
         if (uploadParts.isEmpty()) return
 
-        // Keep sliding window bounded so we don't overwhelm the ATS3085E BLE buffer
         while (nextPartIndex < totalPartsCount && unackedDataCount < MAX_IN_FLIGHT_DATA && gattWriteQueue.size < 16) {
             val partBytes = uploadParts[nextPartIndex]
             val seq = nextSeq()
@@ -702,43 +858,32 @@ class Band9BleClient(
             val kbSent = (pendingUploadBytes?.size ?: 0) * (nextPartIndex.toDouble() / totalPartsCount) / 1024.0
             val speed = kbSent / elapsedSec
             mainHandler.post {
-                listener.onUploadProgress(
-                    pct,
-                    String.format(Locale.ROOT, "Parte %d/%d (%.1f KB/s)", nextPartIndex, totalPartsCount, speed),
-                )
+                listener.onUploadProgress(pct, String.format(Locale.ROOT, "Parte %d/%d (%.1f KB/s)", nextPartIndex, totalPartsCount, speed))
             }
         }
 
-        // All parts sent and drained!
         if (nextPartIndex >= totalPartsCount && gattWriteQueue.isEmpty() && !gattWriteInFlight && sentDataFrames.isEmpty()) {
             log("Todas as $totalPartsCount partes confirmadas! Ativando watchface ID=$faceId...")
             sendEncryptedProto(XiaomiProto.buildWatchfaceSet(faceId))
             finishUpload(true, "Upload concluído! Watchface ID=$faceId enviada.")
             bleHandler.postDelayed({
-                if (authenticated) sendEncryptedProto(XiaomiProto.buildWatchfaceListRequest())
+                if (isAuthenticated) sendEncryptedProto(XiaomiProto.buildWatchfaceListRequest())
             }, 1200L)
         }
     }
 
     private fun retransmitFromSeq(expectedSeq: Int) {
-        // Drop anything older than expectedSeq, re-enqueue from expectedSeq onwards
         val keys = sentDataFrames.keys.toList()
         val idx = keys.indexOf(expectedSeq)
         if (idx < 0) return
-        for (i in 0 until idx) {
-            sentDataFrames.remove(keys[i])
-        }
+        for (i in 0 until idx) sentDataFrames.remove(keys[i])
         unackedDataCount = sentDataFrames.size
-        for (i in idx until keys.size) {
-            sentDataFrames[keys[i]]?.let { enqueueBleFrame(it) }
-        }
+        for (i in idx until keys.size) sentDataFrames[keys[i]]?.let { enqueueBleFrame(it) }
     }
 
     private fun finishUpload(success: Boolean, message: String) {
         clearUploadState()
-        if (authenticated) {
-            setState(State.READY, "Autenticado")
-        }
+        if (isAuthenticated) setState(State.READY, "Conectada")
         mainHandler.post {
             if (success) listener.onUploadProgress(100, "Concluído!")
             listener.onUploadFinished(success, message)
@@ -748,25 +893,15 @@ class Band9BleClient(
     private fun nextSeq(): Int = (seqCounter++) and 0xFF
 
     private fun sendPlaintextProto(protoBytes: ByteArray) {
-        val frame = XiaomiPacketV2.encodeDataPacket(
-            seq = nextSeq(),
-            channel = XiaomiPacketV2.CHANNEL_PROTOBUF,
-            encrypted = false,
-            payload = protoBytes,
-            keys = null,
+        enqueueBleFrame(
+            XiaomiPacketV2.encodeDataPacket(nextSeq(), XiaomiPacketV2.CHANNEL_PROTOBUF, false, protoBytes, null)
         )
-        enqueueBleFrame(frame)
     }
 
     private fun sendEncryptedProto(protoBytes: ByteArray) {
-        val frame = XiaomiPacketV2.encodeDataPacket(
-            seq = nextSeq(),
-            channel = XiaomiPacketV2.CHANNEL_PROTOBUF,
-            encrypted = true,
-            payload = protoBytes,
-            keys = sessionKeys,
+        enqueueBleFrame(
+            XiaomiPacketV2.encodeDataPacket(nextSeq(), XiaomiPacketV2.CHANNEL_PROTOBUF, true, protoBytes, sessionKeys)
         )
-        enqueueBleFrame(frame)
     }
 
     private fun enqueueBleFrame(frame: ByteArray) {
@@ -787,11 +922,7 @@ class Band9BleClient(
 
         gattWriteInFlight = true
         val useNoResp = (tx.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0
-        val writeType = if (useNoResp) {
-            BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
-        } else {
-            BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
-        }
+        val writeType = if (useNoResp) BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE else BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
 
         val started = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             g.writeCharacteristic(tx, nextChunk, writeType) == BluetoothGatt.GATT_SUCCESS
@@ -807,7 +938,7 @@ class Band9BleClient(
         if (started) {
             bleHandler.postDelayed(writeTimeoutRunnable, WRITE_TIMEOUT_MS)
         } else {
-            log("Falha ao iniciar writeCharacteristic (${nextChunk.size} bytes).")
+            log("Falha ao iniciar writeCharacteristic.")
             gattWriteInFlight = false
         }
     }
@@ -817,6 +948,7 @@ class Band9BleClient(
     }
 
     private fun log(msg: String) {
+        Log.d(TAG, msg)
         mainHandler.post { listener.onLog(msg) }
     }
 }
