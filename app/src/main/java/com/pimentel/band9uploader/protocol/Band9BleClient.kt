@@ -10,7 +10,6 @@ import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.bluetooth.le.ScanCallback
-import android.bluetooth.le.ScanFilter
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.Context
@@ -34,10 +33,18 @@ class Band9BleClient(
     private val context: Context,
     private val listener: Listener,
 ) {
+    data class DiscoveredDevice(
+        val name: String,
+        val address: String,
+        val rssi: Int,
+        val isXiaomi: Boolean,
+        val sourceTag: String, // "Pareado", "Conectado", "Xiaomi BLE", "BLE"
+    )
+
     interface Listener {
         fun onLog(message: String)
         fun onStateChanged(state: State, detail: String = "")
-        fun onDeviceFound(name: String, address: String, rssi: Int)
+        fun onDeviceFound(device: DiscoveredDevice)
         fun onWatchfacesUpdated(items: List<XiaomiProto.InstalledWatchface>)
         fun onUploadProgress(percent: Int, detail: String)
         fun onUploadFinished(success: Boolean, message: String)
@@ -59,6 +66,9 @@ class Band9BleClient(
 
         private const val MAX_IN_FLIGHT_DATA = 8
         private const val WRITE_TIMEOUT_MS = 4000L
+        private const val XIAOMI_MANUFACTURER_ID = 0x038F
+        private const val HUAMI_MANUFACTURER_ID = 0x0157
+        private val SERVICE_PARCEL_UUID = ParcelUuid(SERVICE_UUID)
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -103,12 +113,34 @@ class Band9BleClient(
     private var uploadStartTimeMs = 0L
 
     private var isScanning = false
+    private var scanShowAll = false
+
+    private fun looksLikeXiaomiName(name: String?): Boolean {
+        if (name.isNullOrBlank()) return false
+        val n = name.lowercase(Locale.ROOT)
+        return n.contains("band") || n.contains("xiaomi") || n.contains("redmi") || n.contains("mi smart") || n.contains("watch")
+    }
+
     private val scanCallback = object : ScanCallback() {
         override fun onScanResult(callbackType: Int, result: ScanResult) {
             val device = result.device ?: return
-            val name = result.scanRecord?.deviceName ?: device.name ?: "(Sem nome)"
             val addr = device.address ?: return
-            mainHandler.post { listener.onDeviceFound(name, addr, result.rssi) }
+            val rec = result.scanRecord
+            val rawName = rec?.deviceName?.takeIf { it.isNotBlank() } ?: device.name?.takeIf { it.isNotBlank() }
+
+            val hasFe95Uuid = rec?.serviceUuids?.contains(SERVICE_PARCEL_UUID) == true
+            val hasFe95Data = rec?.getServiceData(SERVICE_PARCEL_UUID) != null
+            val hasXiaomiMfg = rec?.getManufacturerSpecificData(XIAOMI_MANUFACTURER_ID) != null ||
+                rec?.getManufacturerSpecificData(HUAMI_MANUFACTURER_ID) != null
+            val isXiaomi = hasFe95Uuid || hasFe95Data || hasXiaomiMfg || looksLikeXiaomiName(rawName)
+
+            // Hide nameless non-Xiaomi beacons unless the user opted into showing all BLE devices
+            if (!scanShowAll && !isXiaomi && rawName == null) return
+
+            val displayName = rawName ?: if (isXiaomi) "Dispositivo Xiaomi BLE" else "(Sem nome)"
+            val tag = if (isXiaomi) "Xiaomi BLE" else "BLE"
+            val item = DiscoveredDevice(displayName, addr, result.rssi, isXiaomi, tag)
+            mainHandler.post { listener.onDeviceFound(item) }
         }
 
         override fun onScanFailed(errorCode: Int) {
@@ -117,29 +149,59 @@ class Band9BleClient(
         }
     }
 
-    fun startScan(filterXiaomiOnly: Boolean = true) {
+    /** Immediately emits already-connected GATT and Android-bonded devices (even if not advertising!). */
+    fun emitKnownDevices() {
+        val btMgr = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager ?: return
+        val adapter = btMgr.adapter ?: return
+
+        try {
+            for (dev in btMgr.getConnectedDevices(BluetoothProfile.GATT)) {
+                val addr = dev.address ?: continue
+                val name = dev.name?.takeIf { it.isNotBlank() } ?: "Conectado GATT"
+                val item = DiscoveredDevice(name, addr, 0, looksLikeXiaomiName(name), "Conectado agora")
+                mainHandler.post { listener.onDeviceFound(item) }
+            }
+        } catch (_: Exception) {
+        }
+
+        try {
+            for (dev in adapter.bondedDevices.orEmpty()) {
+                val addr = dev.address ?: continue
+                val name = dev.name?.takeIf { it.isNotBlank() } ?: "Pareado"
+                val item = DiscoveredDevice(name, addr, -1, looksLikeXiaomiName(name), "Pareado no Android")
+                mainHandler.post { listener.onDeviceFound(item) }
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    fun startScan(showAllBle: Boolean = false) {
         val adapter = bluetoothAdapter
         if (adapter == null || !adapter.isEnabled) {
             log("Bluetooth desativado. Ative o Bluetooth e tente novamente.")
             return
         }
         stopScan()
+        scanShowAll = showAllBle
+
+        // First surface bonded/connected devices immediately (a connected Band stops advertising!)
+        emitKnownDevices()
+
         val scanner = adapter.bluetoothLeScanner ?: run {
             log("Scanner BLE indisponível.")
             return
-        }
-        val filters = if (filterXiaomiOnly) {
-            listOf(ScanFilter.Builder().setServiceUuid(ParcelUuid(SERVICE_UUID)).build())
-        } else {
-            emptyList()
         }
         val settings = ScanSettings.Builder()
             .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
             .build()
         isScanning = true
-        log(if (filterXiaomiOnly) "Buscando dispositivos Xiaomi BLE (0xFE95)..." else "Buscando todos os dispositivos BLE...")
-        scanner.startScan(filters, settings, scanCallback)
-        bleHandler.postDelayed({ stopScan() }, 12_000L)
+        log(
+            if (showAllBle) "Buscando todos os dispositivos BLE próximos..."
+            else "Buscando dispositivos pareados/conectados e Xiaomi BLE (0xFE95 / 0x038F)..."
+        )
+        // Unfiltered hardware scan so we catch 0xFE95 Service Data + 0x038F Manufacturer Data too
+        scanner.startScan(null, settings, scanCallback)
+        bleHandler.postDelayed({ stopScan() }, 15_000L)
     }
 
     fun stopScan() {

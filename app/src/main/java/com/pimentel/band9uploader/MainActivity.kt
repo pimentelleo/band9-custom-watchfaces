@@ -57,8 +57,10 @@ class MainActivity : AppCompatActivity(), Band9BleClient.Listener {
     private lateinit var btnCopyLog: Button
     private lateinit var btnClearLog: Button
 
-    private val scannedDevices = LinkedHashMap<String, Pair<String, Int>>() // mac -> (name, rssi)
+    private val scannedDevices = LinkedHashMap<String, Band9BleClient.DiscoveredDevice>()
     private var scanDialog: AlertDialog? = null
+    private var scanDialogAdapter: android.widget.ArrayAdapter<String>? = null
+    private var displayedMacs: List<String> = emptyList()
     private var selectedWatchface: N69Watchface? = null
     private var currentState = Band9BleClient.State.DISCONNECTED
 
@@ -117,8 +119,8 @@ class MainActivity : AppCompatActivity(), Band9BleClient.Listener {
         btnScan.setOnClickListener {
             if (!ensureBlePermissions()) return@setOnClickListener
             scannedDevices.clear()
-            bleClient.startScan(filterXiaomiOnly = true)
             showScanDialog()
+            bleClient.startScan(showAllBle = false)
         }
 
         btnConnect.setOnClickListener {
@@ -218,27 +220,54 @@ class MainActivity : AppCompatActivity(), Band9BleClient.Listener {
         return uri.lastPathSegment
     }
 
+    private fun sortedDevices(): List<Band9BleClient.DiscoveredDevice> {
+        return scannedDevices.values.sortedWith(
+            compareByDescending<Band9BleClient.DiscoveredDevice> { it.isXiaomi }
+                .thenByDescending { it.sourceTag == "Conectado agora" }
+                .thenByDescending { it.sourceTag == "Pareado no Android" }
+                .thenByDescending { it.rssi }
+        )
+    }
+
+    private fun refreshScanDialogList() {
+        val adapter = scanDialogAdapter ?: return
+        val sorted = sortedDevices()
+        displayedMacs = sorted.map { it.address }
+        adapter.clear()
+        if (sorted.isEmpty()) {
+            adapter.add("Procurando Band 9 Active...\n(Se ela estiver conectada em outro app, desconecte primeiro)")
+        } else {
+            for (d in sorted) {
+                val star = if (d.isXiaomi) "★ " else ""
+                val rssiStr = if (d.rssi < -1) " · ${d.rssi} dBm" else ""
+                adapter.add("$star${d.name}  [${d.sourceTag}]\n${d.address}$rssiStr")
+            }
+        }
+        adapter.notifyDataSetChanged()
+    }
+
     private fun showScanDialog() {
         scanDialog?.dismiss()
-        val items = scannedDevices.entries.map { (mac, info) -> "${info.first}\n$mac (${info.second} dBm)" }
-        val display = if (items.isEmpty()) arrayOf("Procurando Band 9 Active próxima...") else items.toTypedArray()
+        val adapter = android.widget.ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, mutableListOf())
+        scanDialogAdapter = adapter
+        refreshScanDialogList()
 
         scanDialog = AlertDialog.Builder(this)
-            .setTitle("Dispositivos BLE encontrados")
-            .setItems(display) { _, which ->
-                val keys = scannedDevices.keys.toList()
-                if (which in keys.indices) {
-                    val chosenMac = keys[which]
+            .setTitle("Escolher Band 9 Active")
+            .setAdapter(adapter) { _, which ->
+                if (which in displayedMacs.indices) {
+                    val chosenMac = displayedMacs[which]
+                    val chosen = scannedDevices[chosenMac]
                     etMac.setText(chosenMac)
                     prefs.edit().putString("mac", chosenMac).apply()
                     bleClient.stopScan()
-                    onLog("Selecionado: ${scannedDevices[chosenMac]?.first} ($chosenMac)")
+                    onLog("Selecionado: ${chosen?.name ?: chosenMac} ($chosenMac)")
                 }
             }
-            .setNeutralButton("Buscar todos BLE") { _, _ ->
+            .setNeutralButton("Mostrar todos BLE") { _, _ ->
                 scannedDevices.clear()
-                bleClient.startScan(filterXiaomiOnly = false)
                 showScanDialog()
+                bleClient.startScan(showAllBle = true)
             }
             .setNegativeButton("Fechar") { _, _ -> bleClient.stopScan() }
             .setOnCancelListener { bleClient.stopScan() }
@@ -299,11 +328,33 @@ class MainActivity : AppCompatActivity(), Band9BleClient.Listener {
         updateButtons()
     }
 
-    override fun onDeviceFound(name: String, address: String, rssi: Int) {
-        val isNew = !scannedDevices.containsKey(address)
-        scannedDevices[address] = name to rssi
-        if (isNew && scanDialog?.isShowing == true) {
-            showScanDialog()
+    override fun onDeviceFound(device: Band9BleClient.DiscoveredDevice) {
+        val prev = scannedDevices[device.address]
+        val merged = if (prev == null) {
+            device
+        } else {
+            val betterName = when {
+                !device.name.startsWith("(") && !device.name.startsWith("Dispositivo ") -> device.name
+                else -> prev.name
+            }
+            val betterTag = when {
+                prev.sourceTag == "Conectado agora" || device.sourceTag == "Conectado agora" -> "Conectado agora"
+                prev.sourceTag == "Pareado no Android" || device.sourceTag == "Pareado no Android" -> "Pareado no Android"
+                prev.isXiaomi || device.isXiaomi -> "Xiaomi BLE"
+                else -> device.sourceTag
+            }
+            val betterRssi = if (device.rssi < -1) device.rssi else prev.rssi
+            Band9BleClient.DiscoveredDevice(
+                name = betterName,
+                address = device.address,
+                rssi = betterRssi,
+                isXiaomi = prev.isXiaomi || device.isXiaomi,
+                sourceTag = betterTag,
+            )
+        }
+        scannedDevices[device.address] = merged
+        if (scanDialog?.isShowing == true) {
+            refreshScanDialogList()
         }
     }
 
