@@ -1,0 +1,1 @@
+Envie watchfaces N69 para a Smart Band 9 Active via BLE, 100% offline.

@@ -1,0 +1,5 @@
+Versão inicial:
+- Busca BLE V2, conexão e handshake com Auth Key na Smart Band 9 Active
+- Parser e patcher de Face ID para watchfaces N69 (.bin, CD AB 34 12)
+- Envio em blocos com barra de progresso e retransmissão em caso de NACK
+- Lista, ativação e remoção de watchfaces instaladas na pulseira

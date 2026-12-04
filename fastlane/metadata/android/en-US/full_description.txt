@@ -1,0 +1,11 @@
+A lightweight, open-source Android utility built specifically to upload custom N69 (.bin) watchfaces directly to the Smart Band 9 Active over Bluetooth Low Energy — without the official vendor app and without background battery drain.
+
+Features:
+• Direct BLE V2 protocol (service 0xFE95) with HMAC-SHA256 + AES-CCM + AES-CTR authentication using your 32-hex Auth Key
+• Native support for Smart Band 9 Active N69 watchfaces (CD AB 34 12 container, e.g. built with n69face-editor)
+• Built-in Face ID patcher (offset 0x74) to generate a unique ID and avoid cached-face collisions on the band
+• List, activate, and remove installed watchfaces right from the app
+• Live BLE protocol log for easy troubleshooting
+• Zero INTERNET permission, zero background services, zero WakeLocks, zero trackers
+
+Unofficial community project, not affiliated with Xiaomi. Use at your own risk.

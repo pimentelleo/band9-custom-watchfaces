@@ -1,0 +1,5 @@
+Initial release:
+- BLE V2 scan, connect, and Auth Key handshake for Smart Band 9 Active
+- N69 watchface (.bin, CD AB 34 12) parser and Face ID patcher
+- Chunked watchface upload with progress and NACK retry
+- Installed watchface listing, activation, and removal
