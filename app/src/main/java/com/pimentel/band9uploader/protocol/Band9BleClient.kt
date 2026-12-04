@@ -526,12 +526,16 @@ class Band9BleClient(
     }
 
     fun sendWeather(snapshot: XiaomiProto.WeatherSnapshot) =
-        sendIfReady("Enviando clima (${snapshot.cityName}, ${snapshot.tempC}°C)...") {
+        sendIfReady("Enviando clima (${snapshot.cityName}, ${snapshot.tempC}°C, ${snapshot.pubTimeIso})...") {
             sendEncryptedProto(XiaomiProto.buildWeatherConfigCelsius())
             sendEncryptedProto(XiaomiProto.buildWeatherAddLocation(snapshot.cityName))
+            sendEncryptedProto(XiaomiProto.buildWeatherSetLocations(snapshot.cityName))
             sendEncryptedProto(XiaomiProto.buildWeatherLatest(snapshot))
             if (snapshot.daily.isNotEmpty()) {
                 sendEncryptedProto(XiaomiProto.buildWeatherDailyForecast(snapshot))
+            }
+            if (snapshot.hourly.isNotEmpty()) {
+                sendEncryptedProto(XiaomiProto.buildWeatherHourlyForecast(snapshot))
             }
         }
 

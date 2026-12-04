@@ -61,7 +61,9 @@ object XiaomiProto {
     // Weather IDs
     const val WEATHER_LATEST = 0
     const val WEATHER_DAILY_FORECAST = 1
+    const val WEATHER_HOURLY_FORECAST = 2
     const val WEATHER_WEAR_REQUEST = 3
+    const val WEATHER_SET_LOCATIONS = 6
     const val WEATHER_ADD_CITY_KEY = 7
     const val WEATHER_SET_CONFIG = 10
 
@@ -494,6 +496,13 @@ object XiaomiProto {
         val sunsetIso: String = "",
     )
 
+    data class HourlyWeatherItem(
+        val conditionCode: Int,
+        val tempC: Int,
+        val windBeaufort: Int,
+        val windDirDeg: Int,
+    )
+
     data class WeatherSnapshot(
         val cityName: String,
         val pubTimeIso: String,
@@ -505,7 +514,19 @@ object XiaomiProto {
         val uvIndex: Int,
         val pressurePa: Float,
         val daily: List<DailyWeatherDay>,
+        val hourly: List<HourlyWeatherItem> = emptyList(),
     )
+
+    /** Formats epoch ms into Xiaomi's required ISO-8601 with colon timezone offset: "2026-12-04T16:55:00-03:00". */
+    fun formatIsoWithColonOffset(timeMs: Long = System.currentTimeMillis(), tz: TimeZone = TimeZone.getDefault()): String {
+        val sdf = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssZ", Locale.US).apply { timeZone = tz }
+        val raw = sdf.format(Date(timeMs)) // e.g. 2026-12-04T16:55:00-0300
+        return if (raw.length >= 24 && (raw[19] == '+' || raw[19] == '-')) {
+            raw.substring(0, 22) + ":" + raw.substring(22)
+        } else {
+            raw
+        }
+    }
 
     fun locationKeyFor(cityName: String): String =
         String.format(Locale.ROOT, "accu:%d", kotlin.math.abs(cityName.hashCode()) % 1_000_000)
@@ -514,7 +535,7 @@ object XiaomiProto {
         .writeVarint(1, TYPE_WEATHER)
         .writeVarint(2, WEATHER_SET_CONFIG)
         .writeMessage(12) {
-            writeMessage(6) { // WeatherConfig
+            writeMessage(6) { // WeatherPrefs
                 writeVarint(1, 1) // CENTIGRADE
             }
         }
@@ -524,9 +545,22 @@ object XiaomiProto {
         .writeVarint(1, TYPE_WEATHER)
         .writeVarint(2, WEATHER_ADD_CITY_KEY)
         .writeMessage(12) {
-            writeMessage(5) { // CityKey
+            writeMessage(5) { // WeatherLocation
                 writeString(1, locationKeyFor(cityName))
                 writeString(2, cityName)
+            }
+        }
+        .toByteArray()
+
+    fun buildWeatherSetLocations(cityName: String): ByteArray = Writer()
+        .writeVarint(1, TYPE_WEATHER)
+        .writeVarint(2, WEATHER_SET_LOCATIONS)
+        .writeMessage(12) {
+            writeMessage(4) { // WeatherLocations
+                writeMessage(1) { // WeatherLocation
+                    writeString(1, locationKeyFor(cityName))
+                    writeString(2, cityName)
+                }
             }
         }
         .toByteArray()
@@ -535,8 +569,8 @@ object XiaomiProto {
         .writeVarint(1, TYPE_WEATHER)
         .writeVarint(2, WEATHER_LATEST)
         .writeMessage(12) {
-            writeMessage(1) { // WeatherLatest
-                writeMessage(1) { // WeatherId
+            writeMessage(1) { // WeatherCurrent
+                writeMessage(1) { // WeatherMetadata
                     writeString(1, w.pubTimeIso)
                     writeString(2, "")
                     writeString(3, w.cityName)
@@ -544,27 +578,28 @@ object XiaomiProto {
                     writeBool(5, true)
                 }
                 writeVarint(2, w.conditionCode.coerceIn(0, 33))
+                // WeatherUnitValue.value (field 2) is sint32 (ZigZag!) in wear_weather.proto!
                 writeMessage(3) { // temperature
                     writeString(1, "℃")
-                    writeInt32(2, w.tempC)
+                    writeSint32(2, w.tempC)
                 }
                 writeMessage(4) { // humidity
                     writeString(1, "%")
-                    writeInt32(2, w.humidityPct)
+                    writeSint32(2, w.humidityPct)
                 }
                 writeMessage(5) { // wind
                     writeString(1, w.windDirDeg.toString())
-                    writeInt32(2, w.windBeaufort)
+                    writeSint32(2, w.windBeaufort)
                 }
                 writeMessage(6) { // uvindex
                     writeString(1, "")
-                    writeInt32(2, w.uvIndex)
+                    writeSint32(2, w.uvIndex)
                 }
                 writeMessage(7) { // aqi
                     writeString(1, "Good")
-                    writeInt32(2, 0)
+                    writeSint32(2, 0)
                 }
-                writeMessage(8) { } // Alerts.List
+                writeMessage(8) { } // WeatherWarnings
                 writeFloat(9, w.pressurePa)
             }
         }
@@ -575,33 +610,72 @@ object XiaomiProto {
         .writeVarint(2, WEATHER_DAILY_FORECAST)
         .writeMessage(12) {
             writeMessage(2) { // WeatherForecast
-                writeMessage(1) { // WeatherId
+                writeMessage(1) { // WeatherMetadata
                     writeString(1, w.pubTimeIso)
                     writeString(2, "")
                     writeString(3, w.cityName)
                     writeString(4, locationKeyFor(w.cityName))
                     writeBool(5, true)
                 }
-                writeMessage(2) { // Data.List
+                writeMessage(2) { // ForecastEntries
                     for (day in w.daily.take(7)) {
-                        writeMessage(1) {
-                            writeMessage(1) {
+                        writeMessage(1) { // ForecastEntry
+                            writeMessage(1) { // aqi (WeatherUnitValue: sint32)
                                 writeString(1, "Good")
-                                writeInt32(2, 0)
+                                writeSint32(2, 0)
                             }
-                            writeMessage(2) { // weather RangeValue (sint32)
+                            writeMessage(2) { // conditionRange (WeatherRange: sint32)
                                 val c = day.conditionCode.coerceIn(0, 33)
                                 writeSint32(1, c)
                                 writeSint32(2, c)
                             }
-                            writeMessage(3) { // temperature RangeValue (from=max, to=min)
+                            writeMessage(3) { // temperatureRange (from=max, to=min)
                                 writeSint32(1, day.maxTempC)
                                 writeSint32(2, day.minTempC)
                             }
                             writeString(4, "℃")
-                            writeMessage(5) {
+                            writeMessage(5) { // WeatherSunriseSunset
                                 writeString(1, day.sunriseIso)
                                 writeString(2, day.sunsetIso)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .toByteArray()
+
+    fun buildWeatherHourlyForecast(w: WeatherSnapshot): ByteArray = Writer()
+        .writeVarint(1, TYPE_WEATHER)
+        .writeVarint(2, WEATHER_HOURLY_FORECAST)
+        .writeMessage(12) {
+            writeMessage(2) { // WeatherForecast
+                writeMessage(1) { // WeatherMetadata
+                    writeString(1, w.pubTimeIso)
+                    writeString(2, "")
+                    writeString(3, w.cityName)
+                    writeString(4, locationKeyFor(w.cityName))
+                    writeBool(5, true)
+                }
+                writeMessage(2) { // ForecastEntries
+                    for (h in w.hourly.take(24)) {
+                        writeMessage(1) { // ForecastEntry
+                            writeMessage(1) { // aqi
+                                writeString(1, "Good")
+                                writeSint32(2, 0)
+                            }
+                            writeMessage(2) { // conditionRange (from=0, to=cond)
+                                writeSint32(1, 0)
+                                writeSint32(2, h.conditionCode.coerceIn(0, 33))
+                            }
+                            writeMessage(3) { // temperatureRange (from=0, to=tempC)
+                                writeSint32(1, 0)
+                                writeSint32(2, h.tempC)
+                            }
+                            writeString(4, "℃")
+                            writeMessage(6) { // wind (WeatherUnitValue: sint32)
+                                writeString(1, h.windDirDeg.toString())
+                                writeSint32(2, h.windBeaufort)
                             }
                         }
                     }

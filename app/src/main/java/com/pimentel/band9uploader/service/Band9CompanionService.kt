@@ -352,7 +352,9 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
         val staleMs = maxOf(1, prefs.weatherAutoHours) * 3_600_000L
         val cached = cachedWeather
         if (!forceNetwork && cached != null && (System.currentTimeMillis() - prefs.lastWeatherFetchMs) < staleMs) {
-            if (bleClient.isAuthenticated) bleClient.sendWeather(cached)
+            if (bleClient.isAuthenticated) {
+                bleClient.sendWeather(cached.copy(pubTimeIso = XiaomiProto.formatIsoWithColonOffset()))
+            }
             return
         }
         if (weatherInFlight) return

@@ -178,23 +178,34 @@ class ProtocolUnitTest {
         val parsedMedia = XiaomiProto.parseWearPacket(mediaCtrl) as XiaomiProto.IncomingCommand.WatchMediaControl
         assertEquals(XiaomiProto.MEDIA_CMD_NEXT, parsedMedia.command)
 
-        // 4. Weather WMO mapping stays within Xiaomi safe range 0..33
+        // 4. Weather ISO-8601 colon timezone + sint32 WeatherUnitValue ZigZag check
+        val iso = XiaomiProto.formatIsoWithColonOffset(1_764_878_100_000L, java.util.TimeZone.getTimeZone("GMT-03:00"))
+        assertTrue("Expected ISO-8601 with colon offset, got $iso", iso.endsWith("-03:00") && iso.length == 25)
         assertEquals(0, com.pimentel.band9uploader.features.WeatherClient.wmoToXiaomi(0))
         assertEquals(4, com.pimentel.band9uploader.features.WeatherClient.wmoToXiaomi(95))
         val snap = XiaomiProto.WeatherSnapshot(
             cityName = "Curitiba",
-            pubTimeIso = "2026-12-04T13:00:00",
+            pubTimeIso = iso,
             conditionCode = 1,
-            tempC = 22,
+            tempC = 28,
             humidityPct = 65,
             windBeaufort = 2,
             windDirDeg = 180,
             uvIndex = 6,
             pressurePa = 101300f,
-            daily = listOf(XiaomiProto.DailyWeatherDay(1, -2, 18, "06:00", "19:00")),
+            daily = listOf(XiaomiProto.DailyWeatherDay(1, 18, 29, "2026-12-04T05:14:00-03:00", "2026-12-04T17:42:00-03:00")),
+            hourly = listOf(XiaomiProto.HourlyWeatherItem(1, 27, 2, 180)),
         )
-        assertTrue(XiaomiProto.buildWeatherLatest(snap).size > 20)
+        val latestBytes = XiaomiProto.buildWeatherLatest(snap)
+        assertTrue(latestBytes.size > 20)
+        // Verify tempC=28 is ZigZag sint32 encoded (28 << 1 = 56), NOT plain int32 (28)!
+        val wMsg = XiaomiProto.parseFields(XiaomiProto.parseFields(latestBytes).first { it.number == 12 }.bytes!!)
+        val curMsg = XiaomiProto.parseFields(wMsg.first { it.number == 1 }.bytes!!)
+        val tempMsg = XiaomiProto.parseFields(curMsg.first { it.number == 3 }.bytes!!)
+        assertEquals(56L, tempMsg.first { it.number == 2 }.varint)
+        assertTrue(XiaomiProto.buildWeatherSetLocations(snap.cityName).size > 10)
         assertTrue(XiaomiProto.buildWeatherDailyForecast(snap).size > 20)
+        assertTrue(XiaomiProto.buildWeatherHourlyForecast(snap).size > 20)
     }
 
     @Test

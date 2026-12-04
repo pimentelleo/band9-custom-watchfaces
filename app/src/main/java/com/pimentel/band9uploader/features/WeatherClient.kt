@@ -5,8 +5,6 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -53,14 +51,17 @@ object WeatherClient {
             Locale.ROOT,
             "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f" +
                 "&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,wind_direction_10m,surface_pressure" +
+                "&hourly=temperature_2m,weather_code,wind_speed_10m,wind_direction_10m" +
                 "&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max" +
-                "&timezone=auto&forecast_days=6",
+                "&timezone=auto&forecast_days=6&forecast_hours=24",
             lat,
             lon,
         )
         val json = JSONObject(httpGet(url))
         val cur = json.getJSONObject("current")
         val dailyObj = json.getJSONObject("daily")
+        val utcOffsetSec = json.optInt("utc_offset_seconds", java.util.TimeZone.getDefault().rawOffset / 1000)
+        val tzSuffix = formatOffsetWithColon(utcOffsetSec)
 
         val codes = dailyObj.getJSONArray("weather_code")
         val maxs = dailyObj.getJSONArray("temperature_2m_max")
@@ -77,13 +78,33 @@ object WeatherClient {
                     conditionCode = wmoToXiaomi(codes.getInt(i)),
                     minTempC = mins.getDouble(i).roundToInt(),
                     maxTempC = maxs.getDouble(i).roundToInt(),
-                    sunriseIso = sunrises.optString(i, ""),
-                    sunsetIso = sunsets.optString(i, ""),
+                    sunriseIso = normalizeIsoTimestamp(sunrises.optString(i, ""), tzSuffix),
+                    sunsetIso = normalizeIsoTimestamp(sunsets.optString(i, ""), tzSuffix),
                 )
             )
         }
 
-        val pubIso = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.ROOT).format(Date())
+        val hourlyList = mutableListOf<XiaomiProto.HourlyWeatherItem>()
+        val hourlyObj = json.optJSONObject("hourly")
+        if (hourlyObj != null) {
+            val hTemps = hourlyObj.optJSONArray("temperature_2m")
+            val hCodes = hourlyObj.optJSONArray("weather_code")
+            val hWinds = hourlyObj.optJSONArray("wind_speed_10m")
+            val hDirs = hourlyObj.optJSONArray("wind_direction_10m")
+            val hCount = minOf(24, hTemps?.length() ?: 0, hCodes?.length() ?: 0)
+            for (i in 0 until hCount) {
+                hourlyList.add(
+                    XiaomiProto.HourlyWeatherItem(
+                        conditionCode = wmoToXiaomi(hCodes!!.getInt(i)),
+                        tempC = hTemps!!.getDouble(i).roundToInt(),
+                        windBeaufort = kmhToBeaufort(hWinds?.optDouble(i, 0.0) ?: 0.0),
+                        windDirDeg = hDirs?.optInt(i, 0) ?: 0,
+                    )
+                )
+            }
+        }
+
+        val pubIso = XiaomiProto.formatIsoWithColonOffset(System.currentTimeMillis())
         val windKmh = cur.optDouble("wind_speed_10m", 0.0)
         val uvToday = if (uvs != null && uvs.length() > 0) uvs.optDouble(0, 0.0).roundToInt() else 0
 
@@ -98,7 +119,25 @@ object WeatherClient {
             uvIndex = uvToday,
             pressurePa = (cur.optDouble("surface_pressure", 1013.0) * 100.0).toFloat(),
             daily = dailyList,
+            hourly = hourlyList,
         )
+    }
+
+    private fun formatOffsetWithColon(offsetSec: Int): String {
+        val sign = if (offsetSec >= 0) "+" else "-"
+        val absMin = kotlin.math.abs(offsetSec) / 60
+        return String.format(Locale.ROOT, "%s%02d:%02d", sign, absMin / 60, absMin % 60)
+    }
+
+    /** Ensures Open-Meteo timestamps like "2026-12-04T05:14" become full ISO-8601 "2026-12-04T05:14:00-03:00". */
+    private fun normalizeIsoTimestamp(raw: String, tzSuffix: String): String {
+        if (raw.isBlank()) return ""
+        val withSec = if (raw.length == 16) "$raw:00" else raw
+        return if (withSec.length >= 20 && (withSec[19] == '+' || withSec[19] == '-' || withSec[19] == 'Z')) {
+            withSec
+        } else {
+            withSec + tzSuffix
+        }
     }
 
     /** Maps Open-Meteo WMO codes to Xiaomi's safe 0..33 condition icon table. */
