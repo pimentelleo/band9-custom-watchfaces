@@ -242,6 +242,20 @@ class ProtocolUnitTest {
         val calDisPayload = XiaomiProto.parseFields(XiaomiProto.parseFields(calDisabled).first { it.number == 14 }.bytes!!)
         val calDisList = XiaomiProto.parseFields(calDisPayload.first { it.number == 2 }.bytes!!)
         assertEquals(1L, calDisList.first { it.number == 2 }.varint)
+
+        // 7. All 21 Watchface Studio themes have >=4 palettes & valid customAnimRects (0 or 5 in-bounds entries)
+        val themes = com.pimentel.band9uploader.n69.WatchfaceThemes.ThemeStyle.values()
+        assertEquals(21, themes.size)
+        for (t in themes) {
+            assertTrue("${t.name} must have >=4 palettes", t.palettes.size >= 4)
+            assertTrue(
+                "${t.name} customAnimRects must be empty or 5 entries",
+                t.customAnimRects.isEmpty() || t.customAnimRects.size == 5
+            )
+            for (r in t.customAnimRects) {
+                assertTrue(r.x in 0..171 && r.y in 0..319 && r.w in 1..172 && r.h in 1..127)
+            }
+        }
     }
 
     @Test
@@ -323,14 +337,13 @@ class ProtocolUnitTest {
     }
 
     @Test
-    fun watchfaceStudioCatalogHasFourteenDistinctThemesAndUniquePalettes() {
+    fun watchfaceStudioCatalogHasTwentyOneThemesAndUniquePalettes() {
         val themes = com.pimentel.band9uploader.n69.WatchfaceThemes.ThemeStyle.entries
-        assertEquals(14, themes.size)
-        // Every theme must use its own distinct digit style
-        assertEquals(14, themes.map { it.digitStyle }.toSet().size)
+        assertEquals(21, themes.size)
+        assertTrue("Expected >= 16 distinct digit styles", themes.map { it.digitStyle }.toSet().size >= 16)
 
         val allPalettes = themes.flatMap { it.palettes }
-        assertTrue("Expected >= 56 palettes across 14 themes", allPalettes.size >= 56)
+        assertTrue("Expected >= 86 palettes across 21 themes", allPalettes.size >= 86)
         assertEquals(allPalettes.size, allPalettes.map { it.id }.toSet().size)
         for (pal in allPalettes) {
             val rgb565 = com.pimentel.band9uploader.n69.Dial15LiveHook.argbToRgb565(pal.liveBarInk)

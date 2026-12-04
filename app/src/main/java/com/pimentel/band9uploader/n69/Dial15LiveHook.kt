@@ -205,6 +205,14 @@ object Dial15LiveHook {
         return true
     }
 
+    data class AnimRect(
+        val x: Int,
+        val y: Int,
+        val w: Int,
+        val h: Int,
+        val useAnimColor: Boolean = false,
+    )
+
     /**
      * Applies (or updates layout, colors & animation of) the verified v2 ARMv8-M hook in-place,
      * then recalculates both container CRC-16/XMODEM checksums.
@@ -219,6 +227,7 @@ object Dial15LiveHook {
         enableLiveChrono: Boolean = true,
         animMode: Int = 0,
         hideStepsKcal: Boolean = false,
+        customAnimRects: List<AnimRect>? = null,
     ): Boolean {
         if (!canPatch(bin)) return false
         val appOff = EXPECTED_APP_OFF
@@ -237,6 +246,21 @@ object Dial15LiveHook {
 
         // 4. Copy 104-byte static coordinate/animation table + config template into dead .rodata (0x6708..0x6770)
         System.arraycopy(hookDataTemplate, 0, bin, appOff + DATA_OFF, DATA_SIZE)
+
+        // 4b. Optionally customize the 5 strictly 4-byte-aligned anim slots for animMode == 2 (0x6730..0x6743)
+        //     without modifying a single byte of the verified ARMv8-M machine code!
+        if (animMode == 2 && customAnimRects != null && customAnimRects.size == 5) {
+            val tblBase = appOff + DATA_OFF + 40
+            for (i in 0 until 5) {
+                val r = customAnimRects[i]
+                val off = tblBase + i * 4
+                bin[off] = (r.x.coerceIn(0, 171) and 0xFF).toByte()
+                bin[off + 1] = (r.y.coerceIn(0, 319) and 0xFF).toByte()
+                bin[off + 2] = (r.w.coerceIn(1, 172) and 0xFF).toByte()
+                val hFlags = (r.h.coerceIn(1, 127) and 0x7F) or (if (r.useAnimColor) 0x80 else 0)
+                bin[off + 3] = hFlags.toByte()
+            }
+        }
 
         // 5. Write naturally aligned 32-byte hook_cfg_t at 0x6750..0x676f
         val cfgBase = appOff + CFG_OFF

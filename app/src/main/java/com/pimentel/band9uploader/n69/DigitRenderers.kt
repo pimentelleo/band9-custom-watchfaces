@@ -76,6 +76,8 @@ object DigitRenderers {
         DigitStyle.PORTAL_NEON -> renderPortalNeonTime(digit, ink, inkCore, shadow, ghostAll)
         DigitStyle.PET_PIXEL -> renderPetPixelTime(digit, ink, shadow, ghostAll)
         DigitStyle.COMIC_BOLD -> renderComicBoldTime(digit, ink, inkCore, shadow, ghostAll)
+        DigitStyle.FLIP_CARD -> renderFlipCardTime(digit, ink, shadow, ghostAll)
+        DigitStyle.SYNTH_CHROME -> renderSynthChromeTime(digit, ink, inkCore, shadow, ghostAll)
     }
 
     /** Render 12x28 STEPS/KCAL telemetry digit tailored to the theme style (uniform 22px height: y=2..23). */
@@ -105,7 +107,8 @@ object DigitRenderers {
         }
         val active = if (ghostAll) "ABCDEFG" else SEG_MAP[digit]!!
         val bold = style == DigitStyle.BOLD_SPORT || style == DigitStyle.PIXEL_8BIT ||
-            style == DigitStyle.BAUHAUS_SANS || style == DigitStyle.COMIC_BOLD || style == DigitStyle.POCKET_ROUND
+            style == DigitStyle.BAUHAUS_SANS || style == DigitStyle.COMIC_BOLD || style == DigitStyle.POCKET_ROUND ||
+            style == DigitStyle.FLIP_CARD || style == DigitStyle.SYNTH_CHROME
         val map = if (bold) {
             mapOf(
                 'A' to ((1..9).map { it to 2 } + (1..9).map { it to 3 } + (2..8).map { it to 4 }),
@@ -551,6 +554,68 @@ object DigitRenderers {
             p.color = core
             p.strokeWidth = 2.4f
             c.drawPath(path, p)
+        }
+        return bmp
+    }
+
+    /** Airport / Braun mechanical split-flap card digits with crisp horizontal center fold seam (exact 27x68px box). */
+    private fun renderFlipCardTime(d: Int, ink: Int, shadow: Int?, ghostAll: Boolean): Bitmap {
+        val bmp = Bitmap.createBitmap(32, 76, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val sw = 7.2f
+        val p = Paint().apply {
+            isAntiAlias = false
+            style = Paint.Style.STROKE
+            strokeWidth = sw
+            strokeCap = Paint.Cap.BUTT
+            strokeJoin = Paint.Join.ROUND
+        }
+        val path = buildExactArcDigitPath(if (ghostAll) 8 else d, sw, Paint.Cap.BUTT, roundness = 0.72f, serifOne = false)
+        p.color = ink
+        c.drawPath(path, p)
+        if (!ghostAll) {
+            // Iconic mechanical split-flap horizontal seam at y=36..38 cutting cleanly across the numeral!
+            val seam = Paint().apply {
+                isAntiAlias = false
+                style = Paint.Style.FILL
+                color = shadow ?: 0xFF0A0A0A.toInt()
+            }
+            c.drawRect(0f, 36f, 32f, 39f, seam)
+        }
+        return bmp
+    }
+
+    /** 1980s Synthwave chrome-highlight neon digits with top metallic sheen & vibrant offset shadow (exact 27x68px box). */
+    private fun renderSynthChromeTime(d: Int, ink: Int, core: Int, shadow: Int?, ghostAll: Boolean): Bitmap {
+        val bmp = Bitmap.createBitmap(32, 76, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val sw = 6.6f
+        val p = Paint().apply {
+            isAntiAlias = false
+            style = Paint.Style.STROKE
+            strokeWidth = sw
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        val path = buildExactArcDigitPath(if (ghostAll) 8 else d, sw, Paint.Cap.ROUND, roundness = 0.65f, serifOne = true)
+        if (ghostAll) {
+            p.color = ink; p.strokeWidth = 3f; c.drawPath(path, p)
+            return bmp
+        }
+        if (shadow != null) {
+            p.color = shadow
+            c.save(); c.translate(2f, 2f); c.drawPath(path, p); c.restore()
+        }
+        p.color = ink
+        c.drawPath(path, p)
+        // Bright 80s chrome upper-half specular sheen clipped to top half of numeral
+        if (core != ink) {
+            c.save()
+            c.clipRect(0f, 0f, 32f, 36f)
+            p.color = core
+            p.strokeWidth = 2.6f
+            c.drawPath(path, p)
+            c.restore()
         }
         return bmp
     }

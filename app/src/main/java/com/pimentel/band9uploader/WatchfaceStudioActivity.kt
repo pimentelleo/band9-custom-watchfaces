@@ -214,6 +214,12 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         tvStudioLayoutTag.text = "Layout: ${theme.layoutMode.label}"
         swStudioGhosts.isEnabled = theme.supportsGhosts
         swStudioAnim.visibility = if (theme.animMode != 0) View.VISIBLE else View.GONE
+        if (theme.animMode != 0) {
+            swStudioAnim.text = theme.animLabel.ifBlank {
+                if (theme.animMode == 1) "Animação nativa ARM (piscar olhos + sorriso)"
+                else "Animação nativa ARM (pulo do pet + coração)"
+            }
+        }
         programmaticTextUpdate = true
         if (!userEditedTitle) etStudioTitle.setText(theme.defaultTitle)
         if (!userEditedSubtitle) etStudioSubtitle.setText(theme.defaultSubtitle)
@@ -418,6 +424,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
                     layoutMode = pack.layoutMode,
                     animArgb = pack.animArgb,
                     animMode = pack.activeAnimMode,
+                    customAnimRects = pack.customAnimRects,
                 )
                 runOnUiThread {
                     tvStudioStatus.text = "Compilado (${binBytes.size} B, ID=$faceId). Enviando via BLE..."
@@ -458,6 +465,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
                     layoutMode = pack.layoutMode,
                     animArgb = pack.animArgb,
                     animMode = pack.activeAnimMode,
+                    customAnimRects = pack.customAnimRects,
                 )
                 runOnUiThread {
                     pendingExportBytes = binBytes

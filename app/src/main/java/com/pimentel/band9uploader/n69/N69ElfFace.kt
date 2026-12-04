@@ -59,6 +59,7 @@ class N69ElfFace private constructor(
         layoutMode: WatchfaceThemes.LayoutMode = WatchfaceThemes.LayoutMode.CLASSIC_SPLIT,
         animArgb: Int = liveInkArgb,
         animMode: Int = 0,
+        customAnimRects: List<Dial15LiveHook.AnimRect>? = null,
     ): ByteArray {
         val out = data.copyOf()
 
@@ -120,6 +121,7 @@ class N69ElfFace private constructor(
                 animArgb = animArgb,
                 enableLiveChrono = enableLiveArmHook,
                 animMode = animMode,
+                customAnimRects = customAnimRects,
             )
         } else {
             Dial15LiveHook.updateContainerChecksums(out)
