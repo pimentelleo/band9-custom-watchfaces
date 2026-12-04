@@ -64,6 +64,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
         const val ACTION_DISCONNECT_STOP = "com.pimentel.band9uploader.ACTION_DISCONNECT_STOP"
         const val ACTION_STOP_FIND = "com.pimentel.band9uploader.ACTION_STOP_FIND"
         const val ACTION_CONNECT_FROM_PRESENCE = "com.pimentel.band9uploader.ACTION_CONNECT_FROM_PRESENCE"
+        const val ACTION_AUTO_RECONNECT_BOOT = "com.pimentel.band9uploader.ACTION_AUTO_RECONNECT_BOOT"
         const val EXTRA_MAC = "extra_mac"
 
         @Volatile
@@ -145,8 +146,10 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
                 }
                 BluetoothAdapter.ACTION_STATE_CHANGED -> {
                     val state = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)
-                    if (state == BluetoothAdapter.STATE_ON) {
-                        bleClient.onBluetoothEnabled()
+                    when (state) {
+                        BluetoothAdapter.STATE_ON -> bleClient.onBluetoothEnabled()
+                        BluetoothAdapter.STATE_TURNING_OFF,
+                        BluetoothAdapter.STATE_OFF -> bleClient.onBluetoothDisabled()
                     }
                 }
             }
@@ -217,6 +220,21 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
                 onCompanionDevicePresent(mac)
                 return START_STICKY
             }
+            ACTION_AUTO_RECONNECT_BOOT -> {
+                promoteForegroundIfAllowed()
+                val mac = intent.getStringExtra(EXTRA_MAC).orEmpty().ifBlank { prefs.mac }
+                if (mac.isNotBlank() && prefs.authKey.isNotBlank() && !bleClient.isAuthenticated) {
+                    onLog("Boot/Update: armando reconexão passiva (autoConnect=true) para $mac...")
+                    bleClient.connect(
+                        mac,
+                        prefs.authKey,
+                        autoReconnect = prefs.backgroundServiceEnabled,
+                        passiveAutoConnect = true,
+                        companionOsManaged = hasCompanionAssociationFor(mac),
+                    )
+                }
+                return START_STICKY
+            }
         }
         promoteForegroundIfAllowed()
         return START_STICKY
@@ -230,6 +248,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
     }
 
     fun onCompanionDevicePresent(mac: String) {
+        bleClient.onCompanionInRange()
         if (bleClient.isAuthenticated || connectionState == Band9BleClient.State.CONNECTING || connectionState == Band9BleClient.State.AUTHENTICATING) {
             return
         }
@@ -247,6 +266,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
 
     fun onCompanionDeviceGone() {
         onLog("Companion OS: Band 9 Active saiu do alcance BLE.")
+        bleClient.onCompanionOutOfRange()
         if (!bleClient.isAuthenticated) {
             mediaBridge.stop()
             callMonitor.stop()

@@ -9,6 +9,7 @@ import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
+import android.bluetooth.BluetoothStatusCodes
 import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
@@ -84,6 +85,9 @@ class Band9BleClient(
 
         private const val MAX_IN_FLIGHT_DATA = 8
         private const val WRITE_TIMEOUT_MS = 4000L
+        private const val HANDSHAKE_PHASE_TIMEOUT_MS = 12_000L
+        private const val UPLOAD_STALL_TIMEOUT_MS = 12_000L
+        private const val MAX_WRITE_BUSY_RETRIES = 6
         private const val XIAOMI_MANUFACTURER_ID = 0x038F
         private const val HUAMI_MANUFACTURER_ID = 0x0157
         private val SERVICE_PARCEL_UUID = ParcelUuid(SERVICE_UUID)
@@ -97,6 +101,8 @@ class Band9BleClient(
         (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
     }
 
+    private val reconnectPolicy = BleReconnectPolicy()
+    private var activeConnGen = 0L
     private var gatt: BluetoothGatt? = null
     private var rxChar: BluetoothGattCharacteristic? = null
     private var txChar: BluetoothGattCharacteristic? = null
@@ -105,13 +111,33 @@ class Band9BleClient(
     private val streamDecoder = XiaomiPacketV2.StreamDecoder()
     private val gattWriteQueue = ArrayDeque<ByteArray>()
     private var gattWriteInFlight = false
+    private var writeBusyRetries = 0
+    private val writeRetryRunnable = Runnable { drainGattWriteQueue() }
     private val writeTimeoutRunnable = Runnable {
         if (gattWriteInFlight) {
-            log("Timeout escrita GATT; avançando fila.")
+            log("Timeout escrita GATT (4s); avançando fila.")
             gattWriteInFlight = false
             drainGattWriteQueue()
+            maybeSendMoreUploadParts()
         }
     }
+
+    private var activeHandshakePhase: String = ""
+    private val handshakeWatchdogRunnable = Runnable {
+        if (!isAuthenticated && gatt != null) {
+            log("Timeout na etapa '$activeHandshakePhase' (${HANDSHAKE_PHASE_TIMEOUT_MS / 1000}s) — reiniciando GATT...")
+            handleDisconnectAndSchedule(BleReconnectPolicy.DisconnectReason.TRANSIENT_RADIO_DROP)
+        }
+    }
+
+    private val uploadStallRunnable = Runnable {
+        if (pendingUploadBytes != null) {
+            log("Upload travado (sem resposta da pulseira há ${UPLOAD_STALL_TIMEOUT_MS / 1000}s) — abortando com segurança.")
+            finishUpload(false, "Tempo limite no envio da watchface (tente novamente).")
+        }
+    }
+
+    private var pendingReconnectRunnable: Runnable? = null
 
     private var seqCounter = 0
     private var targetMac: String? = null
@@ -261,6 +287,7 @@ class Band9BleClient(
             secretKey = parsedKey
             keepReconnecting = autoReconnect
             deferReconnectToCompanionOs = companionOsManaged
+            reconnectPolicy.onExplicitConnect()
             openGatt(cleanMac, passiveAutoConnect)
         }
     }
@@ -271,32 +298,78 @@ class Band9BleClient(
         log("BLE ConnectionPriority -> $label (ok=$ok)")
     }
 
+    private fun armPhaseWatchdog(phase: String) {
+        activeHandshakePhase = phase
+        bleHandler.removeCallbacks(handshakeWatchdogRunnable)
+        bleHandler.postDelayed(handshakeWatchdogRunnable, HANDSHAKE_PHASE_TIMEOUT_MS)
+    }
+
+    private fun cancelPhaseWatchdog() {
+        activeHandshakePhase = ""
+        bleHandler.removeCallbacks(handshakeWatchdogRunnable)
+    }
+
+    private fun armUploadWatchdog() {
+        bleHandler.removeCallbacks(uploadStallRunnable)
+        bleHandler.postDelayed(uploadStallRunnable, UPLOAD_STALL_TIMEOUT_MS)
+    }
+
+    private fun cancelUploadWatchdog() {
+        bleHandler.removeCallbacks(uploadStallRunnable)
+    }
+
+    private fun cancelPendingReconnect() {
+        pendingReconnectRunnable?.let { bleHandler.removeCallbacks(it) }
+        pendingReconnectRunnable = null
+    }
+
     private fun openGatt(cleanMac: String, autoConnect: Boolean) {
+        cancelPendingReconnect()
         val adapter = bluetoothAdapter ?: return
         if (!adapter.isEnabled) {
-            setState(State.DISCONNECTED, "Bluetooth desligado")
+            setState(State.WAITING_RECONNECT, "Bluetooth desligado")
             return
         }
+        // Always close any previous BluetoothGatt before opening a new one (prevents native client_if leaks)
+        closeGattCleanly()
+
         isAuthenticated = false
         sessionKeys = null
         mtuHandled = false
         seqCounter = 0
         maxWriteChunk = 20
+        writeBusyRetries = 0
         streamDecoder.reset()
         gattWriteQueue.clear()
         gattWriteInFlight = false
         clearUploadState()
 
+        val connGen = ++activeConnGen
         if (autoConnect) {
+            cancelPhaseWatchdog() // Passive hardware wait sleeps indefinitely with 0 timers
             setState(State.WAITING_RECONNECT, cleanMac)
             log("Aguardando Band 9 Active por hardware BLE (autoConnect=true, 0% CPU em Doze)...")
         } else {
             setState(State.CONNECTING, cleanMac)
-            log("Conectando em $cleanMac (BLE)...")
+            log("Conectando em $cleanMac (BLE, gen=#$connGen)...")
+            armPhaseWatchdog("Conexão GATT")
         }
         val remote = adapter.getRemoteDevice(cleanMac)
         val phyMask = BluetoothDevice.PHY_LE_1M_MASK or BluetoothDevice.PHY_LE_2M_MASK
-        gatt = remote.connectGatt(context, autoConnect, gattCallback, BluetoothDevice.TRANSPORT_LE, phyMask, bleHandler)
+        val newGatt = remote.connectGatt(
+            context,
+            autoConnect,
+            createGattCallback(connGen),
+            BluetoothDevice.TRANSPORT_LE,
+            phyMask,
+            bleHandler,
+        )
+        if (newGatt == null) {
+            log("Falha ao abrir BluetoothGatt (retornou null).")
+            handleDisconnectAndSchedule(BleReconnectPolicy.DisconnectReason.TRANSIENT_RADIO_DROP)
+            return
+        }
+        gatt = newGatt
     }
 
     fun disconnect() {
@@ -307,8 +380,34 @@ class Band9BleClient(
         bleHandler.post {
             val mac = targetMac
             if (keepReconnecting && mac != null && secretKey != null && gatt == null) {
+                reconnectPolicy.onExplicitConnect()
                 log("Bluetooth religado — armando reconexão passiva (autoConnect=true)...")
                 openGatt(mac, autoConnect = true)
+            }
+        }
+    }
+
+    fun onBluetoothDisabled() {
+        bleHandler.post {
+            if (gatt != null || pendingReconnectRunnable != null) {
+                log("Bluetooth desligado — fechando GATT limpo até religar.")
+                handleDisconnectAndSchedule(BleReconnectPolicy.DisconnectReason.BLUETOOTH_OFF)
+            }
+        }
+    }
+
+    fun onCompanionInRange() {
+        bleHandler.post { reconnectPolicy.onCompanionAppeared() }
+    }
+
+    fun onCompanionOutOfRange() {
+        bleHandler.post {
+            reconnectPolicy.onCompanionDisappeared()
+            // If we are only holding an idle passive autoConnect GATT (not actively authenticated),
+            // release it cleanly so Android 16 Companion OS wakes us only when the band returns.
+            if (!isAuthenticated && deferReconnectToCompanionOs && gatt != null) {
+                log("Companion OS: pulseira fora de alcance — fechando GATT ocioso para poupar rádio.")
+                handleDisconnectAndSchedule(BleReconnectPolicy.DisconnectReason.COMPANION_OUT_OF_RANGE)
             }
         }
     }
@@ -445,6 +544,7 @@ class Band9BleClient(
             bleHandler.removeCallbacks(lowPowerRunnable)
             setConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH, "HIGH (upload watchface)")
             setState(State.UPLOADING, "Preparando envio...")
+            armUploadWatchdog()
             mainHandler.post { listener.onUploadProgress(0, "Solicitando permissão à pulseira...") }
             log("Iniciando instalação watchface ID=$faceId (${binBytes.size} bytes)...")
             sendEncryptedProto(XiaomiProto.buildWatchfacePrepareInstall(faceId, binBytes.size))
@@ -460,29 +560,48 @@ class Band9BleClient(
     }
 
     // =========================================================================
-    // Internals — GATT & Protocol V2
+    // Internals — Hardened GATT State Machine & Protocol V2
     // =========================================================================
-    private fun disconnectInternal(notifyUi: Boolean, clearReconnect: Boolean) {
-        bleHandler.removeCallbacks(writeTimeoutRunnable)
-        bleHandler.removeCallbacks(lowPowerRunnable)
-        gattWriteQueue.clear()
-        gattWriteInFlight = false
-        clearUploadState()
-        isAuthenticated = false
-        sessionKeys = null
+    private fun closeGattCleanly() {
+        // Bump generation immediately so any in-flight Android BT callbacks from old GATT are ignored
+        activeConnGen++
+        val old = gatt
+        gatt = null
         rxChar = null
         txChar = null
-        if (clearReconnect) {
-            keepReconnecting = false
-        }
-        gatt?.let { g ->
+        if (old != null) {
             try {
-                g.disconnect()
-                g.close()
+                old.disconnect()
+            } catch (_: Exception) {
+            }
+            try {
+                old.close()
             } catch (_: Exception) {
             }
         }
-        gatt = null
+    }
+
+    private fun disconnectInternal(notifyUi: Boolean, clearReconnect: Boolean) {
+        cancelPendingReconnect()
+        cancelPhaseWatchdog()
+        cancelUploadWatchdog()
+        bleHandler.removeCallbacks(writeTimeoutRunnable)
+        bleHandler.removeCallbacks(writeRetryRunnable)
+        bleHandler.removeCallbacks(lowPowerRunnable)
+        gattWriteQueue.clear()
+        gattWriteInFlight = false
+        writeBusyRetries = 0
+        val hadUpload = pendingUploadBytes != null
+        clearUploadState()
+        isAuthenticated = false
+        sessionKeys = null
+        if (clearReconnect) {
+            keepReconnecting = false
+        }
+        closeGattCleanly()
+        if (hadUpload) {
+            mainHandler.post { listener.onUploadFinished(false, "Conexão BLE interrompida durante o envio.") }
+        }
         if (notifyUi) {
             setState(State.DISCONNECTED)
             log("Desconectado.")
@@ -490,6 +609,7 @@ class Band9BleClient(
     }
 
     private fun clearUploadState() {
+        cancelUploadWatchdog()
         pendingUploadId = null
         pendingUploadBytes = null
         uploadParts = emptyList()
@@ -499,44 +619,84 @@ class Band9BleClient(
         unackedDataCount = 0
     }
 
-    private fun schedulePassiveReconnectIfWanted() {
-        val mac = targetMac
-        if (!keepReconnecting || mac == null || secretKey == null) return
-        if (deferReconnectToCompanionOs) {
-            // Let Android 16 CompanionDeviceManager wake Band9PresenceService when the band returns
-            setState(State.WAITING_RECONNECT, "Aguardando Companion OS")
-            log("Reconexão delegada ao Android Companion OS (sem GATT ocioso).")
-            return
-        }
-        bleHandler.postDelayed({
-            if (keepReconnecting && gatt == null && bluetoothAdapter?.isEnabled == true) {
-                openGatt(mac, autoConnect = true)
+    private fun handleDisconnectAndSchedule(reason: BleReconnectPolicy.DisconnectReason) {
+        val clearReconnect = reason == BleReconnectPolicy.DisconnectReason.USER_REQUESTED ||
+            reason == BleReconnectPolicy.DisconnectReason.AUTH_REJECTED
+        disconnectInternal(notifyUi = clearReconnect || !keepReconnecting, clearReconnect = clearReconnect)
+
+        val mac = targetMac ?: return
+        if (secretKey == null) return
+
+        when (val action = reconnectPolicy.decideNextAction(reason, keepReconnecting, deferReconnectToCompanionOs)) {
+            BleReconnectPolicy.Action.Stop -> {
+                if (!clearReconnect) setState(State.DISCONNECTED)
             }
-        }, 2500L)
+            BleReconnectPolicy.Action.WaitForBluetooth -> {
+                setState(State.WAITING_RECONNECT, "Bluetooth desligado")
+            }
+            BleReconnectPolicy.Action.WaitForCompanionPresence -> {
+                setState(State.WAITING_RECONNECT, "Aguardando Companion OS")
+                log("Reconexão delegada ao Android Companion OS (sem GATT ocioso).")
+            }
+            is BleReconnectPolicy.Action.ConnectFast -> {
+                setState(State.CONNECTING, "Reconectando (${action.attempt}/2)...")
+                log("Queda transitória — tentativa rápida ${action.attempt}/2 em ${action.delayMs}ms...")
+                val r = Runnable {
+                    pendingReconnectRunnable = null
+                    if (keepReconnecting && gatt == null && bluetoothAdapter?.isEnabled == true) {
+                        openGatt(mac, autoConnect = false)
+                    }
+                }
+                pendingReconnectRunnable = r
+                bleHandler.postDelayed(r, action.delayMs)
+            }
+            is BleReconnectPolicy.Action.ConnectPassive -> {
+                setState(State.WAITING_RECONNECT, mac)
+                log("Entrando em espera passiva no chip Bluetooth (autoConnect=true)...")
+                val r = Runnable {
+                    pendingReconnectRunnable = null
+                    if (keepReconnecting && gatt == null && bluetoothAdapter?.isEnabled == true) {
+                        openGatt(mac, autoConnect = true)
+                    }
+                }
+                pendingReconnectRunnable = r
+                bleHandler.postDelayed(r, action.delayMs)
+            }
+        }
     }
 
-    private val gattCallback = object : BluetoothGattCallback() {
+    private fun createGattCallback(connGen: Long): BluetoothGattCallback = object : BluetoothGattCallback() {
+        private fun isStale(g: BluetoothGatt): Boolean = connGen != activeConnGen || g !== gatt
+
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
             bleHandler.post {
-                if (g != gatt) return@post
+                if (isStale(g)) {
+                    // Close orphaned GATT instance if Android delivered a late callback for an old handle
+                    if (newState == BluetoothProfile.STATE_CONNECTED) {
+                        try { g.disconnect(); g.close() } catch (_: Exception) {}
+                    }
+                    return@post
+                }
                 if (status != BluetoothGatt.GATT_SUCCESS && newState != BluetoothProfile.STATE_CONNECTED) {
-                    log("BLE desconectado (status=$status).")
-                    disconnectInternal(notifyUi = !keepReconnecting, clearReconnect = false)
-                    schedulePassiveReconnectIfWanted()
+                    log("BLE desconectado: ${BleReconnectPolicy.describeGattStatus(status)}.")
+                    handleDisconnectAndSchedule(BleReconnectPolicy.DisconnectReason.TRANSIENT_RADIO_DROP)
                     return@post
                 }
                 when (newState) {
                     BluetoothProfile.STATE_CONNECTED -> {
-                        log("GATT conectado! Descobrindo serviços...")
+                        log("GATT conectado (gen=#$connGen)! Descobrindo serviços...")
                         setState(State.CONNECTING, "Serviços GATT...")
+                        armPhaseWatchdog("Descoberta de serviços GATT")
                         bleHandler.postDelayed({
-                            if (gatt == g) g.discoverServices()
+                            if (!isStale(g) && !g.discoverServices()) {
+                                log("discoverServices() retornou false — reiniciando...")
+                                handleDisconnectAndSchedule(BleReconnectPolicy.DisconnectReason.TRANSIENT_RADIO_DROP)
+                            }
                         }, 350L)
                     }
                     BluetoothProfile.STATE_DISCONNECTED -> {
-                        log("Pulseira desconectou.")
-                        disconnectInternal(notifyUi = !keepReconnecting, clearReconnect = false)
-                        schedulePassiveReconnectIfWanted()
+                        log("Pulseira desconectou (${BleReconnectPolicy.describeGattStatus(status)}).")
+                        handleDisconnectAndSchedule(BleReconnectPolicy.DisconnectReason.TRANSIENT_RADIO_DROP)
                     }
                 }
             }
@@ -544,11 +704,10 @@ class Band9BleClient(
 
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
             bleHandler.post {
-                if (g != gatt) return@post
+                if (isStale(g)) return@post
                 if (status != BluetoothGatt.GATT_SUCCESS) {
-                    log("Falha discoverServices (status=$status).")
-                    disconnectInternal(notifyUi = !keepReconnecting, clearReconnect = false)
-                    schedulePassiveReconnectIfWanted()
+                    log("Falha discoverServices (${BleReconnectPolicy.describeGattStatus(status)}).")
+                    handleDisconnectAndSchedule(BleReconnectPolicy.DisconnectReason.TRANSIENT_RADIO_DROP)
                     return@post
                 }
                 val service = g.getService(SERVICE_UUID)
@@ -556,14 +715,15 @@ class Band9BleClient(
                 txChar = service?.getCharacteristic(TX_UUID)
                 if (rxChar == null || txChar == null) {
                     log("Serviço 0xFE95 / BLE V2 (005e/005f) não encontrado.")
-                    disconnectInternal(notifyUi = true, clearReconnect = true)
+                    handleDisconnectAndSchedule(BleReconnectPolicy.DisconnectReason.TRANSIENT_RADIO_DROP)
                     return@post
                 }
                 log("BLE V2 (005e/005f) encontrado. Negociando MTU 512...")
+                armPhaseWatchdog("Negociação MTU / CCCD")
                 mtuHandled = false
                 g.requestMtu(512)
                 bleHandler.postDelayed({
-                    if (gatt == g && !mtuHandled) {
+                    if (!isStale(g) && !mtuHandled) {
                         mtuHandled = true
                         enableNotifications(g)
                     }
@@ -571,9 +731,22 @@ class Band9BleClient(
             }
         }
 
+        override fun onServiceChanged(g: BluetoothGatt) {
+            bleHandler.post {
+                if (isStale(g)) return@post
+                log("GATT onServiceChanged recebido — redescobrindo serviços...")
+                isAuthenticated = false
+                setState(State.CONNECTING, "Atualizando serviços...")
+                armPhaseWatchdog("Redescoberta GATT")
+                if (!g.discoverServices()) {
+                    handleDisconnectAndSchedule(BleReconnectPolicy.DisconnectReason.TRANSIENT_RADIO_DROP)
+                }
+            }
+        }
+
         override fun onMtuChanged(g: BluetoothGatt, mtu: Int, status: Int) {
             bleHandler.post {
-                if (g != gatt) return@post
+                if (isStale(g)) return@post
                 if (status == BluetoothGatt.GATT_SUCCESS) {
                     maxWriteChunk = minOf(512, maxOf(20, mtu - 3))
                     log("MTU=$mtu (chunk=$maxWriteChunk B)")
@@ -587,14 +760,14 @@ class Band9BleClient(
 
         override fun onDescriptorWrite(g: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
             bleHandler.post {
-                if (g != gatt) return@post
+                if (isStale(g)) return@post
                 if (status != BluetoothGatt.GATT_SUCCESS) {
-                    log("Falha CCCD (status=$status).")
-                    disconnectInternal(notifyUi = !keepReconnecting, clearReconnect = false)
-                    schedulePassiveReconnectIfWanted()
+                    log("Falha CCCD (${BleReconnectPolicy.describeGattStatus(status)}).")
+                    handleDisconnectAndSchedule(BleReconnectPolicy.DisconnectReason.TRANSIENT_RADIO_DROP)
                     return@post
                 }
                 setState(State.AUTHENTICATING, "Sessão V2...")
+                armPhaseWatchdog("SESSION_CONFIG")
                 log("Notificações RX ativas. Enviando SESSION_CONFIG...")
                 enqueueBleFrame(XiaomiPacketV2.encodeSessionStartRequest(seq = 0))
             }
@@ -602,9 +775,12 @@ class Band9BleClient(
 
         override fun onCharacteristicWrite(g: BluetoothGatt, characteristic: BluetoothGattCharacteristic, status: Int) {
             bleHandler.post {
-                if (g != gatt) return@post
+                if (isStale(g)) return@post
                 bleHandler.removeCallbacks(writeTimeoutRunnable)
                 gattWriteInFlight = false
+                if (status != BluetoothGatt.GATT_SUCCESS) {
+                    log("Aviso onCharacteristicWrite (${BleReconnectPolicy.describeGattStatus(status)}).")
+                }
                 drainGattWriteQueue()
                 maybeSendMoreUploadParts()
             }
@@ -616,7 +792,9 @@ class Band9BleClient(
             value: ByteArray,
         ) {
             val copy = value.copyOf()
-            bleHandler.post { handleIncomingBleBytes(g, characteristic.uuid, copy) }
+            bleHandler.post {
+                if (!isStale(g)) handleIncomingBleBytes(g, characteristic.uuid, copy)
+            }
         }
     }
 
@@ -625,14 +803,13 @@ class Band9BleClient(
         g.setCharacteristicNotification(rx, true)
         val cccd = rx.getDescriptor(CCCD_UUID) ?: run {
             log("CCCD ausente.")
-            disconnectInternal(notifyUi = true, clearReconnect = true)
+            handleDisconnectAndSchedule(BleReconnectPolicy.DisconnectReason.TRANSIENT_RADIO_DROP)
             return
         }
-        val ok = g.writeDescriptor(cccd, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) == BluetoothGatt.GATT_SUCCESS
-        if (!ok) {
-            log("Falha ao habilitar CCCD.")
-            disconnectInternal(notifyUi = !keepReconnecting, clearReconnect = false)
-            schedulePassiveReconnectIfWanted()
+        val rc = g.writeDescriptor(cccd, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)
+        if (rc != BluetoothStatusCodes.SUCCESS) {
+            log("Falha ao habilitar CCCD (rc=$rc).")
+            handleDisconnectAndSchedule(BleReconnectPolicy.DisconnectReason.TRANSIENT_RADIO_DROP)
         }
     }
 
@@ -648,12 +825,14 @@ class Band9BleClient(
                 is XiaomiPacketV2.Packet.Ack -> {
                     if (sentDataFrames.remove(pkt.seq) != null) {
                         unackedDataCount = sentDataFrames.size
+                        armUploadWatchdog()
                         emitUploadProgressIfActive()
                         maybeSendMoreUploadParts()
                     }
                 }
                 is XiaomiPacketV2.Packet.Nack -> {
                     log("NACK seq=${pkt.seq}; retransmitindo...")
+                    if (pendingUploadBytes != null) armUploadWatchdog()
                     retransmitFromSeq(pkt.seq)
                 }
                 is XiaomiPacketV2.Packet.Data -> {
@@ -675,6 +854,7 @@ class Band9BleClient(
     private fun startAuthHandshake() {
         val nonce = XiaomiCrypto.randomNonce16()
         phoneNonce = nonce
+        armPhaseWatchdog("Auth 1/2 (DeviceVerify)")
         log("Auth 1/2: enviando phoneNonce...")
         sendPlaintextProto(XiaomiProto.buildAuthVerify(nonce))
     }
@@ -687,7 +867,7 @@ class Band9BleClient(
                 val keys = XiaomiCrypto.deriveSessionKeys(key, pNonce, cmd.deviceRandom)
                 if (!XiaomiCrypto.verifyWatchHmac(keys, cmd.deviceRandom, pNonce, cmd.deviceSign)) {
                     log("ERRO: HMAC inválido! Confira a Auth Key (32 hex).")
-                    disconnectInternal(notifyUi = true, clearReconnect = true)
+                    handleDisconnectAndSchedule(BleReconnectPolicy.DisconnectReason.AUTH_REJECTED)
                     return
                 }
                 sessionKeys = keys
@@ -695,6 +875,7 @@ class Band9BleClient(
                 val region = Locale.getDefault().language.take(2).uppercase(Locale.ROOT).ifEmpty { "BR" }
                 val companion = XiaomiProto.buildCompanionDevice(Build.VERSION.SDK_INT, Build.MODEL ?: "Android", region)
                 val encCompanion = XiaomiCrypto.encryptCompanionDevice(keys, companion)
+                armPhaseWatchdog("Auth 2/2 (DeviceConfirm)")
                 log("Auth 2/2: HMAC verificado! Enviando AppConfirm...")
                 sendPlaintextProto(XiaomiProto.buildAuthConfirm(appSign, encCompanion))
             }
@@ -702,9 +883,11 @@ class Band9BleClient(
             is XiaomiProto.IncomingCommand.DeviceConfirm -> {
                 if (!cmd.confirmed) {
                     log("ERRO: Pulseira recusou Auth Confirm.")
-                    disconnectInternal(notifyUi = true, clearReconnect = true)
+                    handleDisconnectAndSchedule(BleReconnectPolicy.DisconnectReason.AUTH_REJECTED)
                     return
                 }
+                cancelPhaseWatchdog()
+                reconnectPolicy.onAuthenticated()
                 isAuthenticated = true
                 setState(State.READY, "Conectada")
                 log("Autenticado com sucesso na Band 9 Active!")
@@ -773,6 +956,7 @@ class Band9BleClient(
                     finishUpload(false, "Pulseira recusou preparo: ${XiaomiProto.prepareStatusName(cmd.status)}")
                     return
                 }
+                armUploadWatchdog()
                 mainHandler.post { listener.onUploadProgress(1, "Pulseira aceitou! Negociando blocos...") }
                 val md5 = XiaomiCrypto.md5(bytes)
                 sendEncryptedProto(XiaomiProto.buildMassPrepareRequest(XiaomiProto.MASS_DATA_TYPE_WATCHFACE, md5, bytes.size))
@@ -785,6 +969,7 @@ class Band9BleClient(
                     finishUpload(false, "Pulseira recusou upload: ${XiaomiProto.prepareStatusName(cmd.status)}")
                     return
                 }
+                armUploadWatchdog()
                 mainHandler.post { listener.onUploadProgress(2, "Iniciando envio dos dados...") }
                 prepareDataPartsAndStart(bytes, cmd.resumePos, cmd.chunkSize)
             }
@@ -953,19 +1138,33 @@ class Band9BleClient(
         if (gattWriteInFlight) return
         val g = gatt ?: return
         val tx = txChar ?: return
-        val nextChunk = gattWriteQueue.pollFirst() ?: return
+        val nextChunk = gattWriteQueue.peekFirst() ?: return
 
-        gattWriteInFlight = true
         val useNoResp = (tx.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0
         val writeType = if (useNoResp) BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE else BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
 
-        val started = g.writeCharacteristic(tx, nextChunk, writeType) == BluetoothGatt.GATT_SUCCESS
-
-        if (started) {
-            bleHandler.postDelayed(writeTimeoutRunnable, WRITE_TIMEOUT_MS)
-        } else {
-            log("Falha ao iniciar writeCharacteristic.")
-            gattWriteInFlight = false
+        val rc = g.writeCharacteristic(tx, nextChunk, writeType)
+        when (rc) {
+            BluetoothStatusCodes.SUCCESS -> {
+                gattWriteQueue.pollFirst()
+                writeBusyRetries = 0
+                gattWriteInFlight = true
+                bleHandler.postDelayed(writeTimeoutRunnable, WRITE_TIMEOUT_MS)
+            }
+            BluetoothStatusCodes.ERROR_GATT_WRITE_REQUEST_BUSY -> {
+                // Keep chunk at head of queue and retry with short backoff (never drop packets!)
+                if (++writeBusyRetries <= MAX_WRITE_BUSY_RETRIES) {
+                    bleHandler.removeCallbacks(writeRetryRunnable)
+                    bleHandler.postDelayed(writeRetryRunnable, 50L * writeBusyRetries)
+                } else {
+                    log("GATT BUSY persistente após $MAX_WRITE_BUSY_RETRIES tentativas — reiniciando conexão...")
+                    handleDisconnectAndSchedule(BleReconnectPolicy.DisconnectReason.TRANSIENT_RADIO_DROP)
+                }
+            }
+            else -> {
+                log("Falha writeCharacteristic (rc=$rc) — reiniciando conexão GATT...")
+                handleDisconnectAndSchedule(BleReconnectPolicy.DisconnectReason.TRANSIENT_RADIO_DROP)
+            }
         }
     }
 
