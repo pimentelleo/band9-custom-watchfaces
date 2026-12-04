@@ -3,7 +3,7 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#121417"
+    android:background="#0F1215"
     android:orientation="vertical">
 
     <!-- Header bar -->
@@ -11,11 +11,11 @@
         android:id="@+id/headerBar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="#16191D"
+        android:background="#15191E"
         android:orientation="vertical"
-        android:paddingStart="16dp"
+        android:paddingStart="18dp"
         android:paddingTop="12dp"
-        android:paddingEnd="16dp"
+        android:paddingEnd="18dp"
         android:paddingBottom="8dp">
 
         <LinearLayout
@@ -37,7 +37,6 @@
                 android:id="@+id/tvBatteryBadge"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:background="#22282F"
                 android:paddingStart="10dp"
                 android:paddingTop="4dp"
                 android:paddingEnd="10dp"
@@ -54,7 +53,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
             android:text="Desconectada"
-            android:textColor="#B8C2CC"
+            android:textColor="#9AA4AF"
             android:textSize="12sp" />
     </LinearLayout>
 
@@ -62,7 +61,7 @@
         android:id="@+id/tabLayout"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="#16191D"
+        android:background="#15191E"
         app:tabIndicatorColor="#9CA989"
         app:tabSelectedTextColor="#9CA989"
         app:tabTextColor="#8B949E" />
@@ -79,10 +78,10 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:padding="14dp">
+            android:padding="16dp">
 
             <!-- ============================================================ -->
-            <!-- TAB 0: INÍCIO (Conexão, Saúde sob demanda, Ações, Música)    -->
+            <!-- TAB 0: INÍCIO (Painel limpo do dia a dia — sem credenciais!) -->
             <!-- ============================================================ -->
             <LinearLayout
                 android:id="@+id/tabHome"
@@ -90,237 +89,274 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical">
 
-                <!-- Conexão BLE -->
-                <LinearLayout
+                <!-- Hero Card: Status da Pulseira + Conectar/Desconectar -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/cardHeroBand"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:background="#1B1F24"
-                    android:orientation="vertical"
-                    android:padding="12dp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="CONEXÃO BLE (MODO ECONOMIA)"
-                        android:textColor="#CEAB52"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
+                    app:cardBackgroundColor="#181D23"
+                    app:cardCornerRadius="16dp"
+                    app:strokeColor="#272E37"
+                    app:strokeWidth="1dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:orientation="horizontal">
+                        android:orientation="vertical"
+                        android:padding="16dp">
 
-                        <EditText
-                            android:id="@+id/etMac"
-                            android:layout_width="0dp"
+                        <LinearLayout
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:hint="MAC (AA:BB:CC:DD:EE:FF)"
-                            android:inputType="textNoSuggestions"
-                            android:textColor="#FFFFFF"
-                            android:textColorHint="#7A8490"
-                            android:textSize="14sp" />
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
 
-                        <Button
-                            android:id="@+id/btnScan"
-                            android:layout_width="wrap_content"
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="Smart Band 9 Active"
+                                    android:textColor="#E8EFE5"
+                                    android:textSize="17sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/tvHeroMeta"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:text="Toque em Conectar para iniciar"
+                                    android:textColor="#9AA4AF"
+                                    android:textSize="12sp" />
+                            </LinearLayout>
+
+                            <TextView
+                                android:id="@+id/badgeHeroState"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:paddingStart="10dp"
+                                android:paddingTop="4dp"
+                                android:paddingEnd="10dp"
+                                android:paddingBottom="4dp"
+                                android:text="Offline"
+                                android:textSize="12sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnHeroToggleConnect"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="8dp"
-                            android:text="Buscar" />
+                            android:layout_marginTop="12dp"
+                            android:text="Conectar"
+                            app:cornerRadius="12dp" />
                     </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
 
-                    <EditText
-                        android:id="@+id/etAuthKey"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:hint="Auth Key (32 hex, com ou sem 0x)"
-                        android:inputType="textNoSuggestions"
-                        android:textColor="#FFFFFF"
-                        android:textColorHint="#7A8490"
-                        android:textSize="14sp" />
-
-                    <CheckBox
-                        android:id="@+id/cbBackground"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:checked="true"
-                        android:text="Manter conectado em 2º plano (autoConnect BLE em hardware, sem WakeLock)"
-                        android:textColor="#B8C2CC"
-                        android:textSize="12sp" />
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:orientation="horizontal">
-
-                        <Button
-                            android:id="@+id/btnConnect"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:text="Conectar" />
-
-                        <Button
-                            android:id="@+id/btnDisconnect"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="8dp"
-                            android:text="Desconectar" />
-                    </LinearLayout>
-
-                    <Button
-                        android:id="@+id/btnCompanionAssociate"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:text="Associar como Companion Watch (Android 16)" />
-
-                    <Button
-                        android:id="@+id/btnOpenOnboarding"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:text="Abrir assistente de configuração (Onboarding)" />
-                </LinearLayout>
-
-                <!-- Saúde sob demanda -->
-                <LinearLayout
+                <!-- Saúde Hoje (sob demanda) -->
+                <com.google.android.material.card.MaterialCardView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
-                    android:background="#1B1F24"
-                    android:orientation="vertical"
-                    android:padding="12dp">
+                    app:cardBackgroundColor="#181D23"
+                    app:cardCornerRadius="16dp"
+                    app:strokeColor="#272E37"
+                    app:strokeWidth="1dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="SAÚDE HOJE"
+                                android:textColor="#CEAB52"
+                                android:textSize="11sp"
+                                android:textStyle="bold" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnSyncFitness"
+                                style="@style/Widget.Material3.Button.OutlinedButton"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Atualizar"
+                                app:cornerRadius="10dp" />
+                        </LinearLayout>
 
                         <TextView
-                            android:layout_width="0dp"
+                            android:id="@+id/tvFitnessStats"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:text="SAÚDE HOJE (SOB DEMANDA)"
+                            android:layout_marginTop="6dp"
+                            android:fontFamily="monospace"
+                            android:lineSpacingExtra="4dp"
+                            android:text="Passos: --  ·  Kcal: --\nDistância: -- m  ·  BPM: --"
+                            android:textColor="#9CA989"
+                            android:textSize="14sp" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- Clima & Música no dia a dia -->
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    app:cardBackgroundColor="#181D23"
+                    app:cardCornerRadius="16dp"
+                    app:strokeColor="#272E37"
+                    app:strokeWidth="1dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="MÚSICA ATIVA"
                             android:textColor="#CEAB52"
                             android:textSize="11sp"
                             android:textStyle="bold" />
 
-                        <Button
-                            android:id="@+id/btnSyncFitness"
+                        <TextView
+                            android:id="@+id/tvMediaNow"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:text="Nenhuma música tocando no momento."
+                            android:textColor="#D0D7DE"
+                            android:textSize="13sp" />
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:layout_marginTop="12dp"
+                            android:layout_marginBottom="12dp"
+                            android:background="#262C34" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="CLIMA"
+                                    android:textColor="#CEAB52"
+                                    android:textSize="11sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/tvHomeWeather"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:text="Configure sua cidade na aba Recursos."
+                                    android:textColor="#D0D7DE"
+                                    android:textSize="13sp" />
+                            </LinearLayout>
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnQuickWeather"
+                                style="@style/Widget.Material3.Button.OutlinedButton"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Enviar"
+                                app:cornerRadius="10dp" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- Ações Rápidas -->
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    app:cardBackgroundColor="#181D23"
+                    app:cardCornerRadius="16dp"
+                    app:strokeColor="#272E37"
+                    app:strokeWidth="1dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Atualizar" />
+                            android:text="AÇÕES RÁPIDAS"
+                            android:textColor="#CEAB52"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:orientation="horizontal">
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnSyncTime"
+                                style="@style/Widget.Material3.Button.OutlinedButton"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Hora"
+                                app:cornerRadius="10dp" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnFindBand"
+                                style="@style/Widget.Material3.Button.OutlinedButton"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="6dp"
+                                android:layout_weight="1"
+                                android:text="Achar Band"
+                                app:cornerRadius="10dp" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnRefreshBattery"
+                                style="@style/Widget.Material3.Button.OutlinedButton"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="6dp"
+                                android:layout_weight="1"
+                                android:text="Bateria"
+                                app:cornerRadius="10dp" />
+                        </LinearLayout>
                     </LinearLayout>
-
-                    <TextView
-                        android:id="@+id/tvFitnessStats"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:fontFamily="monospace"
-                        android:text="Passos: --  ·  Kcal: --\nDistância: -- m  ·  BPM: --"
-                        android:textColor="#9CA989"
-                        android:textSize="14sp" />
-                </LinearLayout>
-
-                <!-- Ações rápidas -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:background="#1B1F24"
-                    android:orientation="vertical"
-                    android:padding="12dp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="AÇÕES RÁPIDAS"
-                        android:textColor="#CEAB52"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:orientation="horizontal">
-
-                        <Button
-                            android:id="@+id/btnSyncTime"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:text="Sinc. Hora" />
-
-                        <Button
-                            android:id="@+id/btnFindBand"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="8dp"
-                            android:layout_weight="1"
-                            android:text="Achar Band" />
-                    </LinearLayout>
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:orientation="horizontal">
-
-                        <Button
-                            android:id="@+id/btnQuickWeather"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:text="Enviar Clima" />
-
-                        <Button
-                            android:id="@+id/btnRefreshBattery"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="8dp"
-                            android:layout_weight="1"
-                            android:text="Ler Bateria" />
-                    </LinearLayout>
-                </LinearLayout>
-
-                <!-- Música atual -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:background="#1B1F24"
-                    android:orientation="vertical"
-                    android:padding="12dp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="MÚSICA ATIVA (CONTROLE PELA PULSEIRA)"
-                        android:textColor="#CEAB52"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/tvMediaNow"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:text="Nenhuma mídia detectada (habilite Acesso a Notificações na aba Recursos)."
-                        android:textColor="#B8C2CC"
-                        android:textSize="13sp" />
-                </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
             </LinearLayout>
 
             <!-- ============================================================ -->
-            <!-- TAB 1: RECURSOS (Notificações, Chamadas, Música, Clima, Alarmes) -->
+            <!-- TAB 1: RECURSOS (Notificações, Música, Chamadas, Clima, Alarmes) -->
             <!-- ============================================================ -->
             <LinearLayout
                 android:id="@+id/tabFeatures"
@@ -329,213 +365,221 @@
                 android:orientation="vertical"
                 android:visibility="gone">
 
-                <!-- Notificações, Chamadas & Música -->
-                <LinearLayout
+                <com.google.android.material.card.MaterialCardView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:background="#1B1F24"
-                    android:orientation="vertical"
-                    android:padding="12dp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="NOTIFICAÇÕES, CHAMADAS E MÚSICA"
-                        android:textColor="#CEAB52"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/tvNotifPermStatus"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:text="Acesso a Notificações: verificando..."
-                        android:textColor="#D0D7DE"
-                        android:textSize="12sp" />
+                    app:cardBackgroundColor="#181D23"
+                    app:cardCornerRadius="16dp"
+                    app:strokeColor="#272E37"
+                    app:strokeWidth="1dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:orientation="horizontal">
-
-                        <Button
-                            android:id="@+id/btnOpenNotifSettings"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:text="Acesso Notif." />
-
-                        <Button
-                            android:id="@+id/btnCallPerms"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="8dp"
-                            android:layout_weight="1"
-                            android:text="Perm. Chamadas" />
-                    </LinearLayout>
-
-                    <CheckBox
-                        android:id="@+id/cbEnableNotifs"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:text="Enviar notificações filtradas por aplicativo"
-                        android:textColor="#E6ECE2" />
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="horizontal">
-
-                        <Button
-                            android:id="@+id/btnPickApps"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:text="Escolher aplicativos (0)" />
-
-                        <Button
-                            android:id="@+id/btnTestNotif"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="8dp"
-                            android:text="Testar" />
-                    </LinearLayout>
-
-                    <CheckBox
-                        android:id="@+id/cbEnableCalls"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:text="Alerta de chamadas recebidas + rejeitar pela pulseira"
-                        android:textColor="#E6ECE2" />
-
-                    <CheckBox
-                        android:id="@+id/cbEnableMusic"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="Controle de música (nome da faixa, play/pause, próxima, volume)"
-                        android:textColor="#E6ECE2" />
-                </LinearLayout>
-
-                <!-- Clima (Open-Meteo sem GPS) -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:background="#1B1F24"
-                    android:orientation="vertical"
-                    android:padding="12dp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="CLIMA (OPEN-METEO · SEM GPS EM 2º PLANO)"
-                        android:textColor="#CEAB52"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
-
-                    <CheckBox
-                        android:id="@+id/cbEnableWeather"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:text="Ativar envio de clima (atualiza sob demanda ou ao abrir na Band)"
-                        android:textColor="#E6ECE2" />
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:orientation="horizontal">
-
-                        <EditText
-                            android:id="@+id/etWeatherCity"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:hint="Cidade (ex: São Paulo)"
-                            android:inputType="textCapWords"
-                            android:textColor="#FFFFFF"
-                            android:textColorHint="#7A8490"
-                            android:textSize="14sp" />
-
-                        <Button
-                            android:id="@+id/btnSearchCity"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="8dp"
-                            android:text="Buscar" />
-                    </LinearLayout>
-
-                    <TextView
-                        android:id="@+id/tvWeatherSummary"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:text="Nenhuma cidade definida."
-                        android:textColor="#9CA989"
-                        android:textSize="12sp" />
-
-                    <Button
-                        android:id="@+id/btnSendWeatherNow"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:text="Atualizar e enviar clima para a Band" />
-                </LinearLayout>
-
-                <!-- Alarmes na pulseira -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:background="#1B1F24"
-                    android:orientation="vertical"
-                    android:padding="12dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
+                        android:orientation="vertical"
+                        android:padding="16dp">
 
                         <TextView
-                            android:layout_width="0dp"
+                            android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:text="ALARMES NA PULSEIRA"
+                            android:text="NOTIFICAÇÕES, MÚSICA E CHAMADAS"
                             android:textColor="#CEAB52"
                             android:textSize="11sp"
                             android:textStyle="bold" />
 
-                        <Button
-                            android:id="@+id/btnAddAlarm"
-                            android:layout_width="wrap_content"
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/swEnableNotifs"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="+ Novo" />
+                            android:layout_marginTop="8dp"
+                            android:text="Notificações filtradas por aplicativo"
+                            android:textColor="#E8EFE5" />
 
-                        <Button
-                            android:id="@+id/btnRefreshAlarms"
-                            android:layout_width="wrap_content"
+                        <LinearLayout
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="6dp"
-                            android:text="Ler" />
+                            android:layout_marginTop="4dp"
+                            android:orientation="horizontal">
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnPickApps"
+                                style="@style/Widget.Material3.Button.OutlinedButton"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Apps permitidos (0)"
+                                app:cornerRadius="10dp" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnTestNotif"
+                                style="@style/Widget.Material3.Button.OutlinedButton"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="8dp"
+                                android:text="Testar"
+                                app:cornerRadius="10dp" />
+                        </LinearLayout>
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/swEnableMusic"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:text="Controle de música pela pulseira"
+                            android:textColor="#E8EFE5" />
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/swEnableCalls"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="Alertas de chamadas e rejeição"
+                            android:textColor="#E8EFE5" />
                     </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- Clima -->
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    app:cardBackgroundColor="#181D23"
+                    app:cardCornerRadius="16dp"
+                    app:strokeColor="#272E37"
+                    app:strokeWidth="1dp">
 
                     <LinearLayout
-                        android:id="@+id/containerAlarms"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:orientation="vertical" />
-                </LinearLayout>
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="CLIMA (OPEN-METEO · SEM GPS)"
+                            android:textColor="#CEAB52"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/swEnableWeather"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:text="Ativar clima na Band 9 Active"
+                            android:textColor="#E8EFE5" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <com.google.android.material.textfield.TextInputLayout
+                                style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:hint="Cidade (ex: São Paulo)">
+
+                                <com.google.android.material.textfield.TextInputEditText
+                                    android:id="@+id/etWeatherCity"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:inputType="textCapWords"
+                                    android:textColor="#FFFFFF" />
+                            </com.google.android.material.textfield.TextInputLayout>
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnSearchCity"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="8dp"
+                                android:text="Buscar"
+                                app:cornerRadius="10dp" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/tvWeatherSummary"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:text="Nenhuma cidade definida."
+                            android:textColor="#9CA989"
+                            android:textSize="12sp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnSendWeatherNow"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:text="Atualizar e enviar clima agora"
+                            app:cornerRadius="10dp" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- Alarmes -->
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    app:cardBackgroundColor="#181D23"
+                    app:cardCornerRadius="16dp"
+                    app:strokeColor="#272E37"
+                    app:strokeWidth="1dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="ALARMES NA PULSEIRA"
+                                android:textColor="#CEAB52"
+                                android:textSize="11sp"
+                                android:textStyle="bold" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnAddAlarm"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="+ Novo"
+                                app:cornerRadius="10dp" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnRefreshAlarms"
+                                style="@style/Widget.Material3.Button.OutlinedButton"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="6dp"
+                                android:text="Ler"
+                                app:cornerRadius="10dp" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/containerAlarms"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:orientation="vertical" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
             </LinearLayout>
 
             <!-- ============================================================ -->
-            <!-- TAB 2: WATCHFACES (N69 .bin Uploader & Manager)              -->
+            <!-- TAB 2: FACES (Upload N69 .bin & Gerenciador)                 -->
             <!-- ============================================================ -->
             <LinearLayout
                 android:id="@+id/tabWatchfaces"
@@ -544,194 +588,411 @@
                 android:orientation="vertical"
                 android:visibility="gone">
 
-                <LinearLayout
+                <com.google.android.material.card.MaterialCardView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:background="#1B1F24"
-                    android:orientation="vertical"
-                    android:padding="12dp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="ENVIAR WATCHFACE N69 (.BIN)"
-                        android:textColor="#CEAB52"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
-
-                    <Button
-                        android:id="@+id/btnPickBin"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:text="Escolher arquivo .bin" />
-
-                    <TextView
-                        android:id="@+id/tvBinInfo"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:text="Nenhum arquivo selecionado."
-                        android:textColor="#B8C2CC"
-                        android:textSize="13sp" />
+                    app:cardBackgroundColor="#181D23"
+                    app:cardCornerRadius="16dp"
+                    app:strokeColor="#272E37"
+                    app:strokeWidth="1dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
-
-                        <EditText
-                            android:id="@+id/etFaceId"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:hint="Face ID (ex: 15)"
-                            android:inputType="number"
-                            android:textColor="#FFFFFF"
-                            android:textColorHint="#7A8490"
-                            android:textSize="14sp" />
-
-                        <Button
-                            android:id="@+id/btnRandomId"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="8dp"
-                            android:text="Novo ID" />
-                    </LinearLayout>
-
-                    <CheckBox
-                        android:id="@+id/cbPatchId"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:checked="true"
-                        android:text="Gravar este Face ID no cabeçalho N69 (evita cache antigo)"
-                        android:textColor="#B8C2CC"
-                        android:textSize="12sp" />
-
-                    <Button
-                        android:id="@+id/btnUpload"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:text="Enviar para a Band 9 Active" />
-
-                    <ProgressBar
-                        android:id="@+id/progressUpload"
-                        style="?android:attr/progressBarStyleHorizontal"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:max="100"
-                        android:progress="0" />
-
-                    <TextView
-                        android:id="@+id/tvProgress"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:text="Aguardando..."
-                        android:textColor="#9CA989"
-                        android:textSize="12sp" />
-                </LinearLayout>
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:background="#1B1F24"
-                    android:orientation="vertical"
-                    android:padding="12dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
+                        android:orientation="vertical"
+                        android:padding="16dp">
 
                         <TextView
-                            android:layout_width="0dp"
+                            android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:text="WATCHFACES NA PULSEIRA"
+                            android:text="ENVIAR WATCHFACE N69 (.BIN)"
                             android:textColor="#CEAB52"
                             android:textSize="11sp"
                             android:textStyle="bold" />
 
-                        <Button
-                            android:id="@+id/btnRefreshFaces"
-                            android:layout_width="wrap_content"
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnPickBin"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="Atualizar" />
+                            android:layout_marginTop="10dp"
+                            android:text="Escolher arquivo .bin"
+                            app:cornerRadius="12dp" />
+
+                        <TextView
+                            android:id="@+id/tvBinInfo"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:text="Nenhum arquivo selecionado."
+                            android:textColor="#9AA4AF"
+                            android:textSize="13sp" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <com.google.android.material.textfield.TextInputLayout
+                                style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:hint="Face ID (ex: 15)">
+
+                                <com.google.android.material.textfield.TextInputEditText
+                                    android:id="@+id/etFaceId"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:inputType="number"
+                                    android:textColor="#FFFFFF" />
+                            </com.google.android.material.textfield.TextInputLayout>
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnRandomId"
+                                style="@style/Widget.Material3.Button.OutlinedButton"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="8dp"
+                                android:text="Novo ID"
+                                app:cornerRadius="10dp" />
+                        </LinearLayout>
+
+                        <CheckBox
+                            android:id="@+id/cbPatchId"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:checked="true"
+                            android:text="Gravar este Face ID no cabeçalho N69 (evita cache antigo)"
+                            android:textColor="#B8C2CC"
+                            android:textSize="12sp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnUpload"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:text="Enviar para a Band 9 Active"
+                            app:cornerRadius="12dp" />
+
+                        <com.google.android.material.progressindicator.LinearProgressIndicator
+                            android:id="@+id/progressUpload"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:max="100"
+                            android:progress="0"
+                            app:indicatorColor="#9CA989"
+                            app:trackColor="#262C34" />
+
+                        <TextView
+                            android:id="@+id/tvProgress"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:text="Aguardando..."
+                            android:textColor="#9CA989"
+                            android:textSize="12sp" />
                     </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    app:cardBackgroundColor="#181D23"
+                    app:cardCornerRadius="16dp"
+                    app:strokeColor="#272E37"
+                    app:strokeWidth="1dp">
 
                     <LinearLayout
-                        android:id="@+id/containerFaces"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:orientation="vertical" />
-                </LinearLayout>
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="WATCHFACES NA PULSEIRA"
+                                android:textColor="#CEAB52"
+                                android:textSize="11sp"
+                                android:textStyle="bold" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnRefreshFaces"
+                                style="@style/Widget.Material3.Button.OutlinedButton"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Atualizar"
+                                app:cornerRadius="10dp" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/containerFaces"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:orientation="vertical" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
             </LinearLayout>
 
             <!-- ============================================================ -->
-            <!-- TAB 3: LOG BLE                                               -->
+            <!-- TAB 3: CONFIG (Credenciais, Companion OS, Permissões e Log)  -->
             <!-- ============================================================ -->
             <LinearLayout
-                android:id="@+id/tabLog"
+                android:id="@+id/tabSettings"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:background="#1B1F24"
                 android:orientation="vertical"
-                android:padding="12dp"
                 android:visibility="gone">
 
-                <LinearLayout
+                <!-- Dispositivo & Credenciais -->
+                <com.google.android.material.card.MaterialCardView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
+                    app:cardBackgroundColor="#181D23"
+                    app:cardCornerRadius="16dp"
+                    app:strokeColor="#272E37"
+                    app:strokeWidth="1dp">
 
-                    <TextView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="LOG BLE AO VIVO"
-                        android:textColor="#CEAB52"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
-
-                    <Button
-                        android:id="@+id/btnCopyLog"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="Copiar" />
-
-                    <Button
-                        android:id="@+id/btnClearLog"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="6dp"
-                        android:text="Limpar" />
-                </LinearLayout>
-
-                <ScrollView
-                    android:id="@+id/scrollLog"
-                    android:layout_width="match_parent"
-                    android:layout_height="460dp"
-                    android:layout_marginTop="8dp"
-                    android:background="#0D0F11"
-                    android:padding="8dp">
-
-                    <TextView
-                        android:id="@+id/tvLog"
+                    <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:fontFamily="monospace"
-                        android:textColor="#9CA989"
-                        android:textSize="11sp" />
-                </ScrollView>
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="DISPOSITIVO E CREDENCIAIS"
+                            android:textColor="#CEAB52"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <com.google.android.material.textfield.TextInputLayout
+                                style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:hint="MAC da Band 9 Active">
+
+                                <com.google.android.material.textfield.TextInputEditText
+                                    android:id="@+id/etMac"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:inputType="textNoSuggestions"
+                                    android:textColor="#FFFFFF"
+                                    android:textSize="14sp" />
+                            </com.google.android.material.textfield.TextInputLayout>
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnScan"
+                                style="@style/Widget.Material3.Button.OutlinedButton"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="8dp"
+                                android:text="Buscar"
+                                app:cornerRadius="10dp" />
+                        </LinearLayout>
+
+                        <com.google.android.material.textfield.TextInputLayout
+                            style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:hint="Auth Key (oculta por segurança)"
+                            app:endIconMode="password_toggle">
+
+                            <com.google.android.material.textfield.TextInputEditText
+                                android:id="@+id/etAuthKey"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="monospace"
+                                android:inputType="textPassword|textNoSuggestions"
+                                android:textColor="#FFFFFF"
+                                android:textSize="13sp" />
+                        </com.google.android.material.textfield.TextInputLayout>
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnSaveCredentials"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:text="Salvar credenciais"
+                            app:cornerRadius="10dp" />
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/swBackground"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:checked="true"
+                            android:text="Manter conexão passiva em 2º plano (sem WakeLock)"
+                            android:textColor="#E8EFE5" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnCompanionAssociate"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:text="Associar Companion Watch (Android 16)"
+                            app:cornerRadius="12dp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnOpenOnboarding"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:text="Refazer assistente de configuração"
+                            app:cornerRadius="12dp" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- Permissões do Sistema -->
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    app:cardBackgroundColor="#181D23"
+                    app:cardCornerRadius="16dp"
+                    app:strokeColor="#272E37"
+                    app:strokeWidth="1dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="PERMISSÕES DO SISTEMA"
+                            android:textColor="#CEAB52"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvNotifPermStatus"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:lineSpacingExtra="3dp"
+                            android:textColor="#D0D7DE"
+                            android:textSize="12sp" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:orientation="horizontal">
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnOpenNotifSettings"
+                                style="@style/Widget.Material3.Button.OutlinedButton"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Acesso Notif."
+                                app:cornerRadius="10dp" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnCallPerms"
+                                style="@style/Widget.Material3.Button.OutlinedButton"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="8dp"
+                                android:layout_weight="1"
+                                android:text="Perm. Chamadas"
+                                app:cornerRadius="10dp" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- Log BLE (Diagnóstico) -->
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    app:cardBackgroundColor="#181D23"
+                    app:cardCornerRadius="16dp"
+                    app:strokeColor="#272E37"
+                    app:strokeWidth="1dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="DIAGNÓSTICO (LOG BLE)"
+                                android:textColor="#CEAB52"
+                                android:textSize="11sp"
+                                android:textStyle="bold" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnCopyLog"
+                                style="@style/Widget.Material3.Button.TextButton"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Copiar" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnClearLog"
+                                style="@style/Widget.Material3.Button.TextButton"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Limpar" />
+                        </LinearLayout>
+
+                        <ScrollView
+                            android:id="@+id/scrollLog"
+                            android:layout_width="match_parent"
+                            android:layout_height="220dp"
+                            android:layout_marginTop="6dp"
+                            android:background="#0D0F11"
+                            android:padding="8dp">
+
+                            <TextView
+                                android:id="@+id/tvLog"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="monospace"
+                                android:textColor="#9CA989"
+                                android:textSize="11sp" />
+                        </ScrollView>
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
             </LinearLayout>
 
         </LinearLayout>

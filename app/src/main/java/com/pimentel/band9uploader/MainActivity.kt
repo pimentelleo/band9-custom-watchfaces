@@ -2,6 +2,7 @@ package com.pimentel.band9uploader
 
 import android.Manifest
 import android.app.TimePickerDialog
+import android.bluetooth.BluetoothAdapter
 import android.bluetooth.le.ScanFilter
 import android.companion.AssociationInfo
 import android.companion.AssociationRequest
@@ -16,6 +17,7 @@ import android.content.Intent
 import android.content.IntentSender
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -29,7 +31,6 @@ import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.TextView
@@ -43,15 +44,22 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.card.MaterialCardView
+import com.google.android.material.materialswitch.MaterialSwitch
+import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.google.android.material.tabs.TabLayout
+import com.google.android.material.textfield.TextInputEditText
 import com.pimentel.band9uploader.features.AppPickerDialog
 import com.pimentel.band9uploader.features.AppPrefs
 import com.pimentel.band9uploader.features.WeatherClient
 import com.pimentel.band9uploader.n69.N69Watchface
 import com.pimentel.band9uploader.protocol.Band9BleClient
+import com.pimentel.band9uploader.protocol.XiaomiCrypto
 import com.pimentel.band9uploader.protocol.XiaomiProto
 import com.pimentel.band9uploader.service.Band9CompanionService
 import com.pimentel.band9uploader.service.Band9NotificationListener
+import java.util.Locale
 import java.util.concurrent.Executors
 
 class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
@@ -67,58 +75,62 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
     private lateinit var tabLayout: TabLayout
     private lateinit var tabViews: List<View>
 
-    // Tab 0 — Home
-    private lateinit var etMac: EditText
-    private lateinit var etAuthKey: EditText
-    private lateinit var cbBackground: CheckBox
-    private lateinit var btnScan: Button
-    private lateinit var btnConnect: Button
-    private lateinit var btnDisconnect: Button
-    private lateinit var btnCompanionAssociate: Button
-    private lateinit var btnOpenOnboarding: Button
-    private lateinit var btnSyncFitness: Button
+    // Tab 0 — Home (clean daily dashboard)
+    private lateinit var cardHeroBand: MaterialCardView
+    private lateinit var tvHeroMeta: TextView
+    private lateinit var badgeHeroState: TextView
+    private lateinit var btnHeroToggleConnect: MaterialButton
+    private lateinit var btnSyncFitness: MaterialButton
     private lateinit var tvFitnessStats: TextView
-    private lateinit var btnSyncTime: Button
-    private lateinit var btnFindBand: Button
-    private lateinit var btnQuickWeather: Button
-    private lateinit var btnRefreshBattery: Button
     private lateinit var tvMediaNow: TextView
+    private lateinit var tvHomeWeather: TextView
+    private lateinit var btnQuickWeather: MaterialButton
+    private lateinit var btnSyncTime: MaterialButton
+    private lateinit var btnFindBand: MaterialButton
+    private lateinit var btnRefreshBattery: MaterialButton
 
     // Tab 1 — Features
-    private lateinit var tvNotifPermStatus: TextView
-    private lateinit var btnOpenNotifSettings: Button
-    private lateinit var btnCallPerms: Button
-    private lateinit var cbEnableNotifs: CheckBox
-    private lateinit var btnPickApps: Button
-    private lateinit var btnTestNotif: Button
-    private lateinit var cbEnableCalls: CheckBox
-    private lateinit var cbEnableMusic: CheckBox
-    private lateinit var cbEnableWeather: CheckBox
-    private lateinit var etWeatherCity: EditText
-    private lateinit var btnSearchCity: Button
+    private lateinit var swEnableNotifs: MaterialSwitch
+    private lateinit var btnPickApps: MaterialButton
+    private lateinit var btnTestNotif: MaterialButton
+    private lateinit var swEnableMusic: MaterialSwitch
+    private lateinit var swEnableCalls: MaterialSwitch
+    private lateinit var swEnableWeather: MaterialSwitch
+    private lateinit var etWeatherCity: TextInputEditText
+    private lateinit var btnSearchCity: MaterialButton
     private lateinit var tvWeatherSummary: TextView
-    private lateinit var btnSendWeatherNow: Button
-    private lateinit var btnAddAlarm: Button
-    private lateinit var btnRefreshAlarms: Button
+    private lateinit var btnSendWeatherNow: MaterialButton
+    private lateinit var btnAddAlarm: MaterialButton
+    private lateinit var btnRefreshAlarms: MaterialButton
     private lateinit var containerAlarms: LinearLayout
 
     // Tab 2 — Watchfaces
-    private lateinit var btnPickBin: Button
+    private lateinit var btnPickBin: MaterialButton
     private lateinit var tvBinInfo: TextView
-    private lateinit var etFaceId: EditText
-    private lateinit var btnRandomId: Button
+    private lateinit var etFaceId: TextInputEditText
+    private lateinit var btnRandomId: MaterialButton
     private lateinit var cbPatchId: CheckBox
-    private lateinit var btnUpload: Button
-    private lateinit var progressUpload: ProgressBar
+    private lateinit var btnUpload: MaterialButton
+    private lateinit var progressUpload: LinearProgressIndicator
     private lateinit var tvProgress: TextView
-    private lateinit var btnRefreshFaces: Button
+    private lateinit var btnRefreshFaces: MaterialButton
     private lateinit var containerFaces: LinearLayout
 
-    // Tab 3 — Log
+    // Tab 3 — Settings (Credentials, Companion OS, Permissions & BLE Log)
+    private lateinit var etMac: TextInputEditText
+    private lateinit var btnScan: MaterialButton
+    private lateinit var etAuthKey: TextInputEditText
+    private lateinit var btnSaveCredentials: MaterialButton
+    private lateinit var swBackground: MaterialSwitch
+    private lateinit var btnCompanionAssociate: MaterialButton
+    private lateinit var btnOpenOnboarding: MaterialButton
+    private lateinit var tvNotifPermStatus: TextView
+    private lateinit var btnOpenNotifSettings: MaterialButton
+    private lateinit var btnCallPerms: MaterialButton
     private lateinit var tvLog: TextView
     private lateinit var scrollLog: ScrollView
-    private lateinit var btnCopyLog: Button
-    private lateinit var btnClearLog: Button
+    private lateinit var btnCopyLog: MaterialButton
+    private lateinit var btnClearLog: MaterialButton
 
     private val scannedDevices = LinkedHashMap<String, Band9BleClient.DiscoveredDevice>()
     private var scanDialog: AlertDialog? = null
@@ -163,17 +175,12 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
     ) { result ->
         if (result.resultCode == RESULT_OK) {
             val info = result.data?.getParcelableExtra(CompanionDeviceManager.EXTRA_ASSOCIATION, AssociationInfo::class.java)
-            if (info != null) {
-                onCompanionAssociated(info)
-            } else {
-                refreshCompanionStatus()
-            }
+            if (info != null) onCompanionAssociated(info) else refreshCompanionStatus()
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Android 15/16 Edge-to-Edge support
         WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_main)
         WindowInsetsControllerCompat(window, window.decorView).apply {
@@ -195,7 +202,6 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         setupListeners()
         refreshCompanionStatus()
 
-        // Bind to Band9CompanionService (created on demand; stays alive only if user connects in bg mode)
         val svcIntent = Intent(this, Band9CompanionService::class.java)
         bindService(svcIntent, serviceConn, Context.BIND_AUTO_CREATE)
     }
@@ -215,7 +221,9 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
 
     override fun onResume() {
         super.onResume()
+        hydrateSavedPrefs()
         refreshPermissionStatus()
+        refreshCompanionStatus()
         service?.refreshPermissionsDependentBridges()
         refreshAllUi()
     }
@@ -239,34 +247,28 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
             findViewById(R.id.tabHome),
             findViewById(R.id.tabFeatures),
             findViewById(R.id.tabWatchfaces),
-            findViewById(R.id.tabLog),
+            findViewById(R.id.tabSettings),
         )
 
-        etMac = findViewById(R.id.etMac)
-        etAuthKey = findViewById(R.id.etAuthKey)
-        cbBackground = findViewById(R.id.cbBackground)
-        btnScan = findViewById(R.id.btnScan)
-        btnConnect = findViewById(R.id.btnConnect)
-        btnDisconnect = findViewById(R.id.btnDisconnect)
-        btnCompanionAssociate = findViewById(R.id.btnCompanionAssociate)
-        btnOpenOnboarding = findViewById(R.id.btnOpenOnboarding)
+        cardHeroBand = findViewById(R.id.cardHeroBand)
+        tvHeroMeta = findViewById(R.id.tvHeroMeta)
+        badgeHeroState = findViewById(R.id.badgeHeroState)
+        btnHeroToggleConnect = findViewById(R.id.btnHeroToggleConnect)
         btnSyncFitness = findViewById(R.id.btnSyncFitness)
         tvFitnessStats = findViewById(R.id.tvFitnessStats)
+        tvMediaNow = findViewById(R.id.tvMediaNow)
+        tvHomeWeather = findViewById(R.id.tvHomeWeather)
+        btnQuickWeather = findViewById(R.id.btnQuickWeather)
         btnSyncTime = findViewById(R.id.btnSyncTime)
         btnFindBand = findViewById(R.id.btnFindBand)
-        btnQuickWeather = findViewById(R.id.btnQuickWeather)
         btnRefreshBattery = findViewById(R.id.btnRefreshBattery)
-        tvMediaNow = findViewById(R.id.tvMediaNow)
 
-        tvNotifPermStatus = findViewById(R.id.tvNotifPermStatus)
-        btnOpenNotifSettings = findViewById(R.id.btnOpenNotifSettings)
-        btnCallPerms = findViewById(R.id.btnCallPerms)
-        cbEnableNotifs = findViewById(R.id.cbEnableNotifs)
+        swEnableNotifs = findViewById(R.id.swEnableNotifs)
         btnPickApps = findViewById(R.id.btnPickApps)
         btnTestNotif = findViewById(R.id.btnTestNotif)
-        cbEnableCalls = findViewById(R.id.cbEnableCalls)
-        cbEnableMusic = findViewById(R.id.cbEnableMusic)
-        cbEnableWeather = findViewById(R.id.cbEnableWeather)
+        swEnableMusic = findViewById(R.id.swEnableMusic)
+        swEnableCalls = findViewById(R.id.swEnableCalls)
+        swEnableWeather = findViewById(R.id.swEnableWeather)
         etWeatherCity = findViewById(R.id.etWeatherCity)
         btnSearchCity = findViewById(R.id.btnSearchCity)
         tvWeatherSummary = findViewById(R.id.tvWeatherSummary)
@@ -286,6 +288,16 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         btnRefreshFaces = findViewById(R.id.btnRefreshFaces)
         containerFaces = findViewById(R.id.containerFaces)
 
+        etMac = findViewById(R.id.etMac)
+        btnScan = findViewById(R.id.btnScan)
+        etAuthKey = findViewById(R.id.etAuthKey)
+        btnSaveCredentials = findViewById(R.id.btnSaveCredentials)
+        swBackground = findViewById(R.id.swBackground)
+        btnCompanionAssociate = findViewById(R.id.btnCompanionAssociate)
+        btnOpenOnboarding = findViewById(R.id.btnOpenOnboarding)
+        tvNotifPermStatus = findViewById(R.id.tvNotifPermStatus)
+        btnOpenNotifSettings = findViewById(R.id.btnOpenNotifSettings)
+        btnCallPerms = findViewById(R.id.btnCallPerms)
         tvLog = findViewById(R.id.tvLog)
         scrollLog = findViewById(R.id.scrollLog)
         btnCopyLog = findViewById(R.id.btnCopyLog)
@@ -293,7 +305,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
     }
 
     private fun setupTabs() {
-        listOf("Início", "Recursos", "Faces", "Log").forEach { title ->
+        listOf("Início", "Recursos", "Faces", "Config").forEach { title ->
             tabLayout.addTab(tabLayout.newTab().setText(title))
         }
         tabLayout.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
@@ -306,48 +318,36 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
     }
 
     private fun hydrateSavedPrefs() {
-        etMac.setText(prefs.mac)
-        etAuthKey.setText(prefs.authKey)
-        cbBackground.isChecked = prefs.backgroundServiceEnabled
-        cbEnableNotifs.isChecked = prefs.notificationsEnabled
-        cbEnableCalls.isChecked = prefs.callsEnabled
-        cbEnableMusic.isChecked = prefs.musicEnabled
-        cbEnableWeather.isChecked = prefs.weatherEnabled
-        etWeatherCity.setText(prefs.weatherCity)
+        if (etMac.text.isNullOrBlank()) etMac.setText(prefs.mac)
+        if (etAuthKey.text.isNullOrBlank()) etAuthKey.setText(prefs.authKey)
+        swBackground.isChecked = prefs.backgroundServiceEnabled
+        swEnableNotifs.isChecked = prefs.notificationsEnabled
+        swEnableCalls.isChecked = prefs.callsEnabled
+        swEnableMusic.isChecked = prefs.musicEnabled
+        swEnableWeather.isChecked = prefs.weatherEnabled
+        if (etWeatherCity.text.isNullOrBlank()) etWeatherCity.setText(prefs.weatherCity)
         updatePickAppsLabel()
         updateWeatherLabel()
     }
 
     private fun setupListeners() {
         // Tab 0 — Home
-        cbBackground.setOnCheckedChangeListener { _, checked -> prefs.backgroundServiceEnabled = checked }
-
-        btnScan.setOnClickListener {
-            if (!ensureBlePermissions()) return@setOnClickListener
+        btnHeroToggleConnect.setOnClickListener {
             val svc = service ?: return@setOnClickListener
-            scannedDevices.clear()
-            showScanDialog()
-            svc.bleClient.startScan(showAllBle = false)
-        }
-
-        btnConnect.setOnClickListener {
-            if (!ensureBlePermissions()) return@setOnClickListener
-            val svc = service ?: return@setOnClickListener
-            prefs.backgroundServiceEnabled = cbBackground.isChecked
-            svc.startForegroundAndConnect(etMac.text.toString().trim(), etAuthKey.text.toString().trim())
-        }
-
-        btnDisconnect.setOnClickListener {
-            service?.disconnectAndStopForeground()
-        }
-
-        btnCompanionAssociate.setOnClickListener {
-            if (!ensureBlePermissions()) return@setOnClickListener
-            associateCompanionWatch()
-        }
-
-        btnOpenOnboarding.setOnClickListener {
-            startActivity(Intent(this, OnboardingActivity::class.java))
+            val st = svc.connectionState
+            if (st == Band9BleClient.State.DISCONNECTED || st == Band9BleClient.State.WAITING_RECONNECT) {
+                if (!ensureBlePermissions()) return@setOnClickListener
+                val mac = prefs.mac
+                val key = prefs.authKey
+                if (!BluetoothAdapter.checkBluetoothAddress(mac) || runCatching { XiaomiCrypto.parseAuthKey(key) }.isFailure) {
+                    toast("Configure MAC e Auth Key na aba Config (ou no Assistente).")
+                    tabLayout.getTabAt(3)?.select()
+                    return@setOnClickListener
+                }
+                svc.startForegroundAndConnect(mac, key)
+            } else {
+                svc.disconnectAndStopForeground()
+            }
         }
 
         btnSyncFitness.setOnClickListener { service?.bleClient?.requestBasicFitness() }
@@ -357,23 +357,21 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         btnRefreshBattery.setOnClickListener { service?.bleClient?.requestBatteryAndInfo() }
 
         // Tab 1 — Features
-        btnOpenNotifSettings.setOnClickListener {
-            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-        }
-        btnCallPerms.setOnClickListener { requestCallPermissions() }
-
-        cbEnableNotifs.setOnCheckedChangeListener { _, checked -> prefs.notificationsEnabled = checked }
-        cbEnableCalls.setOnCheckedChangeListener { _, checked ->
+        swEnableNotifs.setOnCheckedChangeListener { _, checked -> prefs.notificationsEnabled = checked }
+        swEnableCalls.setOnCheckedChangeListener { _, checked ->
             prefs.callsEnabled = checked
             if (checked) requestCallPermissions()
+            service?.refreshPermissionsDependentBridges()
         }
-        cbEnableMusic.setOnCheckedChangeListener { _, checked ->
+        swEnableMusic.setOnCheckedChangeListener { _, checked ->
             prefs.musicEnabled = checked
-            if (checked) service?.refreshPermissionsDependentBridges()
+            service?.refreshPermissionsDependentBridges()
         }
-        cbEnableWeather.setOnCheckedChangeListener { _, checked -> prefs.weatherEnabled = checked }
+        swEnableWeather.setOnCheckedChangeListener { _, checked -> prefs.weatherEnabled = checked }
 
-        btnPickApps.setOnClickListener { showAppFilterDialog() }
+        btnPickApps.setOnClickListener {
+            AppPickerDialog.show(this, prefs) { updatePickAppsLabel() }
+        }
 
         btnTestNotif.setOnClickListener {
             val svc = service ?: return@setOnClickListener
@@ -394,25 +392,22 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
 
         btnSearchCity.setOnClickListener { searchWeatherCity() }
         btnSendWeatherNow.setOnClickListener { service?.refreshWeatherNow(forceNetwork = true) }
-
         btnAddAlarm.setOnClickListener { showAddAlarmDialog() }
         btnRefreshAlarms.setOnClickListener { service?.bleClient?.requestAlarms() }
 
         // Tab 2 — Watchfaces
         btnPickBin.setOnClickListener { pickFileLauncher.launch(arrayOf("*/*")) }
-
         btnRandomId.setOnClickListener {
             etFaceId.setText((200_000L..999_999L).random().toString())
             cbPatchId.isChecked = true
         }
-
         btnUpload.setOnClickListener {
             val svc = service ?: return@setOnClickListener
             val wf = selectedWatchface ?: run {
                 toast("Selecione um arquivo .bin primeiro.")
                 return@setOnClickListener
             }
-            val desiredId = etFaceId.text.toString().trim().toLongOrNull() ?: wf.faceId
+            val desiredId = etFaceId.text?.toString()?.trim()?.toLongOrNull() ?: wf.faceId
             val bytesToSend = if (cbPatchId.isChecked && wf.format == N69Watchface.Format.N69_CDAB3412) {
                 wf.withPatchedIdentity(desiredId)
             } else {
@@ -420,13 +415,53 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
             }
             svc.bleClient.startWatchfaceUpload(desiredId.toString(), bytesToSend)
         }
-
         btnRefreshFaces.setOnClickListener { service?.bleClient?.requestWatchfaceList() }
 
-        // Tab 3 — Log
+        // Tab 3 — Settings
+        btnScan.setOnClickListener {
+            if (!ensureBlePermissions()) return@setOnClickListener
+            val svc = service ?: return@setOnClickListener
+            scannedDevices.clear()
+            showScanDialog()
+            svc.bleClient.startScan(showAllBle = false)
+        }
+
+        btnSaveCredentials.setOnClickListener {
+            val mac = etMac.text?.toString()?.trim()?.uppercase(Locale.ROOT).orEmpty()
+            val key = etAuthKey.text?.toString()?.trim().orEmpty()
+            if (!BluetoothAdapter.checkBluetoothAddress(mac)) {
+                toast("Endereço MAC inválido.")
+                return@setOnClickListener
+            }
+            if (runCatching { XiaomiCrypto.parseAuthKey(key) }.isFailure) {
+                toast("Auth Key deve ter 32 caracteres hex (com ou sem 0x).")
+                return@setOnClickListener
+            }
+            prefs.mac = mac
+            prefs.authKey = key
+            toast("Credenciais salvas ✓")
+            refreshAllUi()
+        }
+
+        swBackground.setOnCheckedChangeListener { _, checked -> prefs.backgroundServiceEnabled = checked }
+
+        btnCompanionAssociate.setOnClickListener {
+            if (!ensureBlePermissions()) return@setOnClickListener
+            associateCompanionWatch()
+        }
+
+        btnOpenOnboarding.setOnClickListener {
+            startActivity(Intent(this, OnboardingActivity::class.java))
+        }
+
+        btnOpenNotifSettings.setOnClickListener {
+            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        }
+        btnCallPerms.setOnClickListener { requestCallPermissions() }
+
         btnCopyLog.setOnClickListener {
-            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            cm.setPrimaryClip(ClipData.newPlainText("Band9 Companion Log", tvLog.text.toString()))
+            val cm = getSystemService(ClipboardManager::class.java)
+            cm?.setPrimaryClip(ClipData.newPlainText("Band9 Companion Log", tvLog.text.toString()))
             toast("Log copiado!")
         }
         btnClearLog.setOnClickListener {
@@ -436,16 +471,10 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
     }
 
     // =========================================================================
-    // Dialogs — App Notification Filter, Weather City, New Alarm, BLE Scan
+    // Dialogs — Weather, Alarms, BLE Scan
     // =========================================================================
-    private fun showAppFilterDialog() {
-        AppPickerDialog.show(this, prefs) {
-            updatePickAppsLabel()
-        }
-    }
-
     private fun searchWeatherCity() {
-        val query = etWeatherCity.text.toString().trim()
+        val query = etWeatherCity.text?.toString()?.trim().orEmpty()
         if (query.length < 2) {
             toast("Digite o nome da cidade.")
             return
@@ -460,16 +489,15 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
                         toast("Nenhuma cidade encontrada para '$query'.")
                         return@runOnUiThread
                     }
-                    val names = cities.map { it.displayName }.toTypedArray()
                     AlertDialog.Builder(this)
                         .setTitle("Selecione sua cidade")
-                        .setItems(names) { _, which ->
+                        .setItems(cities.map { it.displayName }.toTypedArray()) { _, which ->
                             val c = cities[which]
                             prefs.weatherCity = c.name
                             prefs.weatherLat = c.lat
                             prefs.weatherLon = c.lon
                             prefs.weatherEnabled = true
-                            cbEnableWeather.isChecked = true
+                            swEnableWeather.isChecked = true
                             etWeatherCity.setText(c.name)
                             updateWeatherLabel()
                             service?.refreshWeatherNow(forceNetwork = true)
@@ -557,6 +585,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
                     etMac.setText(chosenMac)
                     prefs.mac = chosenMac
                     service?.bleClient?.stopScan()
+                    refreshAllUi()
                 }
             }
             .setNeutralButton("Mostrar todos BLE") { _, _ ->
@@ -570,7 +599,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
     }
 
     // =========================================================================
-    // Watchface File Loading & Permissions
+    // Watchface File Loading, Companion & Permissions
     // =========================================================================
     private fun loadWatchfaceFromUri(uri: Uri) {
         try {
@@ -648,13 +677,14 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
     }
 
     private fun onCompanionAssociated(info: AssociationInfo) {
-        val mac = info.deviceMacAddress?.toString()?.uppercase()
+        val mac = info.deviceMacAddress?.toString()?.uppercase(Locale.ROOT)
         if (!mac.isNullOrBlank()) {
             etMac.setText(mac)
             prefs.mac = mac
         }
         startObservingCompanionPresence(info)
         refreshCompanionStatus()
+        refreshAllUi()
         toast("Band associada ao Android Companion ✓")
     }
 
@@ -662,16 +692,13 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         val cdm = getSystemService(CompanionDeviceManager::class.java) ?: return
         try {
             if (Build.VERSION.SDK_INT >= 36) {
-                val req = ObservingDevicePresenceRequest.Builder()
-                    .setAssociationId(info.id)
-                    .build()
-                cdm.startObservingDevicePresence(req)
-                service?.onLog("Android 16: presença BLE ativa via ObservingDevicePresenceRequest (id=${info.id}).")
+                cdm.startObservingDevicePresence(
+                    ObservingDevicePresenceRequest.Builder().setAssociationId(info.id).build()
+                )
             } else {
                 val mac = info.deviceMacAddress?.toString() ?: return
                 @Suppress("DEPRECATION")
                 cdm.startObservingDevicePresence(mac)
-                service?.onLog("Companion: observação de presença ativa para $mac.")
             }
         } catch (e: Exception) {
             service?.onLog("Aviso presença Companion: ${e.message}")
@@ -686,23 +713,20 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
             btnCompanionAssociate.text = "✓ Companion Watch ativo (${first.displayName ?: first.deviceMacAddress ?: "OK"})"
             startObservingCompanionPresence(first)
         } else {
-            btnCompanionAssociate.text = "Associar como Companion Watch (Android 16)"
+            btnCompanionAssociate.text = "Associar Companion Watch (Android 16)"
         }
     }
 
     private fun requestCallPermissions() {
         val perms = listOf(
             Manifest.permission.READ_PHONE_STATE,
-            Manifest.permission.READ_CONTACTS,
             Manifest.permission.READ_CALL_LOG,
+            Manifest.permission.READ_CONTACTS,
             Manifest.permission.ANSWER_PHONE_CALLS,
         )
         val missing = perms.filterNot { hasPerm(it) }
-        if (missing.isNotEmpty()) {
-            permissionLauncher.launch(missing.toTypedArray())
-        } else {
-            toast("Permissões de chamadas já concedidas ✓")
-        }
+        if (missing.isNotEmpty()) permissionLauncher.launch(missing.toTypedArray())
+        else toast("Permissões de chamadas já concedidas ✓")
     }
 
     private fun hasPerm(p: String): Boolean =
@@ -711,25 +735,38 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
     // =========================================================================
     // UI Hydration
     // =========================================================================
+    private fun setPill(tv: TextView, label: String, bgColor: Int, fgColor: Int) {
+        tv.text = label
+        tv.setTextColor(fgColor)
+        tv.background = GradientDrawable().apply {
+            cornerRadius = 24f
+            setColor(bgColor)
+        }
+    }
+
     private fun refreshPermissionStatus() {
         val notifOk = Band9NotificationListener.isEnabled(this)
         val callOk = hasPerm(Manifest.permission.READ_PHONE_STATE)
+        val btOk = hasPerm(Manifest.permission.BLUETOOTH_SCAN) && hasPerm(Manifest.permission.BLUETOOTH_CONNECT)
         tvNotifPermStatus.text = buildString {
-            append(if (notifOk) "✓ Acesso a Notificações & Música: ATIVO\n" else "⚠ Acesso a Notificações & Música: DESATIVADO (toque em Acesso Notif.)\n")
-            append(if (callOk) "✓ Chamadas: ATIVO" else "○ Chamadas: opcional (toque em Perm. Chamadas)")
+            append(if (btOk) "✓ Bluetooth: ATIVO\n" else "⚠ Bluetooth: PENDENTE\n")
+            append(if (notifOk) "✓ Acesso a Notificações & Música: ATIVO\n" else "⚠ Acesso a Notificações & Música: DESATIVADO\n")
+            append(if (callOk) "✓ Chamadas: ATIVO" else "○ Chamadas: opcional")
         }
     }
 
     private fun updatePickAppsLabel() {
-        btnPickApps.text = "Escolher aplicativos (${prefs.allowedPackages.size})"
+        btnPickApps.text = "Apps permitidos (${prefs.allowedPackages.size})"
     }
 
     private fun updateWeatherLabel() {
-        tvWeatherSummary.text = when {
+        val summary = when {
             prefs.lastWeatherSummary.isNotBlank() -> prefs.lastWeatherSummary
-            prefs.hasWeatherCity() -> "Cidade salva: ${prefs.weatherCity} (toque em Atualizar)"
+            prefs.hasWeatherCity() -> "Cidade: ${prefs.weatherCity} (toque em Enviar)"
             else -> "Nenhuma cidade definida."
         }
+        tvWeatherSummary.text = summary
+        tvHomeWeather.text = summary
     }
 
     private fun refreshAllUi() {
@@ -737,28 +774,30 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         val state = s?.connectionState ?: Band9BleClient.State.DISCONNECTED
         val detail = s?.stateDetail.orEmpty()
         val ready = state == Band9BleClient.State.READY
-        val busy = state == Band9BleClient.State.CONNECTING ||
-            state == Band9BleClient.State.AUTHENTICATING ||
-            state == Band9BleClient.State.UPLOADING
+        val disconnectedOrWaiting = state == Band9BleClient.State.DISCONNECTED || state == Band9BleClient.State.WAITING_RECONNECT
 
-        val stateLabel = when (state) {
-            Band9BleClient.State.DISCONNECTED -> "Desconectada"
-            Band9BleClient.State.WAITING_RECONNECT -> "Aguardando pulseira (modo passivo)"
-            Band9BleClient.State.CONNECTING -> "Conectando..."
-            Band9BleClient.State.AUTHENTICATING -> "Autenticando..."
-            Band9BleClient.State.READY -> "Conectada ✓"
-            Band9BleClient.State.UPLOADING -> "Enviando watchface..."
+        val (pillLabel, pillBg, pillFg) = when (state) {
+            Band9BleClient.State.READY -> Triple("● Conectada", 0xFF1A3424.toInt(), 0xFF4ADE80.toInt())
+            Band9BleClient.State.CONNECTING, Band9BleClient.State.AUTHENTICATING, Band9BleClient.State.UPLOADING ->
+                Triple("● Conectando", 0xFF362B16.toInt(), 0xFFFBBF24.toInt())
+            Band9BleClient.State.WAITING_RECONNECT ->
+                Triple("● Passivo", 0xFF1E2A38.toInt(), 0xFF60A5FA.toInt())
+            Band9BleClient.State.DISCONNECTED ->
+                Triple("● Offline", 0xFF232931.toInt(), 0xFF9AA4AF.toInt())
         }
-        val fwInfo = if (!s?.firmwareVersion.isNullOrBlank()) " · FW ${s?.firmwareVersion}" else ""
-        tvStatus.text = "$stateLabel${if (detail.isNotBlank() && !ready) " · $detail" else ""}$fwInfo"
+        setPill(badgeHeroState, pillLabel, pillBg, pillFg)
+        cardHeroBand.strokeColor = if (ready) 0xFF2D6A44.toInt() else 0xFF272E37.toInt()
+
+        val fwInfo = if (!s?.firmwareVersion.isNullOrBlank()) "FW ${s?.firmwareVersion}" else ""
+        val macTail = if (prefs.mac.length >= 5) "MAC ···${prefs.mac.takeLast(5)}" else "Não configurada"
+        tvHeroMeta.text = listOf(fwInfo, macTail, if (!ready && detail.isNotBlank()) detail else "").filter { it.isNotBlank() }.joinToString(" · ")
+        tvStatus.text = if (ready) "Conectada · BLE LOW_POWER" else pillLabel.removePrefix("● ")
 
         val bat = s?.batteryPercent ?: -1
         val charge = if (s?.batteryChargeStatus == 1) " ⚡" else ""
-        tvBatteryBadge.text = if (bat >= 0) "🔋 $bat%$charge" else "🔋 --%"
+        setPill(tvBatteryBadge, if (bat >= 0) "🔋 $bat%$charge" else "🔋 --%", 0xFF232931.toInt(), 0xFFCEAB52.toInt())
 
-        btnConnect.isEnabled = state == Band9BleClient.State.DISCONNECTED || state == Band9BleClient.State.WAITING_RECONNECT
-        btnDisconnect.isEnabled = state != Band9BleClient.State.DISCONNECTED
-        btnScan.isEnabled = !busy
+        btnHeroToggleConnect.text = if (disconnectedOrWaiting) "Conectar" else "Desconectar"
         btnSyncFitness.isEnabled = ready
         btnSyncTime.isEnabled = ready
         btnFindBand.isEnabled = ready
@@ -775,7 +814,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
 
         s?.lastMedia?.let { m ->
             tvMediaNow.text = if (m.state == XiaomiProto.MEDIA_STATE_NONE || m.title.isBlank()) {
-                "Nenhuma música tocando agora (vol ${m.volumePercent}%)."
+                "Nenhuma música tocando (vol ${m.volumePercent}%)."
             } else {
                 val icon = if (m.state == XiaomiProto.MEDIA_STATE_PLAYING) "▶" else "⏸"
                 "$icon ${m.title}\n${m.artist.ifBlank { m.playerName }} · Vol ${m.volumePercent}%"
@@ -813,16 +852,13 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
                 text = "%02d:%02d  %s%s".format(a.hour, a.minute, modeText, if (a.label.isNotBlank()) " · ${a.label}" else "")
                 isChecked = a.enabled
                 setTextColor(0xFFE6ECE2.toInt())
-                setOnCheckedChangeListener { _, checked ->
-                    service?.bleClient?.updateAlarm(a.copy(enabled = checked))
-                }
-            }
-            val btnDel = Button(this).apply {
-                text = "Del"
-                setOnClickListener { service?.bleClient?.deleteAlarm(a.id) }
+                setOnCheckedChangeListener { _, checked -> service?.bleClient?.updateAlarm(a.copy(enabled = checked)) }
             }
             row.addView(cb)
-            row.addView(btnDel)
+            row.addView(Button(this).apply {
+                text = "Del"
+                setOnClickListener { service?.bleClient?.deleteAlarm(a.id) }
+            })
             containerAlarms.addView(row)
         }
     }
@@ -849,13 +885,12 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
                 setTextColor(0xFFE6ECE2.toInt())
                 textSize = 13f
             }
-            val btnUse = Button(this).apply {
+            row.addView(info)
+            row.addView(Button(this).apply {
                 text = "Usar"
                 isEnabled = !wf.isCurrent
                 setOnClickListener { service?.bleClient?.activateWatchface(wf.id) }
-            }
-            row.addView(info)
-            row.addView(btnUse)
+            })
             if (wf.canRemove && !wf.isCurrent) {
                 row.addView(Button(this).apply {
                     text = "Del"
@@ -878,20 +913,10 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
 
     override fun onDeviceFound(device: Band9BleClient.DiscoveredDevice) {
         val prev = scannedDevices[device.address]
-        val merged = if (prev == null) {
-            device
-        } else {
-            val betterName = if (!device.name.startsWith("(") && !device.name.startsWith("Dispositivo ")) device.name else prev.name
-            val betterTag = when {
-                prev.sourceTag == "Conectado agora" || device.sourceTag == "Conectado agora" -> "Conectado agora"
-                prev.sourceTag == "Pareado no Android" || device.sourceTag == "Pareado no Android" -> "Pareado no Android"
-                prev.isXiaomi || device.isXiaomi -> "Xiaomi BLE"
-                else -> device.sourceTag
-            }
-            val betterRssi = if (device.rssi < -1) device.rssi else prev.rssi
-            Band9BleClient.DiscoveredDevice(betterName, device.address, betterRssi, prev.isXiaomi || device.isXiaomi, betterTag)
-        }
-        scannedDevices[device.address] = merged
+        scannedDevices[device.address] = if (prev == null) device else device.copy(
+            name = if (!device.name.startsWith("(") && !device.name.startsWith("Dispositivo ")) device.name else prev.name,
+            isXiaomi = prev.isXiaomi || device.isXiaomi,
+        )
         if (scanDialog?.isShowing == true) refreshScanDialogList()
     }
 
