@@ -17,6 +17,15 @@ class AppPrefs(context: Context) {
         get() = sp.getBoolean("bg_service", true)
         set(v) = sp.edit().putBoolean("bg_service", v).apply()
 
+    /**
+     * Tracks whether the user intends the band to stay connected across process kills / reboots.
+     * Set true on connect, false ONLY on explicit Disconnect or invalid Auth Key.
+     * Defaults to true if credentials are already configured so existing installs seamlessly auto-restore.
+     */
+    var wantConnected: Boolean
+        get() = sp.getBoolean("want_connected", mac.isNotBlank() && authKey.isNotBlank())
+        set(v) = sp.edit().putBoolean("want_connected", v).apply()
+
     var notificationsEnabled: Boolean
         get() = sp.getBoolean("feat_notifications", true)
         set(v) = sp.edit().putBoolean("feat_notifications", v).apply()

@@ -57,7 +57,24 @@ class Band9NotificationListener : NotificationListenerService() {
         sharedPrefs = sp
         reloadCachedPrefs(sp)
         sp.registerOnSharedPreferenceChangeListener(prefListener)
-        Band9CompanionService.instance?.onNotificationListenerConnected()
+        val svc = Band9CompanionService.instance
+        if (svc != null) {
+            svc.onNotificationListenerConnected()
+        } else {
+            // Self-heal: if Android killed the process and just rebound NotificationListenerService,
+            // resurrect the passive BLE autoConnect service automatically (zero polling!).
+            val prefs = com.pimentel.band9uploader.features.AppPrefs(this)
+            if (prefs.backgroundServiceEnabled && prefs.wantConnected && prefs.mac.isNotBlank() && prefs.authKey.isNotBlank()) {
+                val restore = android.content.Intent(this, Band9CompanionService::class.java).apply {
+                    action = Band9CompanionService.ACTION_RESTORE_PASSIVE
+                    putExtra(Band9CompanionService.EXTRA_MAC, prefs.mac)
+                }
+                try {
+                    androidx.core.content.ContextCompat.startForegroundService(this, restore)
+                } catch (_: Exception) {
+                }
+            }
+        }
     }
 
     override fun onListenerDisconnected() {

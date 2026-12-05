@@ -5,11 +5,14 @@ package com.pimentel.band9uploader.protocol
  *
  * Battery & stability invariants:
  * - Auth errors and user disconnects ALWAYS hard-stop (never retry invalid keys).
- * - Transient RF drops while in range (e.g. GATT 8/19/133 while band is on wrist) get at most
+ * - Transient RF drops (e.g. GATT 8/19/133 while band is on wrist) get at most
  *   [MAX_FAST_RETRIES] bounded fast retries (`autoConnect = false`), then drop to hardware-only
- *   passive `autoConnect = true` (0% CPU in Doze, zero WakeLocks, zero AlarmManager loops).
- * - When Android 16 CompanionDeviceManager reports the band is out of range, idle GATT is closed
- *   completely so the OS Bluetooth stack wakes us only when the band physically returns.
+ *   passive `autoConnect = true` (Bluetooth controller Filter Accept List: 0% CPU in Doze,
+ *   zero WakeLocks, zero AlarmManager loops).
+ * - Even when Android 16 CompanionDeviceManager reports `EVENT_BLE_DISAPPEARED` (which also
+ *   fires normally when a connected BLE device stops advertising, or can miss a subsequent
+ *   `EVENT_BLE_APPEARED` on Xiaomi Band 9), we NEVER drop hardware `autoConnect = true`!
+ *   Companion OS presence acts as an additional wake-up accelerator, never a single point of failure.
  */
 class BleReconnectPolicy(
     private val maxFastRetries: Int = MAX_FAST_RETRIES,
@@ -44,7 +47,6 @@ class BleReconnectPolicy(
     sealed class Action {
         data object Stop : Action()
         data object WaitForBluetooth : Action()
-        data object WaitForCompanionPresence : Action()
         data class ConnectFast(val delayMs: Long, val attempt: Int) : Action()
         data class ConnectPassive(val delayMs: Long) : Action()
     }
@@ -76,7 +78,7 @@ class BleReconnectPolicy(
     fun decideNextAction(
         reason: DisconnectReason,
         keepReconnecting: Boolean,
-        companionOsManaged: Boolean,
+        @Suppress("UNUSED_PARAMETER") companionOsManaged: Boolean = false,
     ): Action {
         if (!keepReconnecting) return Action.Stop
 
@@ -89,28 +91,22 @@ class BleReconnectPolicy(
             DisconnectReason.COMPANION_OUT_OF_RANGE -> {
                 bandReportedOutOfRange = true
                 consecutiveFastFailures = 0
-                if (companionOsManaged) Action.WaitForCompanionPresence
-                else Action.ConnectPassive(PASSIVE_DELAY_MS)
+                // Skip active retries when Companion OS says out of range, and immediately arm
+                // pure hardware passive autoConnect=true (0% CPU in Doze, guaranteed reconnect!).
+                Action.ConnectPassive(PASSIVE_DELAY_MS)
             }
 
             DisconnectReason.TRANSIENT_RADIO_DROP -> {
-                // If Companion OS already confirmed the band physically left BLE range,
-                // don't waste radio retrying — sleep until EVENT_BLE_APPEARED arrives.
-                if (companionOsManaged && bandReportedOutOfRange) {
+                if (bandReportedOutOfRange) {
                     consecutiveFastFailures = 0
-                    Action.WaitForCompanionPresence
+                    Action.ConnectPassive(PASSIVE_DELAY_MS)
                 } else if (consecutiveFastFailures < maxFastRetries) {
                     consecutiveFastFailures++
                     val delay = if (consecutiveFastFailures == 1) FAST_RETRY_1_MS else FAST_RETRY_2_MS
                     Action.ConnectFast(delayMs = delay, attempt = consecutiveFastFailures)
                 } else {
-                    // Exhausted quick recoveries — hand off to pure hardware passive reconnect
-                    // (or Companion OS presence if out of range). Zero loops, zero wakeups.
-                    if (companionOsManaged && bandReportedOutOfRange) {
-                        Action.WaitForCompanionPresence
-                    } else {
-                        Action.ConnectPassive(PASSIVE_DELAY_MS)
-                    }
+                    // Exhausted quick recoveries — hand off to pure hardware passive autoConnect=true.
+                    Action.ConnectPassive(PASSIVE_DELAY_MS)
                 }
             }
         }

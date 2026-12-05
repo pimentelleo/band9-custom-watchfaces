@@ -65,6 +65,8 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
         private const val NOTIF_ID_FIND = 1002
         const val ACTION_DISCONNECT_STOP = "com.pimentel.band9uploader.ACTION_DISCONNECT_STOP"
         const val ACTION_STOP_FIND = "com.pimentel.band9uploader.ACTION_STOP_FIND"
+        const val ACTION_KEEP_FOREGROUND = "com.pimentel.band9uploader.ACTION_KEEP_FOREGROUND"
+        const val ACTION_RESTORE_PASSIVE = "com.pimentel.band9uploader.ACTION_RESTORE_PASSIVE"
         const val ACTION_CONNECT_FROM_PRESENCE = "com.pimentel.band9uploader.ACTION_CONNECT_FROM_PRESENCE"
         const val ACTION_AUTO_RECONNECT_BOOT = "com.pimentel.band9uploader.ACTION_AUTO_RECONNECT_BOOT"
         const val ACTION_CALENDAR_SCHEDULED_SYNC = "com.pimentel.band9uploader.ACTION_CALENDAR_SCHEDULED_SYNC"
@@ -142,6 +144,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
     private val logLines = ArrayDeque<String>()
     private var weatherInFlight = false
     private var lastWeatherBlePushMs = 0L
+    private var lastUiNudgeMs = 0L
     private var receiversRegistered = false
 
     private val systemReceiver = object : BroadcastReceiver() {
@@ -153,7 +156,11 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
                 BluetoothAdapter.ACTION_STATE_CHANGED -> {
                     val state = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)
                     when (state) {
-                        BluetoothAdapter.STATE_ON -> bleClient.onBluetoothEnabled()
+                        BluetoothAdapter.STATE_ON -> {
+                            if (!bleClient.onBluetoothEnabled()) {
+                                restorePassiveConnectionIfWanted("Bluetooth religado")
+                            }
+                        }
                         BluetoothAdapter.STATE_TURNING_OFF,
                         BluetoothAdapter.STATE_OFF -> bleClient.onBluetoothDisabled()
                     }
@@ -217,6 +224,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_DISCONNECT_STOP -> {
+                prefs.wantConnected = false
                 phoneFinder.stop()
                 bleClient.disconnect()
                 stopForeground(STOP_FOREGROUND_REMOVE)
@@ -228,25 +236,31 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
                 cancelFindNotification()
                 return START_STICKY
             }
+            ACTION_KEEP_FOREGROUND -> {
+                promoteForegroundIfAllowed()
+                return START_STICKY
+            }
             ACTION_CONNECT_FROM_PRESENCE -> {
+                if (!prefs.wantConnected || !prefs.backgroundServiceEnabled) {
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
                 promoteForegroundIfAllowed()
                 val mac = intent.getStringExtra(EXTRA_MAC).orEmpty().ifBlank { prefs.mac }
                 onCompanionDevicePresent(mac)
                 return START_STICKY
             }
-            ACTION_AUTO_RECONNECT_BOOT -> {
+            ACTION_AUTO_RECONNECT_BOOT, ACTION_RESTORE_PASSIVE -> {
+                if (!prefs.wantConnected || !prefs.backgroundServiceEnabled || prefs.mac.isBlank() || prefs.authKey.isBlank()) {
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
                 promoteForegroundIfAllowed()
                 val mac = intent.getStringExtra(EXTRA_MAC).orEmpty().ifBlank { prefs.mac }
-                if (mac.isNotBlank() && prefs.authKey.isNotBlank() && !bleClient.isAuthenticated) {
-                    onLog("Boot/Update: armando reconexão passiva (autoConnect=true) para $mac...")
-                    bleClient.connect(
-                        mac,
-                        prefs.authKey,
-                        autoReconnect = prefs.backgroundServiceEnabled,
-                        passiveAutoConnect = true,
-                        companionOsManaged = hasCompanionAssociationFor(mac),
-                    )
-                }
+                restorePassiveConnectionIfWanted(
+                    if (intent.action == ACTION_AUTO_RECONNECT_BOOT) "Boot/Update" else "Auto-restauração do serviço",
+                    overrideMac = mac,
+                )
                 return START_STICKY
             }
             ACTION_CALENDAR_SCHEDULED_SYNC -> {
@@ -259,8 +273,40 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
                 return START_STICKY
             }
         }
-        promoteForegroundIfAllowed()
-        return START_STICKY
+
+        // intent == null means Android killed and recreated this START_STICKY service (e.g. LMK / overnight RAM cleanup)!
+        if (prefs.backgroundServiceEnabled && prefs.wantConnected && prefs.mac.isNotBlank() && prefs.authKey.isNotBlank()) {
+            promoteForegroundIfAllowed()
+            restorePassiveConnectionIfWanted("START_STICKY (sistema recriou serviço)")
+            return START_STICKY
+        }
+        stopSelf()
+        return START_NOT_STICKY
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        super.onTaskRemoved(rootIntent)
+        if (prefs.backgroundServiceEnabled && prefs.wantConnected) {
+            promoteForegroundIfAllowed()
+            if (connectionState == Band9BleClient.State.DISCONNECTED) {
+                restorePassiveConnectionIfWanted("App fechado dos recentes")
+            }
+        }
+    }
+
+    private fun restorePassiveConnectionIfWanted(reason: String, overrideMac: String? = null) {
+        if (!prefs.backgroundServiceEnabled || !prefs.wantConnected) return
+        val mac = overrideMac?.takeIf { it.isNotBlank() } ?: prefs.mac
+        if (mac.isBlank() || prefs.authKey.isBlank()) return
+        if (connectionState != Band9BleClient.State.DISCONNECTED) return
+        onLog("$reason: rearmando reconexão passiva (autoConnect=true) para $mac...")
+        bleClient.connect(
+            mac,
+            prefs.authKey,
+            autoReconnect = true,
+            passiveAutoConnect = true,
+            companionOsManaged = hasCompanionAssociationFor(mac),
+        )
     }
 
     private fun hasCompanionAssociationFor(mac: String): Boolean {
@@ -271,6 +317,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
     }
 
     fun onCompanionDevicePresent(mac: String) {
+        if (!prefs.wantConnected || !prefs.backgroundServiceEnabled) return
         bleClient.onCompanionInRange()
         if (bleClient.isAuthenticated || connectionState == Band9BleClient.State.CONNECTING || connectionState == Band9BleClient.State.AUTHENTICATING) {
             return
@@ -288,13 +335,13 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
     }
 
     fun onCompanionDeviceGone() {
-        onLog("Companion OS: Band 9 Active saiu do alcance BLE.")
+        // Connected BLE devices stop advertising, so EVENT_BLE_DISAPPEARED while authenticated is expected.
+        if (bleClient.isAuthenticated) return
+        onLog("Companion OS: Band 9 Active fora de alcance (mantendo autoConnect passivo no chip BT).")
         bleClient.onCompanionOutOfRange()
-        if (!bleClient.isAuthenticated) {
-            mediaBridge.stop()
-            callMonitor.stop()
-            stopForeground(STOP_FOREGROUND_REMOVE)
-        }
+        mediaBridge.stop()
+        callMonitor.stop()
+        calendarSyncManager.stop()
     }
 
     override fun onBind(intent: Intent?): IBinder = binder
@@ -320,8 +367,10 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
     fun startForegroundAndConnect(mac: String, authKey: String) {
         prefs.mac = mac
         prefs.authKey = authKey
+        prefs.wantConnected = true
         if (prefs.backgroundServiceEnabled) {
-            ContextCompat.startForegroundService(this, Intent(this, Band9CompanionService::class.java))
+            val fgIntent = Intent(this, Band9CompanionService::class.java).setAction(ACTION_KEEP_FOREGROUND)
+            ContextCompat.startForegroundService(this, fgIntent)
             promoteForegroundIfAllowed()
         }
         bleClient.connect(
@@ -333,7 +382,30 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
         )
     }
 
+    /**
+     * Called when MainActivity opens/resumes: seamlessly restores connection if the user
+     * expects the band to be connected (or nudges an immediate direct connect if waiting passively).
+     */
+    fun ensureConnectedFromUi() {
+        if (!prefs.wantConnected || !prefs.backgroundServiceEnabled) return
+        val mac = prefs.mac
+        val key = prefs.authKey
+        if (mac.isBlank() || key.isBlank()) return
+        when (connectionState) {
+            Band9BleClient.State.DISCONNECTED -> startForegroundAndConnect(mac, key)
+            Band9BleClient.State.WAITING_RECONNECT -> {
+                val now = System.currentTimeMillis()
+                if (now - lastUiNudgeMs >= 10_000L) {
+                    lastUiNudgeMs = now
+                    bleClient.nudgeFastConnect()
+                }
+            }
+            else -> Unit
+        }
+    }
+
     fun disconnectAndStopForeground() {
+        prefs.wantConnected = false
         phoneFinder.stop()
         mediaBridge.stop()
         callMonitor.stop()
@@ -494,6 +566,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
         notifyUiState()
 
         if (state == Band9BleClient.State.READY) {
+            promoteForegroundIfAllowed()
             // Start event-driven OS bridges ONLY while connected!
             if (prefs.musicEnabled) mediaBridge.start()
             if (prefs.callsEnabled) callMonitor.start()
@@ -513,12 +586,13 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
             }
             CalendarSyncManager.rescheduleDailySlots(this, prefs)
         } else if (state == Band9BleClient.State.DISCONNECTED || state == Band9BleClient.State.WAITING_RECONNECT) {
-            // Unregister listeners while disconnected so the phone sleeps with zero overhead
+            // Unregister OS listeners while disconnected so the phone sleeps with zero overhead,
+            // while keeping the connectedDevice FGS + hardware autoConnect=true alive across WAITING_RECONNECT.
             mediaBridge.stop()
             callMonitor.stop()
             calendarSyncManager.stop()
-            if (state == Band9BleClient.State.WAITING_RECONNECT && detail == "Aguardando Companion OS") {
-                stopForeground(STOP_FOREGROUND_REMOVE)
+            if (state == Band9BleClient.State.DISCONNECTED && detail.contains("Auth Key", ignoreCase = true)) {
+                prefs.wantConnected = false
             }
         }
     }

@@ -36,6 +36,7 @@ class Band9PresenceService : CompanionDeviceService() {
 
     @Deprecated("Fallback for Android 13-15; API 36 uses onDevicePresenceEvent")
     override fun onDeviceAppeared(associationInfo: AssociationInfo) {
+        if (Build.VERSION.SDK_INT >= 36) return
         val mac = associationInfo.deviceMacAddress?.toString()?.uppercase()
         Log.d(TAG, "onDeviceAppeared: id=${associationInfo.id} mac=$mac")
         onBandPresent(mac)
@@ -43,6 +44,7 @@ class Band9PresenceService : CompanionDeviceService() {
 
     @Deprecated("Fallback for Android 13-15; API 36 uses onDevicePresenceEvent")
     override fun onDeviceDisappeared(associationInfo: AssociationInfo) {
+        if (Build.VERSION.SDK_INT >= 36) return
         Log.d(TAG, "onDeviceDisappeared: id=${associationInfo.id}")
         onBandGone()
     }
@@ -54,7 +56,7 @@ class Band9PresenceService : CompanionDeviceService() {
 
     private fun onBandPresent(mac: String?) {
         val prefs = AppPrefs(this)
-        if (!prefs.backgroundServiceEnabled) return
+        if (!prefs.backgroundServiceEnabled || !prefs.wantConnected) return
         val targetMac = mac?.takeIf { it.isNotBlank() } ?: prefs.mac
         if (targetMac.isBlank() || prefs.authKey.isBlank()) return
 

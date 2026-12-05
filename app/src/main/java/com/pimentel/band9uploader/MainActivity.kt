@@ -153,6 +153,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
             serviceBound = true
             s.addUiObserver(this@MainActivity)
             tvLog.text = s.getLogText().let { if (it.isNotEmpty()) "$it\n" else "" }
+            tryAutoReconnectFromUi()
             refreshAllUi()
         }
 
@@ -253,7 +254,20 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         refreshPermissionStatus()
         refreshCompanionStatus()
         service?.refreshPermissionsDependentBridges()
+        tryAutoReconnectFromUi()
         refreshAllUi()
+    }
+
+    private fun tryAutoReconnectFromUi() {
+        val svc = service ?: return
+        if (!prefs.wantConnected || !prefs.backgroundServiceEnabled) return
+        if (!hasPerm(Manifest.permission.BLUETOOTH_CONNECT)) return
+        val mac = prefs.mac
+        val key = prefs.authKey
+        if (!BluetoothAdapter.checkBluetoothAddress(mac) || runCatching { XiaomiCrypto.parseAuthKey(key) }.isFailure) return
+        val btAdapter = (getSystemService(Context.BLUETOOTH_SERVICE) as? android.bluetooth.BluetoothManager)?.adapter
+        if (btAdapter?.isEnabled != true) return
+        svc.ensureConnectedFromUi()
     }
 
     override fun onDestroy() {
@@ -944,7 +958,11 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         val charge = if (s?.batteryChargeStatus == 1) " ⚡" else ""
         setPill(tvBatteryBadge, if (bat >= 0) "$bat%$charge" else "--%", 0xFF1A222B.toInt(), 0xFFE3BC67.toInt())
 
-        btnHeroToggleConnect.text = if (disconnectedOrWaiting) "Conectar" else "Desconectar"
+        btnHeroToggleConnect.text = when (state) {
+            Band9BleClient.State.DISCONNECTED -> "Conectar"
+            Band9BleClient.State.WAITING_RECONNECT -> "Reconectar agora"
+            else -> "Desconectar"
+        }
         btnSyncFitness.isEnabled = ready
         btnSyncTime.isEnabled = ready
         btnFindBand.isEnabled = ready

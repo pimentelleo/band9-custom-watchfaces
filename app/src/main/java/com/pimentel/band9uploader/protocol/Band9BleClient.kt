@@ -402,7 +402,8 @@ class Band9BleClient(
         bleHandler.post { disconnectInternal(notifyUi = true, clearReconnect = true) }
     }
 
-    fun onBluetoothEnabled() {
+    fun onBluetoothEnabled(): Boolean {
+        val hasTarget = targetMac != null && secretKey != null && keepReconnecting
         bleHandler.post {
             val mac = targetMac
             if (keepReconnecting && mac != null && secretKey != null && gatt == null) {
@@ -411,6 +412,7 @@ class Band9BleClient(
                 openGatt(mac, autoConnect = true)
             }
         }
+        return hasTarget
     }
 
     fun onBluetoothDisabled() {
@@ -423,18 +425,40 @@ class Band9BleClient(
     }
 
     fun onCompanionInRange() {
-        bleHandler.post { reconnectPolicy.onCompanionAppeared() }
+        bleHandler.post {
+            reconnectPolicy.onCompanionAppeared()
+            val mac = targetMac ?: return@post
+            if (!isAuthenticated && keepReconnecting && secretKey != null &&
+                bluetoothAdapter?.isEnabled == true && pendingReconnectRunnable == null &&
+                activeHandshakePhase.isEmpty()
+            ) {
+                log("Companion OS detectou a pulseira — acelerando reconexão direta...")
+                openGatt(mac, autoConnect = false)
+            }
+        }
+    }
+
+    fun nudgeFastConnect() {
+        bleHandler.post {
+            val mac = targetMac ?: return@post
+            if (!isAuthenticated && keepReconnecting && secretKey != null &&
+                bluetoothAdapter?.isEnabled == true && activeHandshakePhase.isEmpty()
+            ) {
+                reconnectPolicy.onExplicitConnect()
+                log("App em foco — tentando reconexão direta imediata...")
+                openGatt(mac, autoConnect = false)
+            }
+        }
     }
 
     fun onCompanionOutOfRange() {
         bleHandler.post {
+            // A connected BLE peripheral stops advertising, so EVENT_BLE_DISAPPEARED while
+            // authenticated is a normal Android 15/16 false positive — ignore it!
+            if (isAuthenticated) return@post
             reconnectPolicy.onCompanionDisappeared()
-            // If we are only holding an idle passive autoConnect GATT (not actively authenticated),
-            // release it cleanly so Android 16 Companion OS wakes us only when the band returns.
-            if (!isAuthenticated && deferReconnectToCompanionOs && gatt != null) {
-                log("Companion OS: pulseira fora de alcance — fechando GATT ocioso para poupar rádio.")
-                handleDisconnectAndSchedule(BleReconnectPolicy.DisconnectReason.COMPANION_OUT_OF_RANGE)
-            }
+            // Never close passive autoConnect=true GATT — it runs inside the Bluetooth controller
+            // at 0% CPU and guarantees automatic reconnect even if CDM misses EVENT_BLE_APPEARED.
         }
     }
 
@@ -658,21 +682,29 @@ class Band9BleClient(
     private fun handleDisconnectAndSchedule(reason: BleReconnectPolicy.DisconnectReason) {
         val clearReconnect = reason == BleReconnectPolicy.DisconnectReason.USER_REQUESTED ||
             reason == BleReconnectPolicy.DisconnectReason.AUTH_REJECTED
-        disconnectInternal(notifyUi = clearReconnect || !keepReconnecting, clearReconnect = clearReconnect)
+        disconnectInternal(notifyUi = false, clearReconnect = clearReconnect)
+        if (clearReconnect) {
+            val detail = if (reason == BleReconnectPolicy.DisconnectReason.AUTH_REJECTED) "Auth Key recusada" else ""
+            setState(State.DISCONNECTED, detail)
+            log(if (detail.isNotEmpty()) "Desconectado ($detail)." else "Desconectado.")
+            return
+        }
 
-        val mac = targetMac ?: return
-        if (secretKey == null) return
+        val mac = targetMac ?: run {
+            setState(State.DISCONNECTED)
+            return
+        }
+        if (secretKey == null) {
+            setState(State.DISCONNECTED)
+            return
+        }
 
         when (val action = reconnectPolicy.decideNextAction(reason, keepReconnecting, deferReconnectToCompanionOs)) {
             BleReconnectPolicy.Action.Stop -> {
-                if (!clearReconnect) setState(State.DISCONNECTED)
+                setState(State.DISCONNECTED)
             }
             BleReconnectPolicy.Action.WaitForBluetooth -> {
                 setState(State.WAITING_RECONNECT, "Bluetooth desligado")
-            }
-            BleReconnectPolicy.Action.WaitForCompanionPresence -> {
-                setState(State.WAITING_RECONNECT, "Aguardando Companion OS")
-                log("Reconexão delegada ao Android Companion OS (sem GATT ocioso).")
             }
             is BleReconnectPolicy.Action.ConnectFast -> {
                 setState(State.CONNECTING, "Reconectando (${action.attempt}/2)...")
@@ -688,7 +720,7 @@ class Band9BleClient(
             }
             is BleReconnectPolicy.Action.ConnectPassive -> {
                 setState(State.WAITING_RECONNECT, mac)
-                log("Entrando em espera passiva no chip Bluetooth (autoConnect=true)...")
+                log("Entrando em espera passiva no chip Bluetooth (autoConnect=true, 0% CPU em Doze)...")
                 val r = Runnable {
                     pendingReconnectRunnable = null
                     if (keepReconnecting && gatt == null && bluetoothAdapter?.isEnabled == true) {

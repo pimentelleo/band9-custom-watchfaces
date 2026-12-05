@@ -28,7 +28,7 @@ class BleReconnectPolicyTest {
     }
 
     @Test
-    fun companionOutOfRangeDefersCompletelyToOsPresenceWithZeroIdleGatt() {
+    fun companionOutOfRangeKeepsHardwarePassiveAutoConnectInsteadOfDroppingGatt() {
         val policy = BleReconnectPolicy()
 
         val outAction = policy.decideNextAction(
@@ -36,18 +36,19 @@ class BleReconnectPolicyTest {
             keepReconnecting = true,
             companionOsManaged = true,
         )
-        assertEquals(Action.WaitForCompanionPresence, outAction)
+        // Must always fall back to hardware autoConnect=true so Android 16 CDM misses never strand the band
+        assertEquals(Action.ConnectPassive(BleReconnectPolicy.PASSIVE_DELAY_MS), outAction)
         assertTrue(policy.bandReportedOutOfRange)
 
-        // A late transient drop while already reported out of range still stays in WaitForCompanionPresence
+        // A late transient drop while out of range also goes straight to passive hardware autoConnect=true
         val lateDrop = policy.decideNextAction(
             DisconnectReason.TRANSIENT_RADIO_DROP,
             keepReconnecting = true,
             companionOsManaged = true,
         )
-        assertEquals(Action.WaitForCompanionPresence, lateDrop)
+        assertEquals(Action.ConnectPassive(BleReconnectPolicy.PASSIVE_DELAY_MS), lateDrop)
 
-        // When Companion OS reports BLE_APPEARED again, state resets cleanly
+        // When Companion OS reports BLE_APPEARED again, state resets cleanly for fast retries
         policy.onCompanionAppeared()
         assertFalse(policy.bandReportedOutOfRange)
         assertEquals(0, policy.consecutiveFastFailures)
