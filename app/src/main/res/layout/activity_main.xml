@@ -991,7 +991,7 @@
                                 <TextView
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:text="21 temas · 86 paletas · 4 layouts"
+                                    android:text="31 temas · 126 paletas · 4 layouts"
                                     android:textColor="@color/text_primary"
                                     android:textSize="15sp"
                                     android:textStyle="bold" />

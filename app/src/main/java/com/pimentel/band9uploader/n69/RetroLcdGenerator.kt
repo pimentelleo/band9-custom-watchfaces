@@ -157,7 +157,10 @@ object RetroLcdGenerator {
             cfg.theme != ThemeStyle.EINK_PAPER &&
             cfg.theme != ThemeStyle.UKIYOE_ZEN &&
             cfg.theme != ThemeStyle.METRO_SWISS &&
-            cfg.theme != ThemeStyle.FLIP_CLOCK
+            cfg.theme != ThemeStyle.FLIP_CLOCK &&
+            cfg.theme != ThemeStyle.ART_DECO &&
+            cfg.theme != ThemeStyle.MIL_COMPASS &&
+            cfg.theme != ThemeStyle.NORDIC_MINIMAL
         val customAnimRects = if (activeAnim == 2 && cfg.theme.customAnimRects.size == 5) {
             cfg.theme.customAnimRects
         } else {
@@ -167,7 +170,7 @@ object RetroLcdGenerator {
         val bg = renderBackground(cfg, layout, inkColor, dropColor)
         frames["dl15_bg"] = bg
 
-        val digitShadow = if (useDrop || cfg.theme == ThemeStyle.FLIP_CLOCK) dropColor else null
+        val digitShadow = if (useDrop || cfg.theme == ThemeStyle.FLIP_CLOCK || cfg.theme == ThemeStyle.ART_DECO) dropColor else null
         for (d in 0..9) {
             frames["dl15_time_$d"] = DigitRenderers.renderTimeDigit(style, d, inkColor, coreColor, digitShadow, ghostAll = false)
             frames["dl15_steps_$d"] = DigitRenderers.renderStepsDigit(style, d, inkColor, digitShadow, ghostAll = false)
@@ -288,7 +291,10 @@ object RetroLcdGenerator {
             theme != ThemeStyle.EINK_PAPER &&
             theme != ThemeStyle.UKIYOE_ZEN &&
             theme != ThemeStyle.METRO_SWISS &&
-            theme != ThemeStyle.FLIP_CLOCK
+            theme != ThemeStyle.FLIP_CLOCK &&
+            theme != ThemeStyle.ART_DECO &&
+            theme != ThemeStyle.MIL_COMPASS &&
+            theme != ThemeStyle.NORDIC_MINIMAL
 
         if (cfg.customPhoto != null) {
             drawCenterCropPhoto(canvas, cfg.customPhoto, 172, 320)
@@ -304,6 +310,8 @@ object RetroLcdGenerator {
                     ThemeStyle.GSHOCK_TACTICAL -> drawGshockFrame(bmp, canvas, p, cfg)
                     ThemeStyle.VFD_NIXIE -> drawVfdNixieFrame(bmp, canvas, p, cfg)
                     ThemeStyle.APOLLO_DSKY -> drawApolloDskyFrame(bmp, canvas, p, cfg)
+                    ThemeStyle.RAILWAY_CHRONO -> drawRailwayChronoFrame(bmp, canvas, p, cfg)
+                    ThemeStyle.NORDIC_MINIMAL -> drawNordicMinimalFrame(bmp, canvas, p, cfg)
                     else -> drawRetroLcdFrame(bmp, canvas, p, cfg)
                 }
                 WatchfaceThemes.LayoutMode.STACKED_BIG -> drawStackedBigFrame(bmp, canvas, theme, p, cfg)
@@ -541,6 +549,67 @@ object RetroLcdGenerator {
                 paint.color = p.rule
                 canvas.drawLine(92f, 267f, 92f, 309f, paint)
             }
+            ThemeStyle.ART_DECO -> {
+                // 1925 Gatsby Art Deco double-gilded architectural pillars & symmetrical corner fan bursts!
+                paint.style = Paint.Style.FILL; paint.color = p.panelBase
+                canvas.drawRect(6f, 6f, 166f, 32f, paint)
+                canvas.drawRect(6f, 36f, 166f, 211f, paint)
+                canvas.drawRect(6f, 215f, 166f, 315f, paint)
+                // Symmetrical Deco stepped side flutes flanking the giant stacked numerals
+                paint.color = p.rule
+                for (px in floatArrayOf(14f, 20f, 150f, 156f)) {
+                    canvas.drawRect(px, 44f, px + 2f, 192f, paint)
+                }
+                paint.color = p.accentPrimary
+                for (y in intArrayOf(52, 92, 118, 144, 184)) {
+                    canvas.drawRect(12f, y.toFloat(), 26f, (y + 2).toFloat(), paint)
+                    canvas.drawRect(146f, y.toFloat(), 160f, (y + 2).toFloat(), paint)
+                }
+                // Center Art Deco diamond divider between HH and MM
+                canvas.drawRect(44f, 118f, 128f, 120f, paint)
+                canvas.drawRect(83f, 116f, 89f, 122f, paint)
+                // Gilded double border frames + stepped Deco corners
+                paint.style = Paint.Style.STROKE; paint.strokeWidth = 1.5f; paint.color = p.panelBorder
+                canvas.drawRect(6f, 6f, 166f, 32f, paint)
+                canvas.drawRect(6f, 36f, 166f, 211f, paint)
+                canvas.drawRect(10f, 40f, 162f, 196f, paint)
+                canvas.drawRect(6f, 215f, 166f, 315f, paint)
+                paint.strokeWidth = 1f
+                paint.style = Paint.Style.FILL; paint.color = p.bannerBg
+                canvas.drawRect(24f, 198f, 148f, 210f, paint)
+                paint.color = p.rule
+                canvas.drawLine(92f, 267f, 92f, 309f, paint)
+            }
+            ThemeStyle.MATRIX_RAIN -> {
+                // Cascading Matrix digital glyph rain columns flanking stacked CRT numerals!
+                paint.style = Paint.Style.FILL; paint.color = p.panelBase
+                canvas.drawRect(6f, 6f, 166f, 32f, paint)
+                canvas.drawRect(6f, 36f, 166f, 211f, paint)
+                canvas.drawRect(6f, 215f, 166f, 315f, paint)
+                // Left & right falling digital rain columns (dim trail -> bright head glyph)
+                val cols = listOf(12 to 48, 20 to 64, 28 to 44, 36 to 76, 134 to 54, 142 to 42, 150 to 70, 158 to 50)
+                for ((cx, startY) in cols) {
+                    var gy = startY
+                    var step = 0
+                    while (gy < 192) {
+                        paint.color = when {
+                            gy >= 178 -> p.inkCore
+                            step % 3 == 0 -> p.accentPrimary
+                            else -> p.rule
+                        }
+                        canvas.drawRect(cx.toFloat(), gy.toFloat(), (cx + 4).toFloat(), (gy + 5).toFloat(), paint)
+                        gy += 8; step++
+                    }
+                }
+                paint.style = Paint.Style.STROKE; paint.color = p.panelBorder
+                canvas.drawRect(6f, 6f, 166f, 32f, paint)
+                canvas.drawRect(6f, 36f, 166f, 211f, paint)
+                canvas.drawRect(6f, 215f, 166f, 315f, paint)
+                paint.style = Paint.Style.FILL; paint.color = p.bannerBg
+                canvas.drawRect(10f, 198f, 162f, 210f, paint)
+                paint.color = p.rule
+                canvas.drawLine(92f, 267f, 92f, 309f, paint)
+            }
             else -> {
                 // PIXEL_ARCADE: crisp stepped 8-bit cabinet scoreboard!
                 drawPixelBox(canvas, 6, 6, 166, 32, p.panelBase, p.panelBorder, p.accentPrimary)
@@ -672,6 +741,51 @@ object RetroLcdGenerator {
                 canvas.drawRect(154f, 178f, 157f, 184f, paint)
                 canvas.drawRect(152f, 183f, 155f, 185f, paint)
             }
+            ThemeStyle.MIL_COMPASS -> {
+                // Tactical Field Compass Bearing Tape (W · NW · N · NE · E) with red lubber needle!
+                paint.style = Paint.Style.FILL; paint.color = p.bannerBg
+                canvas.drawRect(6f, 162f, 166f, 200f, paint)
+                paint.style = Paint.Style.STROKE; paint.color = p.panelBorder
+                canvas.drawRect(6f, 162f, 166f, 200f, paint)
+                paint.style = Paint.Style.FILL; paint.color = p.rule
+                for (tx in 14..158 step 6) {
+                    val h = if ((tx - 14) % 24 == 0) 6f else 3f
+                    canvas.drawRect(tx.toFloat(), 164f, (tx + 1).toFloat(), 164f + h, paint)
+                }
+                // Center red lubber triangle pointer at x=86
+                paint.color = p.accentPrimary
+                canvas.drawRect(83f, 163f, 89f, 166f, paint)
+                canvas.drawRect(85f, 166f, 87f, 170f, paint)
+                for ((cx, lbl) in listOf(14 to "W", 44 to "NW", 83 to "N", 118 to "NE", 154 to "E")) {
+                    val col = if (lbl == "N") p.accentPrimary else p.accentSecondary
+                    drawPixelText(bmp, lbl, cx, 171, col, FONT_3X5)
+                }
+            }
+            ThemeStyle.VAPORWAVE_95 -> {
+                // Retro 1995 Window Chrome titlebar ([_][□][X]) + pastel checkerboard stripe!
+                paint.style = Paint.Style.FILL; paint.color = p.panelAlt
+                canvas.drawRect(6f, 162f, 166f, 200f, paint)
+                // Classic blue/pink active window titlebar along top of banner (y=162..176)
+                paint.color = p.bannerBg
+                canvas.drawRect(7f, 163f, 165f, 176f, paint)
+                // Mini 3D window buttons [_][□][X] on top-right
+                for (bx in floatArrayOf(133f, 144f, 155f)) {
+                    paint.color = p.panelBase
+                    canvas.drawRect(bx, 165f, bx + 8f, 174f, paint)
+                    paint.style = Paint.Style.STROKE; paint.color = p.panelBorder
+                    canvas.drawRect(bx, 165f, bx + 8f, 174f, paint)
+                    paint.style = Paint.Style.FILL
+                }
+                // Pastel Vaporwave checkerboard ribbon along bottom (y=192..200)
+                for (i in 0 until 20) {
+                    paint.color = if (i % 2 == 0) p.accentSecondary else p.panelBase
+                    canvas.drawRect(6f + i * 8f, 192f, 14f + i * 8f, 196f, paint)
+                    paint.color = if (i % 2 == 0) p.panelBase else p.accentSecondary
+                    canvas.drawRect(6f + i * 8f, 196f, 14f + i * 8f, 200f, paint)
+                }
+                paint.style = Paint.Style.STROKE; paint.color = p.panelBorder
+                canvas.drawRect(6f, 162f, 166f, 200f, paint)
+            }
             else -> {
                 // AVIATION_COCKPIT horizon chevrons
                 paint.style = Paint.Style.STROKE; paint.color = p.panelBorder
@@ -681,7 +795,19 @@ object RetroLcdGenerator {
                 canvas.drawRect(150f, 180f, 162f, 182f, paint)
             }
         }
-        drawBannerTextAt(bmp, p, cfg, titleY = 171, subY = 185)
+        when (theme) {
+            ThemeStyle.MIL_COMPASS -> {
+                val cleanSub = cfg.subtitle.trim().uppercase().take(20).ifBlank { theme.defaultSubtitle }
+                drawPixelText(bmp, cleanSub, (172 - textWidth(cleanSub, FONT_3X5)) / 2, 187, p.bannerText, FONT_3X5)
+            }
+            ThemeStyle.VAPORWAVE_95 -> {
+                val cleanTitle = cfg.title.trim().uppercase().take(12).ifBlank { theme.defaultTitle }
+                val cleanSub = cfg.subtitle.trim().uppercase().take(18).ifBlank { theme.defaultSubtitle }
+                drawPixelText(bmp, cleanTitle, 12, 167, p.bannerText, FONT_3X5)
+                drawPixelText(bmp, cleanSub, (172 - textWidth(cleanSub, FONT_3X5)) / 2, 181, p.panelBorder, FONT_3X5)
+            }
+            else -> drawBannerTextAt(bmp, p, cfg, titleY = 171, subY = 185)
+        }
 
         // Telemetry dividers in bottom deck (y=206..314)
         paint.style = Paint.Style.FILL; paint.color = p.rule
@@ -947,6 +1073,143 @@ object RetroLcdGenerator {
                 canvas.drawRoundRect(RectF(10f, 113f, 162f, 211f), 8f, 8f, paint)
                 paint.strokeWidth = 1f
             }
+            ThemeStyle.HIFI_EQ -> {
+                // Stereo Hi-Fi 5-Band Spectrum Analyzer & VU Meter Stage (y=113..211)!
+                paint.style = Paint.Style.FILL; paint.color = p.bgOuter
+                canvas.drawRoundRect(RectF(10f, 113f, 162f, 211f), 8f, 8f, paint)
+                paint.style = Paint.Style.STROKE; paint.strokeWidth = 2f; paint.color = p.panelBorder
+                canvas.drawRoundRect(RectF(10f, 113f, 162f, 211f), 8f, 8f, paint)
+                paint.strokeWidth = 1f
+                // Top deck readout ("STEREO EQ · dB")
+                val cleanTitle = cfg.title.trim().uppercase().take(10).ifBlank { theme.defaultTitle }
+                drawPixelText(bmp, cleanTitle, 16, 119, p.bannerText, FONT_3X5)
+                drawPixelText(bmp, "PEAK", 136, 119, p.accentPrimary, FONT_3X5)
+                // 5 segmented equalizer columns aligned to customAnimRects at x=26, 50, 76, 102, 128!
+                val colXs = intArrayOf(26, 50, 76, 102, 128)
+                val baseLit = intArrayOf(4, 3, 5, 4, 3)
+                val bands = arrayOf("60", "250", "1K", "4K", "16K")
+                for (i in colXs.indices) {
+                    val cx = colXs[i]
+                    for (seg in 0 until 8) {
+                        val sy = 192 - seg * 8
+                        paint.style = Paint.Style.FILL
+                        paint.color = when {
+                            seg < baseLit[i] && seg >= 6 -> p.accentPrimary
+                            seg < baseLit[i] && seg >= 4 -> p.accentSecondary
+                            seg < baseLit[i] -> p.ink
+                            else -> p.ghost
+                        }
+                        canvas.drawRect(cx.toFloat(), sy.toFloat(), (cx + 18).toFloat(), (sy + 5).toFloat(), paint)
+                    }
+                    drawPixelText(bmp, bands[i], cx + 3, 202, p.rule, FONT_3X5)
+                }
+            }
+            ThemeStyle.PIXEL_AQUARIUM -> {
+                // Retro Pixel-Art Tropical Aquarium Stage (y=113..211) with seabed, coral & pixel fish!
+                paint.style = Paint.Style.FILL; paint.color = p.bgOuter
+                canvas.drawRoundRect(RectF(10f, 113f, 162f, 211f), 10f, 10f, paint)
+                // Water surface ripple shimmer along y=118..122
+                paint.color = p.panelAlt
+                for (wx in 16..152 step 12) canvas.drawRect(wx.toFloat(), 118f, (wx + 8).toFloat(), 120f, paint)
+                // Sandy ocean floor (y=194..210)
+                paint.color = p.rule
+                canvas.drawRect(12f, 194f, 160f, 210f, paint)
+                // Swaying pixel seaweed stalks (left x=22, 30 & right x=142, 150)
+                paint.color = p.accentSecondary
+                for (sx in intArrayOf(22, 146)) {
+                    for (sy in 156..190 step 6) {
+                        val sway = if ((sy / 6) % 2 == 0) 0 else 3
+                        canvas.drawRect((sx + sway).toFloat(), sy.toFloat(), (sx + sway + 4).toFloat(), (sy + 5).toFloat(), paint)
+                    }
+                }
+                // Cute 12x7 original pixel tropical clownfish centered around (66, 144) (scale 4px -> 48x28px!)
+                val fish = listOf(
+                    "000011110000",
+                    "100111211000",
+                    "111112211110",
+                    "111112211011",
+                    "111112211110",
+                    "100111211000",
+                    "000011110000",
+                )
+                for (r in fish.indices) {
+                    for (col in fish[r].indices) {
+                        val ch = fish[r][col]
+                        if (ch == '0') continue
+                        paint.color = if (ch == '1') p.accentPrimary else p.inkCore
+                        val fx = 66f + col * 4f
+                        val fy = 146f + r * 4f
+                        canvas.drawRect(fx, fy, fx + 3.6f, fy + 3.6f, paint)
+                    }
+                }
+                // Crisp tank frame
+                paint.style = Paint.Style.STROKE; paint.strokeWidth = 2f; paint.color = p.panelBorder
+                canvas.drawRoundRect(RectF(10f, 113f, 162f, 211f), 10f, 10f, paint)
+                paint.strokeWidth = 1f
+                val cleanTitle = cfg.title.trim().uppercase().take(8).ifBlank { theme.defaultTitle }
+                drawPixelText(bmp, cleanTitle, 16, 123, p.ink, FONT_3X5)
+            }
+            ThemeStyle.OSCILLOSCOPE -> {
+                // Tektronix CRT Graticule Oscilloscope Screen (y=113..211) with precision sine waveform!
+                paint.style = Paint.Style.FILL; paint.color = p.bgOuter
+                canvas.drawRoundRect(RectF(10f, 113f, 162f, 211f), 8f, 8f, paint)
+                // Graticule measurement grid (8x5 divisions + center crosshair ticks)
+                paint.color = p.ghost
+                for (gx in 28..146 step 18) canvas.drawLine(gx.toFloat(), 116f, gx.toFloat(), 208f, paint)
+                for (gy in 128..196 step 16) canvas.drawLine(13f, gy.toFloat(), 159f, gy.toFloat(), paint)
+                paint.color = p.rule
+                canvas.drawLine(13f, 160f, 159f, 160f, paint)
+                canvas.drawLine(86f, 116f, 86f, 208f, paint)
+                // Bright phosphor sine wave trace across x=16..156 centered at y=160, amp=22px
+                val wave = android.graphics.Path()
+                for (x in 16..156 step 2) {
+                    val rad = (x - 16) * (2.0 * Math.PI / 68.0)
+                    val wy = 160f - (Math.sin(rad) * 22.0).toFloat()
+                    if (x == 16) wave.moveTo(x.toFloat(), wy) else wave.lineTo(x.toFloat(), wy)
+                }
+                paint.style = Paint.Style.STROKE; paint.strokeWidth = 3f; paint.color = p.ink
+                canvas.drawPath(wave, paint)
+                paint.strokeWidth = 1.2f; paint.color = p.inkCore
+                canvas.drawPath(wave, paint)
+                paint.strokeWidth = 2f; paint.color = p.panelBorder
+                canvas.drawRoundRect(RectF(10f, 113f, 162f, 211f), 8f, 8f, paint)
+                paint.strokeWidth = 1f
+                paint.style = Paint.Style.FILL
+                val cleanTitle = cfg.title.trim().uppercase().take(10).ifBlank { theme.defaultTitle }
+                drawPixelText(bmp, cleanTitle, 16, 119, p.bannerText, FONT_3X5)
+                drawPixelText(bmp, "CH1 5V", 16, 201, p.accentSecondary, FONT_3X5)
+                drawPixelText(bmp, "TRIG", 122, 119, p.accentPrimary, FONT_3X5)
+            }
+            ThemeStyle.ORBITAL_HUD -> {
+                // Orbital Telemetry Viewport (y=113..211): starfield + horizon planet + dual elliptical orbits!
+                paint.style = Paint.Style.FILL; paint.color = p.bgOuter
+                canvas.drawRoundRect(RectF(10f, 113f, 162f, 211f), 10f, 10f, paint)
+                // Starfield dots
+                paint.color = p.inkCore
+                for ((sx, sy) in listOf(22 to 122, 48 to 119, 108 to 121, 148 to 128, 30 to 150, 142 to 158)) {
+                    canvas.drawRect(sx.toFloat(), sy.toFloat(), (sx + 2).toFloat(), (sy + 2).toFloat(), paint)
+                }
+                // Clipped giant curved planet horizon at bottom of viewport
+                canvas.save()
+                canvas.clipRect(12f, 115f, 160f, 209f)
+                paint.color = p.panelAlt
+                canvas.drawCircle(86f, 248f, 82f, paint)
+                paint.style = Paint.Style.STROKE; paint.strokeWidth = 2f; paint.color = p.accentPrimary
+                canvas.drawCircle(86f, 248f, 82f, paint)
+                // Dual orbital trajectory ellipses around the planet
+                paint.strokeWidth = 1.2f; paint.color = p.rule
+                canvas.drawOval(RectF(20f, 130f, 152f, 198f), paint)
+                paint.color = p.ink
+                canvas.drawOval(RectF(32f, 138f, 140f, 186f), paint)
+                canvas.restore()
+                paint.strokeWidth = 2f; paint.color = p.panelBorder
+                canvas.drawRoundRect(RectF(10f, 113f, 162f, 211f), 10f, 10f, paint)
+                paint.strokeWidth = 1f; paint.style = Paint.Style.FILL
+                val cleanTitle = cfg.title.trim().uppercase().take(10).ifBlank { theme.defaultTitle }
+                drawPixelText(bmp, cleanTitle, 16, 119, p.bannerText, FONT_3X5)
+                drawPixelText(bmp, "408KM", 16, 200, p.accentSecondary, FONT_3X5)
+                drawPixelText(bmp, "7.6KM/S", 120, 200, p.ink, FONT_3X5)
+            }
             else -> {
                 // VIRTUAL PET: Giant 90s Pixel-LCD Habitat Stage (y=113..211) with big original pixel kitten!
                 paint.style = Paint.Style.FILL; paint.color = p.panelBase
@@ -1035,6 +1298,65 @@ object RetroLcdGenerator {
         paint.style = Paint.Style.STROKE; paint.strokeWidth = 2f; paint.color = p.panelBorder
         canvas.drawRoundRect(RectF(7f, 121f, 165f, 312f), 8f, 8f, paint)
         paint.strokeWidth = 1f
+    }
+
+    // ---- 1c. RAILWAY CHRONOMETER (Grand Central / Swiss precision brass & railway minute track) ----
+    private fun drawRailwayChronoFrame(bmp: Bitmap, canvas: Canvas, p: ColorPalette, cfg: Config) {
+        val paint = Paint().apply { isAntiAlias = false }
+        // Outer polished rail-watch bezel
+        paint.style = Paint.Style.STROKE; paint.strokeWidth = 2f; paint.color = p.panelBorder
+        canvas.drawRoundRect(RectF(3f, 3f, 169f, 317f), 18f, 18f, paint)
+        paint.strokeWidth = 1f
+        // Top telemetry dial (y=8..70)
+        paint.style = Paint.Style.FILL; paint.color = p.panelBase
+        canvas.drawRoundRect(RectF(7f, 8f, 165f, 70f), 8f, 8f, paint)
+        paint.style = Paint.Style.STROKE; paint.color = p.panelBorder
+        canvas.drawRoundRect(RectF(7f, 8f, 165f, 70f), 8f, 8f, paint)
+        paint.style = Paint.Style.FILL; paint.color = p.rule
+        canvas.drawLine(92f, 14f, 92f, 64f, paint)
+        // Engraved brass station chronometer nameplate (y=75..116) with side rivets
+        paint.color = p.bannerBg
+        canvas.drawRoundRect(RectF(7f, 75f, 165f, 116f), 6f, 6f, paint)
+        paint.style = Paint.Style.STROKE; paint.strokeWidth = 1.5f; paint.color = p.panelBorder
+        canvas.drawRoundRect(RectF(7f, 75f, 165f, 116f), 6f, 6f, paint)
+        paint.strokeWidth = 1f; paint.style = Paint.Style.FILL
+        paint.color = p.accentSecondary
+        canvas.drawCircle(15f, 95f, 2.5f, paint)
+        canvas.drawCircle(157f, 95f, 2.5f, paint)
+        drawBannerTextAt(bmp, p, cfg, titleY = 83, subY = 99)
+        // Main clock dial (y=121..312) with classic railway minute track along top & bottom edges
+        paint.color = p.panelBase
+        canvas.drawRoundRect(RectF(7f, 121f, 165f, 312f), 10f, 10f, paint)
+        paint.style = Paint.Style.STROKE; paint.strokeWidth = 1.5f; paint.color = p.panelBorder
+        canvas.drawRoundRect(RectF(7f, 121f, 165f, 312f), 10f, 10f, paint)
+        paint.strokeWidth = 1f; paint.style = Paint.Style.FILL; paint.color = p.rule
+        for (rx in 14..158 step 6) {
+            val h = if ((rx - 14) % 18 == 0) 4f else 2f
+            canvas.drawRect(rx.toFloat(), 123f, (rx + 1).toFloat(), 123f + h, paint)
+        }
+    }
+
+    // ---- 1d. NORDIC MINIMAL (Scandinavian architectural matte calm + single terracotta dot) ----
+    private fun drawNordicMinimalFrame(bmp: Bitmap, canvas: Canvas, p: ColorPalette, cfg: Config) {
+        val paint = Paint().apply { isAntiAlias = false }
+        // Clean full-bleed matte Scandinavian surface with subtle hairline frames
+        paint.style = Paint.Style.FILL; paint.color = p.panelBase
+        canvas.drawRoundRect(RectF(6f, 8f, 166f, 70f), 14f, 14f, paint)
+        canvas.drawRoundRect(RectF(6f, 121f, 166f, 312f), 16f, 16f, paint)
+        paint.style = Paint.Style.STROKE; paint.color = p.panelBorder
+        canvas.drawRoundRect(RectF(6f, 8f, 166f, 70f), 14f, 14f, paint)
+        canvas.drawRoundRect(RectF(6f, 121f, 166f, 312f), 16f, 16f, paint)
+        // Minimal centered title strip (y=75..116) with signature single Scandinavian warm dot
+        paint.style = Paint.Style.FILL; paint.color = p.bannerBg
+        canvas.drawRoundRect(RectF(6f, 75f, 166f, 116f), 12f, 12f, paint)
+        paint.color = p.accentPrimary
+        canvas.drawCircle(20f, 95f, 4f, paint)
+        val cleanTitle = cfg.title.trim().uppercase().take(12).ifBlank { cfg.theme.defaultTitle }
+        val cleanSub = cfg.subtitle.trim().uppercase().take(20).ifBlank { cfg.theme.defaultSubtitle }
+        drawPixelText(bmp, cleanTitle, 32, 83, p.bannerText, FONT_5X7)
+        drawPixelText(bmp, cleanSub, 32, 99, p.accentSecondary, FONT_3X5)
+        paint.color = p.rule
+        canvas.drawLine(92f, 16f, 92f, 62f, paint)
     }
 
     // ---- 1. RETRO LCD ----

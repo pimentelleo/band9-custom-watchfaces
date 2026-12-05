@@ -78,6 +78,8 @@ object DigitRenderers {
         DigitStyle.COMIC_BOLD -> renderComicBoldTime(digit, ink, inkCore, shadow, ghostAll)
         DigitStyle.FLIP_CARD -> renderFlipCardTime(digit, ink, shadow, ghostAll)
         DigitStyle.SYNTH_CHROME -> renderSynthChromeTime(digit, ink, inkCore, shadow, ghostAll)
+        DigitStyle.DECO_DOUBLE -> renderDecoDoubleTime(digit, ink, inkCore, shadow, ghostAll)
+        DigitStyle.STENCIL_MIL -> renderStencilMilTime(digit, ink, shadow, ghostAll)
     }
 
     /** Render 12x28 STEPS/KCAL telemetry digit tailored to the theme style (uniform 22px height: y=2..23). */
@@ -108,7 +110,7 @@ object DigitRenderers {
         val active = if (ghostAll) "ABCDEFG" else SEG_MAP[digit]!!
         val bold = style == DigitStyle.BOLD_SPORT || style == DigitStyle.PIXEL_8BIT ||
             style == DigitStyle.BAUHAUS_SANS || style == DigitStyle.COMIC_BOLD || style == DigitStyle.POCKET_ROUND ||
-            style == DigitStyle.FLIP_CARD || style == DigitStyle.SYNTH_CHROME
+            style == DigitStyle.FLIP_CARD || style == DigitStyle.SYNTH_CHROME || style == DigitStyle.STENCIL_MIL
         val map = if (bold) {
             mapOf(
                 'A' to ((1..9).map { it to 2 } + (1..9).map { it to 3 } + (2..8).map { it to 4 }),
@@ -616,6 +618,65 @@ object DigitRenderers {
             p.strokeWidth = 2.6f
             c.drawPath(path, p)
             c.restore()
+        }
+        return bmp
+    }
+
+    /** 1925 Art Déco Gatsby double-line engraved geometric numerals (exact 27x68px optical box). */
+    private fun renderDecoDoubleTime(d: Int, ink: Int, core: Int, shadow: Int?, ghostAll: Boolean): Bitmap {
+        val bmp = Bitmap.createBitmap(32, 76, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val sw = 6.6f
+        val p = Paint().apply {
+            isAntiAlias = false
+            style = Paint.Style.STROKE
+            strokeWidth = sw
+            strokeCap = Paint.Cap.SQUARE
+            strokeJoin = Paint.Join.BEVEL
+        }
+        val path = buildExactArcDigitPath(if (ghostAll) 8 else d, sw, Paint.Cap.SQUARE, roundness = 0.62f, serifOne = true)
+        p.color = ink
+        c.drawPath(path, p)
+        if (!ghostAll) {
+            // Iconic Art Deco recessed inner pinstripe channel creating twin parallel metallic strokes
+            p.color = shadow ?: 0xFF0E1114.toInt()
+            p.strokeWidth = 2.2f
+            c.drawPath(path, p)
+            // Tiny brass diamond highlight along center axis
+            if (core != ink) {
+                val dot = Paint().apply { isAntiAlias = false; style = Paint.Style.FILL; color = core }
+                c.drawRect(14f, 36f, 17f, 39f, dot)
+            }
+        }
+        return bmp
+    }
+
+    /** Military tactical stencil numerals with authentic cut stencil bridges (exact 27x68px optical box). */
+    private fun renderStencilMilTime(d: Int, ink: Int, shadow: Int?, ghostAll: Boolean): Bitmap {
+        val bmp = Bitmap.createBitmap(32, 76, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val sw = 7.2f
+        val p = Paint().apply {
+            isAntiAlias = false
+            style = Paint.Style.STROKE
+            strokeWidth = sw
+            strokeCap = Paint.Cap.BUTT
+            strokeJoin = Paint.Join.BEVEL
+        }
+        val path = buildExactArcDigitPath(if (ghostAll) 8 else d, sw, Paint.Cap.BUTT, roundness = 0.48f, serifOne = true)
+        p.color = ink
+        c.drawPath(path, p)
+        if (!ghostAll) {
+            // Clear crisp 2px vertical stencil bridge gaps through top & bottom horizontal bars
+            val cut = Paint().apply {
+                isAntiAlias = false
+                style = Paint.Style.FILL
+                xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR)
+            }
+            c.drawRect(14f, 2f, 17f, 12f, cut)
+            c.drawRect(14f, 62f, 17f, 72f, cut)
+            // Subtle horizontal bridge cut on left/right mid-waist
+            c.drawRect(1f, 36f, 10f, 38f, cut)
         }
         return bmp
     }

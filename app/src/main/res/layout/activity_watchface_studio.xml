@@ -45,7 +45,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:letterSpacing="0.08"
-                android:text="21 TEMAS · 86 PALETAS · ARM LIVE"
+                android:text="31 TEMAS · 126 PALETAS · ARM LIVE"
                 android:textColor="@color/brand_mint"
                 android:textSize="9.5sp"
                 android:textStyle="bold" />
@@ -203,7 +203,7 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="TEMA (21 ESTILOS)"
+                            android:text="TEMA (31 ESTILOS)"
                             android:textAppearance="@style/TextAppearance.Band9.Kicker" />
 
                         <TextView

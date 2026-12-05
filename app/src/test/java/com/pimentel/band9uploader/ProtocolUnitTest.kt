@@ -370,9 +370,9 @@ class ProtocolUnitTest {
         assertEquals(1, parsedVib.state.customPatterns.size)
         assertEquals("Duplo Curto", parsedVib.state.customPatterns[0].name)
 
-        // 9. All 21 Watchface Studio themes have >=4 palettes & valid customAnimRects (0 or 5 in-bounds entries)
+        // 9. All 31 Watchface Studio themes have >=4 palettes & valid customAnimRects (0 or 5 in-bounds entries)
         val themes = com.pimentel.band9uploader.n69.WatchfaceThemes.ThemeStyle.values()
-        assertEquals(21, themes.size)
+        assertEquals(31, themes.size)
         for (t in themes) {
             assertTrue("${t.name} must have >=4 palettes", t.palettes.size >= 4)
             assertTrue(
@@ -464,13 +464,13 @@ class ProtocolUnitTest {
     }
 
     @Test
-    fun watchfaceStudioCatalogHasTwentyOneThemesAndUniquePalettes() {
+    fun watchfaceStudioCatalogHasThirtyOneThemesAndUniquePalettes() {
         val themes = com.pimentel.band9uploader.n69.WatchfaceThemes.ThemeStyle.entries
-        assertEquals(21, themes.size)
-        assertTrue("Expected >= 16 distinct digit styles", themes.map { it.digitStyle }.toSet().size >= 16)
+        assertEquals(31, themes.size)
+        assertTrue("Expected >= 18 distinct digit styles", themes.map { it.digitStyle }.toSet().size >= 18)
 
         val allPalettes = themes.flatMap { it.palettes }
-        assertTrue("Expected >= 86 palettes across 21 themes", allPalettes.size >= 86)
+        assertTrue("Expected >= 126 palettes across 31 themes", allPalettes.size >= 126)
         assertEquals(allPalettes.size, allPalettes.map { it.id }.toSet().size)
         for (pal in allPalettes) {
             val rgb565 = com.pimentel.band9uploader.n69.Dial15LiveHook.argbToRgb565(pal.liveBarInk)
