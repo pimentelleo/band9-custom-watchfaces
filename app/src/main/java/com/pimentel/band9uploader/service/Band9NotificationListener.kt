@@ -39,6 +39,14 @@ class Band9NotificationListener : NotificationListenerService() {
     @Volatile
     private var cachedEnabled: Boolean = true
     @Volatile
+    private var cachedOnlyWhenScreenOff: Boolean = false
+    @Volatile
+    private var cachedScheduleEnabled: Boolean = false
+    @Volatile
+    private var cachedStartMinutes: Int = 8 * 60
+    @Volatile
+    private var cachedEndMinutes: Int = 22 * 60
+    @Volatile
     private var cachedAllowedPackages: Set<String> = emptySet()
 
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { sp, _ ->
@@ -47,6 +55,10 @@ class Band9NotificationListener : NotificationListenerService() {
 
     private fun reloadCachedPrefs(sp: SharedPreferences) {
         cachedEnabled = sp.getBoolean("feat_notifications", true)
+        cachedOnlyWhenScreenOff = sp.getBoolean("notif_only_screen_off", false)
+        cachedScheduleEnabled = sp.getBoolean("notif_sched_on", false)
+        cachedStartMinutes = sp.getInt("notif_start_min", 8 * 60)
+        cachedEndMinutes = sp.getInt("notif_end_min", 22 * 60)
         cachedAllowedPackages = sp.getStringSet("allowed_pkgs", emptySet())?.toSet() ?: emptySet()
     }
 
@@ -88,6 +100,13 @@ class Band9NotificationListener : NotificationListenerService() {
         // Fast-path short-circuit: zero work when band isn't connected or notifications are off
         val svc = Band9CompanionService.instance ?: return
         if (!svc.bleClient.isAuthenticated || !cachedEnabled) return
+        if (cachedOnlyWhenScreenOff) {
+            val pm = getSystemService(android.os.PowerManager::class.java)
+            if (pm?.isInteractive == true) return
+        }
+        if (cachedScheduleEnabled && !com.pimentel.band9uploader.features.NotificationSchedule.isAllowedNow(cachedStartMinutes, cachedEndMinutes)) {
+            return
+        }
         sbn ?: return
         val pkg = sbn.packageName ?: return
         if (pkg == packageName) return
@@ -162,6 +181,51 @@ class Band9NotificationListener : NotificationListenerService() {
             keyToUid.remove(k)
             try {
                 cancelNotification(k)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    fun openOnPhone(uid: Int, packageNameHint: String, keyHint: String) {
+        val targetKey = keyHint.takeIf { it.isNotBlank() } ?: uidToKey[uid]
+        val active = try {
+            activeNotifications?.toList().orEmpty()
+        } catch (_: Exception) {
+            emptyList()
+        }
+        val match = active.firstOrNull { sbn ->
+            (targetKey != null && sbn.key == targetKey) ||
+                (packageNameHint.isNotBlank() && sbn.packageName.startsWith(packageNameHint))
+        }
+        val contentIntent = match?.notification?.contentIntent
+        if (contentIntent != null) {
+            try {
+                if (android.os.Build.VERSION.SDK_INT >= 36) {
+                    val opts = android.app.ActivityOptions.makeBasic()
+                        .setPendingIntentBackgroundActivityStartMode(
+                            android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS
+                        )
+                    contentIntent.send(opts.toBundle())
+                } else if (android.os.Build.VERSION.SDK_INT >= 34) {
+                    @Suppress("DEPRECATION")
+                    val opts = android.app.ActivityOptions.makeBasic()
+                        .setPendingIntentBackgroundActivityStartMode(
+                            android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+                        )
+                    contentIntent.send(opts.toBundle())
+                } else {
+                    contentIntent.send()
+                }
+                return
+            } catch (_: Exception) {
+            }
+        }
+        val pkgToLaunch = match?.packageName ?: packageNameHint
+        if (pkgToLaunch.isNotBlank()) {
+            try {
+                val launch = packageManager.getLaunchIntentForPackage(pkgToLaunch)
+                    ?.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                if (launch != null) startActivity(launch)
             } catch (_: Exception) {
             }
         }

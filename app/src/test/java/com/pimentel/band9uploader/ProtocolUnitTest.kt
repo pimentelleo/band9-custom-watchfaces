@@ -243,7 +243,75 @@ class ProtocolUnitTest {
         val calDisList = XiaomiProto.parseFields(calDisPayload.first { it.number == 2 }.bytes!!)
         assertEquals(1L, calDisList.first { it.number == 2 }.varint)
 
-        // 7. All 21 Watchface Studio themes have >=4 palettes & valid customAnimRects (0 or 5 in-bounds entries)
+        // 7. Notification schedule window (daytime + overnight wrap-around) & Open-on-Phone protobuf decode
+        val sched = com.pimentel.band9uploader.features.NotificationSchedule
+        assertTrue(sched.isAllowed(8 * 60, 8 * 60, 22 * 60))
+        assertTrue(sched.isAllowed(21 * 60 + 59, 8 * 60, 22 * 60))
+        assertTrue(!sched.isAllowed(22 * 60, 8 * 60, 22 * 60))
+        assertTrue(!sched.isAllowed(7 * 60 + 59, 8 * 60, 22 * 60))
+        // Overnight window 22:00..07:00
+        assertTrue(sched.isAllowed(23 * 60, 22 * 60, 7 * 60))
+        assertTrue(sched.isAllowed(2 * 60, 22 * 60, 7 * 60))
+        assertTrue(!sched.isAllowed(12 * 60, 22 * 60, 7 * 60))
+
+        val openNotifPacket = XiaomiProto.Writer()
+            .writeVarint(1, XiaomiProto.TYPE_NOTIFICATION)
+            .writeVarint(2, XiaomiProto.NOTIF_OPEN)
+            .writeMessage(9) {
+                writeMessage(2) {
+                    writeVarint(1, 4242)
+                    writeString(2, "com.whatsapp")
+                    writeString(4, "0|com.whatsapp|42|null|10123")
+                }
+            }
+            .toByteArray()
+        val parsedOpen = XiaomiProto.parseWearPacket(openNotifPacket) as XiaomiProto.IncomingCommand.WatchOpenNotification
+        assertEquals(4242, parsedOpen.uid)
+        assertEquals("com.whatsapp", parsedOpen.packageName)
+        assertEquals("0|com.whatsapp|42|null|10123", parsedOpen.key)
+
+        // 8. ConfigBackup JSON round-trip (must preserve settings + Studio favorites and NEVER leak authKey/mac)
+        val backupSnap = com.pimentel.band9uploader.features.ConfigBackup.Snapshot(
+            notifOnlyWhenScreenOff = true,
+            notifScheduleEnabled = true,
+            notifStartMinutes = 9 * 60,
+            notifEndMinutes = 21 * 60 + 30,
+            allowedPackages = listOf("com.whatsapp", "com.nu.production"),
+            weatherEnabled = true,
+            weatherAutoLocation = true,
+            weatherCity = "Salvador",
+            weatherLat = -12.9714,
+            weatherLon = -38.5014,
+            calendarEnabled = true,
+            calendarSlot1Minutes = 0,
+            calendarSlot2Minutes = 18 * 60,
+            studioFavorites = listOf(
+                com.pimentel.band9uploader.features.ConfigBackup.StudioFavorite(
+                    id = "CASSETTE_80S:k7_walkman:MIX-90",
+                    themeName = "CASSETTE_80S",
+                    paletteId = "k7_walkman",
+                    title = "MIX \"90\"",
+                    subtitle = "HI-FI",
+                    liveArm = true,
+                    anim = true,
+                    ghosts = false,
+                )
+            ),
+        )
+        val json = com.pimentel.band9uploader.features.ConfigBackup.toJson(backupSnap)
+        assertTrue("Backup JSON must never contain authKey", !json.contains("authKey", ignoreCase = true))
+        val restored = com.pimentel.band9uploader.features.ConfigBackup.fromJson(json)
+        assertEquals(backupSnap.notifOnlyWhenScreenOff, restored.notifOnlyWhenScreenOff)
+        assertEquals(backupSnap.notifStartMinutes, restored.notifStartMinutes)
+        assertEquals(backupSnap.notifEndMinutes, restored.notifEndMinutes)
+        assertEquals(backupSnap.allowedPackages, restored.allowedPackages)
+        assertEquals(backupSnap.weatherCity, restored.weatherCity)
+        assertEquals(backupSnap.weatherLat, restored.weatherLat, 0.0001)
+        assertEquals(1, restored.studioFavorites.size)
+        assertEquals("MIX \"90\"", restored.studioFavorites[0].title)
+        assertTrue(restored.studioFavorites[0].anim)
+
+        // 9. All 21 Watchface Studio themes have >=4 palettes & valid customAnimRects (0 or 5 in-bounds entries)
         val themes = com.pimentel.band9uploader.n69.WatchfaceThemes.ThemeStyle.values()
         assertEquals(21, themes.size)
         for (t in themes) {

@@ -64,6 +64,7 @@ class Band9BleClient(
         fun onWatchMediaControl(command: Int, volume: Int?)
         fun onWatchCallAction(reject: Boolean)
         fun onWatchDismissNotifications(uids: List<Int>, keys: List<String>)
+        fun onWatchOpenNotification(uid: Int, packageName: String, key: String)
         fun onWatchWeatherRequested()
     }
 
@@ -999,6 +1000,11 @@ class Band9BleClient(
 
             is XiaomiProto.IncomingCommand.WatchDismissNotifications -> {
                 mainHandler.post { listener.onWatchDismissNotifications(cmd.uids, cmd.keys) }
+            }
+
+            is XiaomiProto.IncomingCommand.WatchOpenNotification -> {
+                log("Pulseira solicitou abrir notificação no celular (uid=${cmd.uid}, pkg=${cmd.packageName}).")
+                mainHandler.post { listener.onWatchOpenNotification(cmd.uid, cmd.packageName, cmd.key) }
             }
 
             is XiaomiProto.IncomingCommand.WatchWeatherRequest -> {

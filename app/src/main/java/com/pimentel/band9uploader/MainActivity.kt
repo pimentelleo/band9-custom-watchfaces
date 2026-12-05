@@ -6,6 +6,7 @@ import android.bluetooth.BluetoothAdapter
 import android.bluetooth.le.ScanFilter
 import android.companion.AssociationInfo
 import android.companion.AssociationRequest
+import android.companion.BluetoothDeviceFilter
 import android.companion.BluetoothLeDeviceFilter
 import android.companion.CompanionDeviceManager
 import android.companion.ObservingDevicePresenceRequest
@@ -52,6 +53,8 @@ import com.google.android.material.tabs.TabLayout
 import com.google.android.material.textfield.TextInputEditText
 import com.pimentel.band9uploader.features.AppPickerDialog
 import com.pimentel.band9uploader.features.AppPrefs
+import com.pimentel.band9uploader.features.ConfigBackup
+import com.pimentel.band9uploader.features.NotificationSchedule
 import com.pimentel.band9uploader.features.WeatherClient
 import com.pimentel.band9uploader.n69.N69Watchface
 import com.pimentel.band9uploader.protocol.Band9BleClient
@@ -91,6 +94,10 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
 
     // Tab 1 — Features
     private lateinit var swEnableNotifs: MaterialSwitch
+    private lateinit var swNotifScreenOff: MaterialSwitch
+    private lateinit var swNotifSchedule: MaterialSwitch
+    private lateinit var btnNotifStart: MaterialButton
+    private lateinit var btnNotifEnd: MaterialButton
     private lateinit var btnPickApps: MaterialButton
     private lateinit var btnTestNotif: MaterialButton
     private lateinit var swEnableMusic: MaterialSwitch
@@ -132,6 +139,8 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
     private lateinit var swBackground: MaterialSwitch
     private lateinit var btnCompanionAssociate: MaterialButton
     private lateinit var btnOpenOnboarding: MaterialButton
+    private lateinit var btnExportBackup: MaterialButton
+    private lateinit var btnImportBackup: MaterialButton
     private lateinit var tvNotifPermStatus: TextView
     private lateinit var btnOpenNotifSettings: MaterialButton
     private lateinit var btnCallPerms: MaterialButton
@@ -145,6 +154,8 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
     private var scanDialogAdapter: ArrayAdapter<String>? = null
     private var displayedMacs: List<String> = emptyList()
     private var selectedWatchface: N69Watchface? = null
+    private var reconnectAfterCompanion = false
+    private val uiHandler = android.os.Handler(android.os.Looper.getMainLooper())
 
     private val serviceConn = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
@@ -197,6 +208,37 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         if (uri != null) loadWatchfaceFromUri(uri)
     }
 
+    private val exportBackupLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri: Uri? ->
+        if (uri == null) return@registerForActivityResult
+        try {
+            val json = ConfigBackup.toJson(ConfigBackup.fromPrefs(prefs))
+            contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+            toast("Backup exportado com sucesso ✓")
+        } catch (e: Exception) {
+            toast("Erro ao exportar backup: ${e.message}")
+        }
+    }
+
+    private val importBackupLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri == null) return@registerForActivityResult
+        try {
+            val json = contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
+                ?: error("Arquivo vazio.")
+            val snap = ConfigBackup.fromJson(json)
+            ConfigBackup.applyToPrefs(snap, prefs)
+            hydrateSavedPrefs()
+            service?.refreshPermissionsDependentBridges()
+            refreshAllUi()
+            toast("Backup restaurado (${snap.allowedPackages.size} apps, ${snap.studioFavorites.size} favoritos) ✓")
+        } catch (e: Exception) {
+            toast("Backup inválido: ${e.message}")
+        }
+    }
+
     private val companionLauncher = registerForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult()
     ) { result ->
@@ -204,6 +246,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
             val info = result.data?.getParcelableExtra(CompanionDeviceManager.EXTRA_ASSOCIATION, AssociationInfo::class.java)
             if (info != null) onCompanionAssociated(info) else refreshCompanionStatus()
         }
+        restoreBleAfterCompanionIfNeeded()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -258,6 +301,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
 
     override fun onDestroy() {
         super.onDestroy()
+        uiHandler.removeCallbacksAndMessages(null)
         scanDialog?.dismiss()
         bgExecutor.shutdownNow()
         if (serviceBound) {
@@ -292,6 +336,10 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         btnRefreshBattery = findViewById(R.id.btnRefreshBattery)
 
         swEnableNotifs = findViewById(R.id.swEnableNotifs)
+        swNotifScreenOff = findViewById(R.id.swNotifScreenOff)
+        swNotifSchedule = findViewById(R.id.swNotifSchedule)
+        btnNotifStart = findViewById(R.id.btnNotifStart)
+        btnNotifEnd = findViewById(R.id.btnNotifEnd)
         btnPickApps = findViewById(R.id.btnPickApps)
         btnTestNotif = findViewById(R.id.btnTestNotif)
         swEnableMusic = findViewById(R.id.swEnableMusic)
@@ -331,6 +379,8 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         swBackground = findViewById(R.id.swBackground)
         btnCompanionAssociate = findViewById(R.id.btnCompanionAssociate)
         btnOpenOnboarding = findViewById(R.id.btnOpenOnboarding)
+        btnExportBackup = findViewById(R.id.btnExportBackup)
+        btnImportBackup = findViewById(R.id.btnImportBackup)
         tvNotifPermStatus = findViewById(R.id.tvNotifPermStatus)
         btnOpenNotifSettings = findViewById(R.id.btnOpenNotifSettings)
         btnCallPerms = findViewById(R.id.btnCallPerms)
@@ -364,6 +414,8 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         if (etAuthKey.text.isNullOrBlank()) etAuthKey.setText(prefs.authKey)
         swBackground.isChecked = prefs.backgroundServiceEnabled
         swEnableNotifs.isChecked = prefs.notificationsEnabled
+        swNotifScreenOff.isChecked = prefs.notifOnlyWhenScreenOff
+        swNotifSchedule.isChecked = prefs.notifScheduleEnabled
         swEnableCalls.isChecked = prefs.callsEnabled
         swEnableMusic.isChecked = prefs.musicEnabled
         swEnableWeather.isChecked = prefs.weatherEnabled
@@ -372,6 +424,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         swEnableCalendar.isChecked = prefs.calendarEnabled
         swCalendarSchedule.isChecked = prefs.calendarScheduleEnabled
         updatePickAppsLabel()
+        updateNotifScheduleLabel()
         updateWeatherLabel()
         updateCalendarLabel()
     }
@@ -403,7 +456,19 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         btnRefreshBattery.setOnClickListener { service?.bleClient?.requestBatteryAndInfo() }
 
         // Tab 1 — Features
-        swEnableNotifs.setOnCheckedChangeListener { _, checked -> prefs.notificationsEnabled = checked }
+        swEnableNotifs.setOnCheckedChangeListener { _, checked ->
+            prefs.notificationsEnabled = checked
+            updateNotifScheduleLabel()
+        }
+        swNotifScreenOff.setOnCheckedChangeListener { _, checked ->
+            prefs.notifOnlyWhenScreenOff = checked
+        }
+        swNotifSchedule.setOnCheckedChangeListener { _, checked ->
+            prefs.notifScheduleEnabled = checked
+            updateNotifScheduleLabel()
+        }
+        btnNotifStart.setOnClickListener { pickNotifWindowTime(isStart = true) }
+        btnNotifEnd.setOnClickListener { pickNotifWindowTime(isStart = false) }
         swEnableCalls.setOnCheckedChangeListener { _, checked ->
             prefs.callsEnabled = checked
             if (checked) requestCallPermissions()
@@ -560,6 +625,13 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
 
         btnOpenOnboarding.setOnClickListener {
             startActivity(Intent(this, OnboardingActivity::class.java))
+        }
+
+        btnExportBackup.setOnClickListener {
+            exportBackupLauncher.launch("band9-companion-backup.json")
+        }
+        btnImportBackup.setOnClickListener {
+            importBackupLauncher.launch(arrayOf("application/json", "*/*"))
         }
 
         btnOpenNotifSettings.setOnClickListener {
@@ -761,18 +833,60 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
             toast("CompanionDeviceManager indisponível neste aparelho.")
             return
         }
-        val bleFilter = BluetoothLeDeviceFilter.Builder()
-            .setScanFilter(ScanFilter.Builder().setServiceUuid(ParcelUuid(Band9BleClient.SERVICE_UUID)).build())
-            .build()
-        val request = AssociationRequest.Builder()
-            .setDeviceProfile(AssociationRequest.DEVICE_PROFILE_WATCH)
-            .addDeviceFilter(bleFilter)
-            .addDeviceFilter(BluetoothLeDeviceFilter.Builder().build())
-            .build()
+        val savedMac = etMac.text?.toString()?.trim()?.uppercase(Locale.ROOT)
+            ?.takeIf { BluetoothAdapter.checkBluetoothAddress(it) }
+            ?: prefs.mac.takeIf { BluetoothAdapter.checkBluetoothAddress(it) }
 
-        service?.onLog("Abrindo pareamento nativo CompanionDeviceManager (WATCH)...")
+        val svc = service
+        val currentlyActive = svc != null && svc.connectionState != Band9BleClient.State.DISCONNECTED
+        if (currentlyActive) {
+            // A connected BLE peripheral stops advertising — temporarily release GATT so Android 16 sees the band!
+            reconnectAfterCompanion = true
+            svc?.bleClient?.disconnect()
+            svc?.onLog("Companion OS: desconectando BLE temporariamente (700ms) para a pulseira anunciar...")
+            toast("Preparando pulseira para associação Companion...")
+            uiHandler.postDelayed({ launchCompanionAssociateRequest(cdm, savedMac, fallbackBroad = false) }, 700L)
+        } else {
+            reconnectAfterCompanion = false
+            launchCompanionAssociateRequest(cdm, savedMac, fallbackBroad = false)
+        }
+    }
+
+    private fun launchCompanionAssociateRequest(
+        cdm: CompanionDeviceManager,
+        targetMac: String?,
+        fallbackBroad: Boolean,
+    ) {
+        val builder = AssociationRequest.Builder()
+            .setDeviceProfile(AssociationRequest.DEVICE_PROFILE_WATCH)
+
+        if (!fallbackBroad && !targetMac.isNullOrBlank()) {
+            // Direct 1-tap match by exact saved Band 9 Active MAC (both BLE advertising & bonded BT)
+            builder.addDeviceFilter(
+                BluetoothLeDeviceFilter.Builder()
+                    .setScanFilter(ScanFilter.Builder().setDeviceAddress(targetMac).build())
+                    .build()
+            )
+            builder.addDeviceFilter(
+                BluetoothDeviceFilter.Builder()
+                    .setAddress(targetMac)
+                    .build()
+            )
+            builder.setSingleDevice(true)
+            service?.onLog("Abrindo associação Companion direta para $targetMac...")
+        } else {
+            builder.addDeviceFilter(
+                BluetoothLeDeviceFilter.Builder()
+                    .setScanFilter(ScanFilter.Builder().setServiceUuid(ParcelUuid(Band9BleClient.SERVICE_UUID)).build())
+                    .build()
+            )
+            builder.addDeviceFilter(BluetoothLeDeviceFilter.Builder().build())
+            builder.addDeviceFilter(BluetoothDeviceFilter.Builder().build())
+            service?.onLog("Abrindo pareamento nativo CompanionDeviceManager (lista ampla)...")
+        }
+
         cdm.associate(
-            request,
+            builder.build(),
             mainExecutor,
             object : CompanionDeviceManager.Callback() {
                 override fun onAssociationPending(intentSender: IntentSender) {
@@ -781,14 +895,31 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
 
                 override fun onAssociationCreated(associationInfo: AssociationInfo) {
                     onCompanionAssociated(associationInfo)
+                    restoreBleAfterCompanionIfNeeded()
                 }
 
                 override fun onFailure(error: CharSequence?) {
                     service?.onLog("Companion falhou: $error")
-                    toast("Companion: $error")
+                    if (!fallbackBroad && !targetMac.isNullOrBlank()) {
+                        toast("Band não detectada direto; abrindo lista completa...")
+                        launchCompanionAssociateRequest(cdm, targetMac = null, fallbackBroad = true)
+                    } else {
+                        toast("Companion: $error")
+                        restoreBleAfterCompanionIfNeeded()
+                    }
                 }
             },
         )
+    }
+
+    private fun restoreBleAfterCompanionIfNeeded() {
+        if (!reconnectAfterCompanion) return
+        reconnectAfterCompanion = false
+        val mac = prefs.mac
+        val key = prefs.authKey
+        if (BluetoothAdapter.checkBluetoothAddress(mac) && runCatching { XiaomiCrypto.parseAuthKey(key) }.isSuccess) {
+            uiHandler.postDelayed({ service?.startForegroundAndConnect(mac, key) }, 400L)
+        }
     }
 
     private fun onCompanionAssociated(info: AssociationInfo) {
@@ -872,6 +1003,26 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
 
     private fun updatePickAppsLabel() {
         btnPickApps.text = "Apps permitidos (${prefs.allowedPackages.size})"
+    }
+
+    private fun pickNotifWindowTime(isStart: Boolean) {
+        val cur = if (isStart) prefs.notifStartMinutes else prefs.notifEndMinutes
+        TimePickerDialog(this, { _, hour, minute ->
+            val mins = hour * 60 + minute
+            if (isStart) prefs.notifStartMinutes = mins else prefs.notifEndMinutes = mins
+            updateNotifScheduleLabel()
+            toast("Horário de notificações atualizado para %02d:%02d ✓".format(Locale.US, hour, minute))
+        }, cur / 60, cur % 60, true).show()
+    }
+
+    private fun updateNotifScheduleLabel() {
+        btnNotifStart.text = "Início: ${NotificationSchedule.formatMinutes(prefs.notifStartMinutes)}"
+        btnNotifEnd.text = "Fim: ${NotificationSchedule.formatMinutes(prefs.notifEndMinutes)}"
+        val schedActive = prefs.notificationsEnabled && prefs.notifScheduleEnabled
+        swNotifScreenOff.isEnabled = prefs.notificationsEnabled
+        swNotifSchedule.isEnabled = prefs.notificationsEnabled
+        btnNotifStart.isEnabled = schedActive
+        btnNotifEnd.isEnabled = schedActive
     }
 
     private fun pickCalendarSlotTime(slot: Int) {

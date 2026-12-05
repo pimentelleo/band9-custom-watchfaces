@@ -598,16 +598,35 @@ class OnboardingActivity : AppCompatActivity(), Band9CompanionService.UiObserver
     // =========================================================================
     // Companion, BLE Scan & Weather Helpers
     // =========================================================================
-    private fun launchCompanionAssociation() {
+    private fun launchCompanionAssociation(fallbackBroad: Boolean = false) {
         val cdm = getSystemService(CompanionDeviceManager::class.java) ?: return
-        val bleFilter = BluetoothLeDeviceFilter.Builder()
-            .setScanFilter(ScanFilter.Builder().setServiceUuid(ParcelUuid(Band9BleClient.SERVICE_UUID)).build())
-            .build()
-        val request = AssociationRequest.Builder()
+        val savedMac = etObMac.text?.toString()?.trim()?.uppercase(Locale.ROOT)
+            ?.takeIf { BluetoothAdapter.checkBluetoothAddress(it) }
+            ?: prefs.mac.takeIf { BluetoothAdapter.checkBluetoothAddress(it) }
+
+        val builder = AssociationRequest.Builder()
             .setDeviceProfile(AssociationRequest.DEVICE_PROFILE_WATCH)
-            .addDeviceFilter(bleFilter)
-            .addDeviceFilter(BluetoothLeDeviceFilter.Builder().build())
-            .build()
+        if (!fallbackBroad && !savedMac.isNullOrBlank()) {
+            builder.addDeviceFilter(
+                BluetoothLeDeviceFilter.Builder()
+                    .setScanFilter(ScanFilter.Builder().setDeviceAddress(savedMac).build())
+                    .build()
+            )
+            builder.addDeviceFilter(
+                android.companion.BluetoothDeviceFilter.Builder()
+                    .setAddress(savedMac)
+                    .build()
+            )
+            builder.setSingleDevice(true)
+        } else {
+            val bleFilter = BluetoothLeDeviceFilter.Builder()
+                .setScanFilter(ScanFilter.Builder().setServiceUuid(ParcelUuid(Band9BleClient.SERVICE_UUID)).build())
+                .build()
+            builder.addDeviceFilter(bleFilter)
+            builder.addDeviceFilter(BluetoothLeDeviceFilter.Builder().build())
+            builder.addDeviceFilter(android.companion.BluetoothDeviceFilter.Builder().build())
+        }
+        val request = builder.build()
         cdm.associate(
             request,
             mainExecutor,
@@ -621,7 +640,11 @@ class OnboardingActivity : AppCompatActivity(), Band9CompanionService.UiObserver
                 }
 
                 override fun onFailure(error: CharSequence?) {
-                    toast("Companion: $error")
+                    if (!fallbackBroad && !savedMac.isNullOrBlank()) {
+                        launchCompanionAssociation(fallbackBroad = true)
+                    } else {
+                        toast("Companion: $error")
+                    }
                 }
             },
         )

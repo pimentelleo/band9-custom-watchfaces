@@ -37,6 +37,7 @@ object RetroLcdGenerator {
         val layoutMode: WatchfaceThemes.LayoutMode,
         val activeAnimMode: Int,
         val customAnimRects: List<Dial15LiveHook.AnimRect>? = null,
+        val previewAlt: Bitmap? = null,
     )
 
     private const val CASE_BEVEL = 0xFF383D44.toInt()
@@ -226,23 +227,46 @@ object RetroLcdGenerator {
             }
         }
 
-        // Preview active native ARM animation overlay (odd-second frame [0,1,4] for custom mode 2)
-        if (activeAnim == 2) {
+        // Preview active native ARM animation frames (frame 0 = primary, previewAlt = frame 1 for Studio live preview!)
+        var previewAlt: Bitmap? = null
+        if (activeAnim != 0) {
+            previewAlt = preview.copy(Bitmap.Config.ARGB_8888, true)
+            val cAlt = Canvas(previewAlt)
             val hp = Paint().apply { isAntiAlias = false; this.style = Paint.Style.FILL }
-            if (customAnimRects != null) {
-                for (idx in intArrayOf(0, 1, 4)) {
-                    val r = customAnimRects[idx]
+
+            fun drawRectList(canvas: Canvas, rects: List<Dial15LiveHook.AnimRect>, indices: IntArray) {
+                for (idx in indices) {
+                    val r = rects[idx]
                     hp.color = if (r.useAnimColor) animColor else liveBarColor
-                    c.drawRect(r.x.toFloat(), r.y.toFloat(), (r.x + r.w).toFloat(), (r.y + r.h).toFloat(), hp)
+                    canvas.drawRect(r.x.toFloat(), r.y.toFloat(), (r.x + r.w).toFloat(), (r.y + r.h).toFloat(), hp)
                 }
-            } else {
+            }
+
+            if (activeAnim == 1) {
+                // Pocket Bot: frame 0 = open eyes + smile gleam; frame 1 = cute blinking eyes!
+                hp.color = liveBarColor
+                c.drawRect(76f, 166f, 96f, 170f, hp)
                 hp.color = animColor
-                c.drawRect(128f, 128f, 140f, 138f, hp)
+                cAlt.drawRect(42f, 136f, 62f, 154f, hp)
+                cAlt.drawRect(110f, 136f, 130f, 154f, hp)
+                hp.color = liveBarColor
+                cAlt.drawRect(44f, 144f, 60f, 148f, hp)
+                cAlt.drawRect(112f, 144f, 128f, 148f, hp)
+            } else if (activeAnim == 2) {
+                val rects = customAnimRects ?: listOf(
+                    Dial15LiveHook.AnimRect(54, 134, 10, 8, false),
+                    Dial15LiveHook.AnimRect(108, 134, 10, 8, false),
+                    Dial15LiveHook.AnimRect(58, 138, 8, 6, false),
+                    Dial15LiveHook.AnimRect(106, 138, 8, 6, false),
+                    Dial15LiveHook.AnimRect(128, 128, 12, 10, true),
+                )
+                drawRectList(c, rects, intArrayOf(0, 1, 4))
+                drawRectList(cAlt, rects, intArrayOf(2, 3))
             }
         }
 
         frames["dl15_preview"] = Bitmap.createScaledBitmap(preview, 124, 222, true)
-        return GeneratedPack(frames, preview, liveBarColor, animColor, layout, activeAnim, customAnimRects)
+        return GeneratedPack(frames, preview, liveBarColor, animColor, layout, activeAnim, customAnimRects, previewAlt)
     }
 
     // =========================================================================

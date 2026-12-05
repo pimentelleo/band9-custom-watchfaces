@@ -39,6 +39,28 @@ class AppPrefs(context: Context) {
         get() = sp.getBoolean("feat_notifications", true)
         set(v) = sp.edit().putBoolean("feat_notifications", v).apply()
 
+    var notifOnlyWhenScreenOff: Boolean
+        get() = sp.getBoolean("notif_only_screen_off", false)
+        set(v) = sp.edit().putBoolean("notif_only_screen_off", v).apply()
+
+    var notifScheduleEnabled: Boolean
+        get() = sp.getBoolean("notif_sched_on", false)
+        set(v) = sp.edit().putBoolean("notif_sched_on", v).apply()
+
+    /** Allowed notification window start in minutes since midnight (default 08:00). */
+    var notifStartMinutes: Int
+        get() = sp.getInt("notif_start_min", 8 * 60)
+        set(v) = sp.edit().putInt("notif_start_min", v.coerceIn(0, 1439)).apply()
+
+    /** Allowed notification window end in minutes since midnight (default 22:00). */
+    var notifEndMinutes: Int
+        get() = sp.getInt("notif_end_min", 22 * 60)
+        set(v) = sp.edit().putInt("notif_end_min", v.coerceIn(0, 1439)).apply()
+
+    var studioFavoritesRaw: String
+        get() = sp.getString("studio_favorites_json", "") ?: ""
+        set(v) = sp.edit().putString("studio_favorites_json", v).apply()
+
     var callsEnabled: Boolean
         get() = sp.getBoolean("feat_calls", true)
         set(v) = sp.edit().putBoolean("feat_calls", v).apply()

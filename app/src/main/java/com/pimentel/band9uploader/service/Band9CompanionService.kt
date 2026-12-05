@@ -672,6 +672,10 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
         Band9NotificationListener.instance?.dismissOnPhone(uids, keys)
     }
 
+    override fun onWatchOpenNotification(uid: Int, packageName: String, key: String) {
+        Band9NotificationListener.instance?.openOnPhone(uid, packageName, key)
+    }
+
     override fun onWatchWeatherRequested() {
         if (prefs.weatherEnabled && (prefs.hasWeatherCity() || prefs.weatherAutoLocation)) {
             val now = System.currentTimeMillis()

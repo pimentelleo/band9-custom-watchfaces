@@ -30,6 +30,8 @@ import com.google.android.material.chip.ChipGroup
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.google.android.material.textfield.TextInputEditText
+import com.pimentel.band9uploader.features.AppPrefs
+import com.pimentel.band9uploader.features.ConfigBackup
 import com.pimentel.band9uploader.n69.N69ElfFace
 import com.pimentel.band9uploader.n69.RetroLcdGenerator
 import com.pimentel.band9uploader.n69.WatchfaceThemes
@@ -52,6 +54,25 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
     private val worker = Executors.newSingleThreadExecutor()
     private val previewHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private val debouncedPreviewRunnable = Runnable { renderLivePreview() }
+    private var animPreviewToggle = false
+    private var animDrawable0: BitmapDrawable? = null
+    private var animDrawable1: BitmapDrawable? = null
+    private val animPreviewTick = object : Runnable {
+        override fun run() {
+            val d0 = animDrawable0 ?: return
+            val d1 = animDrawable1 ?: return
+            animPreviewToggle = !animPreviewToggle
+            ivStudioPreview.setImageDrawable(if (animPreviewToggle) d1 else d0)
+            // Pocket Bot blinks briefly (700ms blink every ~2.6s); other animated themes pulse smoothly every 1s
+            val delayMs = if (selectedTheme.animMode == 1) {
+                if (animPreviewToggle) 650L else 2_200L
+            } else {
+                950L
+            }
+            previewHandler.postDelayed(this, delayMs)
+        }
+    }
+    private lateinit var prefs: AppPrefs
     private var service: Band9CompanionService? = null
     private var serviceBound = false
 
@@ -67,7 +88,11 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
     private lateinit var swStudioAnim: MaterialSwitch
     private lateinit var swStudioGhosts: MaterialSwitch
     private lateinit var btnStudioPhoto: MaterialButton
+    private lateinit var btnStudioSaveFav: MaterialButton
     private lateinit var btnStudioClearPhoto: MaterialButton
+    private lateinit var tvStudioFavHeader: TextView
+    private lateinit var hsvStudioFavorites: View
+    private lateinit var chipGroupFavorites: ChipGroup
     private lateinit var etStudioTitle: TextInputEditText
     private lateinit var etStudioSubtitle: TextInputEditText
     private lateinit var btnStudioBuildAndSend: MaterialButton
@@ -134,9 +159,11 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
             isAppearanceLightNavigationBars = false
         }
 
+        prefs = AppPrefs(this)
         bindViews()
         applyEdgeToEdgeInsets()
         setupPresetChips()
+        rebuildFavoriteChips()
         setupListeners()
         loadCachedBaseIfPresent()
         renderLivePreview()
@@ -144,9 +171,20 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         bindService(Intent(this, Band9CompanionService::class.java), serviceConn, Context.BIND_AUTO_CREATE)
     }
 
+    override fun onResume() {
+        super.onResume()
+        startAnimPreviewIfActive()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        previewHandler.removeCallbacks(animPreviewTick)
+    }
+
     override fun onDestroy() {
         super.onDestroy()
         previewHandler.removeCallbacks(debouncedPreviewRunnable)
+        previewHandler.removeCallbacks(animPreviewTick)
         worker.shutdownNow()
         if (serviceBound) {
             service?.removeUiObserver(this)
@@ -181,7 +219,11 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         swStudioAnim = findViewById(R.id.swStudioAnim)
         swStudioGhosts = findViewById(R.id.swStudioGhosts)
         btnStudioPhoto = findViewById(R.id.btnStudioPhoto)
+        btnStudioSaveFav = findViewById(R.id.btnStudioSaveFav)
         btnStudioClearPhoto = findViewById(R.id.btnStudioClearPhoto)
+        tvStudioFavHeader = findViewById(R.id.tvStudioFavHeader)
+        hsvStudioFavorites = findViewById(R.id.hsvStudioFavorites)
+        chipGroupFavorites = findViewById(R.id.chipGroupFavorites)
         etStudioTitle = findViewById(R.id.etStudioTitle)
         etStudioSubtitle = findViewById(R.id.etStudioSubtitle)
         btnStudioBuildAndSend = findViewById(R.id.btnStudioBuildAndSend)
@@ -251,6 +293,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         swStudioAnim.setOnCheckedChangeListener { _, _ -> renderLivePreview() }
         swStudioGhosts.setOnCheckedChangeListener { _, _ -> renderLivePreview() }
         btnStudioPhoto.setOnClickListener { pickPhotoLauncher.launch("image/*") }
+        btnStudioSaveFav.setOnClickListener { saveCurrentAsFavorite() }
         btnStudioClearPhoto.setOnClickListener {
             customPhoto = null
             btnStudioClearPhoto.visibility = View.GONE
@@ -374,13 +417,111 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
     }
 
     private fun renderLivePreview() {
+        previewHandler.removeCallbacks(animPreviewTick)
         val cfg = currentConfig()
         val pack = RetroLcdGenerator.generate(cfg)
         lastPack = pack
-        val drawable = BitmapDrawable(resources, pack.preview).apply {
+        val d0 = BitmapDrawable(resources, pack.preview).apply {
             isFilterBitmap = false // razor-sharp retro pixel art!
         }
-        ivStudioPreview.setImageDrawable(drawable)
+        val d1 = pack.previewAlt?.let { alt ->
+            BitmapDrawable(resources, alt).apply { isFilterBitmap = false }
+        }
+        animDrawable0 = d0
+        animDrawable1 = d1
+        animPreviewToggle = false
+        ivStudioPreview.setImageDrawable(d0)
+        startAnimPreviewIfActive()
+    }
+
+    private fun startAnimPreviewIfActive() {
+        previewHandler.removeCallbacks(animPreviewTick)
+        if (animDrawable0 != null && animDrawable1 != null) {
+            previewHandler.postDelayed(animPreviewTick, 900L)
+        }
+    }
+
+    private fun saveCurrentAsFavorite() {
+        val title = etStudioTitle.text?.toString()?.trim().orEmpty().ifBlank { selectedTheme.defaultTitle }
+        val subtitle = etStudioSubtitle.text?.toString()?.trim().orEmpty().ifBlank { selectedTheme.defaultSubtitle }
+        val fav = ConfigBackup.StudioFavorite(
+            id = "${selectedTheme.name}:${selectedPalette.id}:${title.take(12)}",
+            themeName = selectedTheme.name,
+            paletteId = selectedPalette.id,
+            title = title,
+            subtitle = subtitle,
+            liveArm = swStudioLiveArm.isChecked,
+            anim = swStudioAnim.isChecked,
+            ghosts = swStudioGhosts.isChecked,
+        )
+        val current = ConfigBackup.decodeFavorites(prefs.studioFavoritesRaw).toMutableList()
+        current.removeAll { it.id == fav.id }
+        current.add(0, fav)
+        val trimmed = current.take(12)
+        prefs.studioFavoritesRaw = ConfigBackup.encodeFavorites(trimmed)
+        rebuildFavoriteChips()
+        toast("Favorito '${selectedTheme.displayName} · ${selectedPalette.displayName}' salvo ★")
+    }
+
+    private fun rebuildFavoriteChips() {
+        val favs = ConfigBackup.decodeFavorites(prefs.studioFavoritesRaw)
+        val vis = if (favs.isEmpty()) View.GONE else View.VISIBLE
+        tvStudioFavHeader.visibility = vis
+        hsvStudioFavorites.visibility = vis
+        chipGroupFavorites.removeAllViews()
+        for (fav in favs) {
+            val theme = WatchfaceThemes.ThemeStyle.entries.firstOrNull { it.name == fav.themeName } ?: continue
+            val pal = theme.palettes.firstOrNull { it.id == fav.paletteId } ?: theme.palettes.first()
+            val chip = Chip(this).apply {
+                id = View.generateViewId()
+                text = "★ ${fav.title.ifBlank { theme.displayName }} (${pal.displayName})"
+                setOnClickListener { applyFavorite(fav, theme, pal) }
+                setOnLongClickListener {
+                    val remaining = ConfigBackup.decodeFavorites(prefs.studioFavoritesRaw).filterNot { it.id == fav.id }
+                    prefs.studioFavoritesRaw = ConfigBackup.encodeFavorites(remaining)
+                    rebuildFavoriteChips()
+                    toast("Favorito removido.")
+                    true
+                }
+            }
+            chipGroupFavorites.addView(chip)
+        }
+    }
+
+    private fun applyFavorite(
+        fav: ConfigBackup.StudioFavorite,
+        theme: WatchfaceThemes.ThemeStyle,
+        pal: WatchfaceThemes.ColorPalette,
+    ) {
+        selectedTheme = theme
+        selectedPalette = pal
+        tvStudioLayoutTag.text = "Layout: ${theme.layoutMode.label}"
+        swStudioGhosts.isEnabled = theme.supportsGhosts
+        swStudioAnim.visibility = if (theme.animMode != 0) View.VISIBLE else View.GONE
+        if (theme.animMode != 0) {
+            swStudioAnim.text = theme.animLabel.ifBlank {
+                if (theme.animMode == 1) "Animação nativa ARM (piscar olhos + sorriso)"
+                else "Animação nativa ARM (pulo do pet + coração)"
+            }
+        }
+        // Highlight matching theme chip
+        val themeIdx = WatchfaceThemes.ThemeStyle.entries.indexOf(theme)
+        (chipGroupThemes.getChildAt(themeIdx) as? Chip)?.isChecked = true
+        rebuildPaletteChips(theme)
+        val palIdx = theme.palettes.indexOf(pal).coerceAtLeast(0)
+        (chipGroupPresets.getChildAt(palIdx) as? Chip)?.isChecked = true
+
+        programmaticTextUpdate = true
+        userEditedTitle = fav.title != theme.defaultTitle
+        userEditedSubtitle = fav.subtitle != theme.defaultSubtitle
+        etStudioTitle.setText(fav.title.ifBlank { theme.defaultTitle })
+        etStudioSubtitle.setText(fav.subtitle.ifBlank { theme.defaultSubtitle })
+        programmaticTextUpdate = false
+
+        swStudioLiveArm.isChecked = fav.liveArm
+        swStudioAnim.isChecked = fav.anim && theme.animMode != 0
+        swStudioGhosts.isChecked = fav.ghosts
+        renderLivePreview()
     }
 
     /**

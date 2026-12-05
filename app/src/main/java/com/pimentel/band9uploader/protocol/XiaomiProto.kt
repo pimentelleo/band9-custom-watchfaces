@@ -802,6 +802,7 @@ object XiaomiProto {
         data class WatchfaceInstallResult(val id: String, val code: Int) : IncomingCommand()
         data class WatchfaceAck(val subtype: Int, val success: Boolean) : IncomingCommand()
         data class WatchDismissNotifications(val uids: List<Int>, val keys: List<String>) : IncomingCommand()
+        data class WatchOpenNotification(val uid: Int, val packageName: String, val key: String) : IncomingCommand()
         data class WatchCallAction(val reject: Boolean) : IncomingCommand()
         data object WatchMediaInfoRequest : IncomingCommand()
         data class WatchMediaControl(val command: Int, val volume: Int?) : IncomingCommand()
@@ -953,6 +954,16 @@ object XiaomiProto {
                             if (k.isNotEmpty()) keys.add(k)
                         }
                         return IncomingCommand.WatchDismissNotifications(uids, keys)
+                    }
+                    NOTIF_OPEN -> {
+                        val nBytes = top.firstBytes(9) ?: return IncomingCommand.Unknown(type, subtype, topErr)
+                        val openBytes = parseFields(nBytes).firstBytes(2) ?: return IncomingCommand.Unknown(type, subtype, topErr)
+                        val idf = parseFields(openBytes)
+                        return IncomingCommand.WatchOpenNotification(
+                            uid = idf.firstVarint(1, -1),
+                            packageName = idf.firstString(2),
+                            key = idf.firstString(4),
+                        )
                     }
                 }
             }
