@@ -1,0 +1,278 @@
+package com.pimentel.band9uploader.features
+
+import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
+import android.view.LayoutInflater
+import android.view.View
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.chip.Chip
+import com.google.android.material.chip.ChipGroup
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.textfield.TextInputEditText
+import com.google.android.material.timepicker.MaterialTimePicker
+import com.google.android.material.timepicker.TimeFormat
+import com.pimentel.band9uploader.R
+import com.pimentel.band9uploader.protocol.Band9BleClient
+import java.util.Locale
+
+/**
+ * Shared Chrono Atelier styled dialogs & pickers so every modal surface across
+ * MainActivity, OnboardingActivity, and WatchfaceStudioActivity shares one cohesive identity.
+ */
+object ChronoDialogs {
+
+    class DevicePickerHandle(
+        private val context: Context,
+        private val dialog: AlertDialog,
+        private val tvCount: TextView,
+        private val emptyState: View,
+        private val scrollDevices: View,
+        private val container: LinearLayout,
+        private val onSelect: (Band9BleClient.DiscoveredDevice) -> Unit,
+    ) {
+        val isShowing: Boolean
+            get() = dialog.isShowing
+
+        fun dismiss() {
+            if (dialog.isShowing) dialog.dismiss()
+        }
+
+        fun updateDevices(devices: List<Band9BleClient.DiscoveredDevice>) {
+            tvCount.text = devices.size.toString()
+            if (devices.isEmpty()) {
+                emptyState.visibility = View.VISIBLE
+                scrollDevices.visibility = View.GONE
+                return
+            }
+            emptyState.visibility = View.GONE
+            scrollDevices.visibility = View.VISIBLE
+
+            container.removeAllViews()
+            val inflater = LayoutInflater.from(context)
+            val mint = ContextCompat.getColor(context, R.color.brand_mint)
+            val secondary = ContextCompat.getColor(context, R.color.text_secondary)
+
+            for (d in devices) {
+                val row = inflater.inflate(R.layout.item_device_row, container, false)
+                val iconBox = row.findViewById<View>(R.id.iconDeviceBox)
+                val ivIcon = row.findViewById<ImageView>(R.id.ivDeviceIcon)
+                val tvName = row.findViewById<TextView>(R.id.tvDeviceName)
+                val tvMac = row.findViewById<TextView>(R.id.tvDeviceMac)
+                val tvBadge = row.findViewById<TextView>(R.id.tvDeviceSourceBadge)
+                val tvRssi = row.findViewById<TextView>(R.id.tvDeviceRssi)
+
+                val featured = d.isXiaomi || d.sourceTag == "Conectado agora"
+                row.setBackgroundResource(
+                    if (featured) R.drawable.bg_list_row_featured else R.drawable.bg_list_row_card
+                )
+                iconBox.setBackgroundResource(
+                    if (featured) R.drawable.bg_icon_badge else R.drawable.bg_recessed_panel
+                )
+                ivIcon.setImageResource(if (d.isXiaomi) R.drawable.ic_stat_band else R.drawable.ic_ui_bluetooth)
+                ivIcon.imageTintList = ColorStateList.valueOf(if (featured) mint else secondary)
+
+                tvName.text = d.name
+                tvMac.text = d.address
+
+                val (badgeBg, badgeFg) = when {
+                    d.sourceTag == "Conectado agora" -> 0xFF153021.toInt() to 0xFF5CE08C.toInt()
+                    d.isXiaomi -> 0xFF203025.toInt() to 0xFFA8D59D.toInt()
+                    d.sourceTag == "Pareado no Android" -> 0xFF152538.toInt() to 0xFF6CB4FF.toInt()
+                    else -> 0xFF1D242C.toInt() to 0xFF8E9BA8.toInt()
+                }
+                tvBadge.text = d.sourceTag
+                tvBadge.setTextColor(badgeFg)
+                tvBadge.background = GradientDrawable().apply {
+                    cornerRadius = 20f
+                    setColor(badgeBg)
+                }
+
+                if (d.rssi < -1) {
+                    tvRssi.visibility = View.VISIBLE
+                    tvRssi.text = "${d.rssi} dBm"
+                    tvRssi.setTextColor(
+                        when {
+                            d.rssi >= -68 -> 0xFF5CE08C.toInt()
+                            d.rssi >= -82 -> 0xFFE3BC67.toInt()
+                            else -> 0xFF697787.toInt()
+                        }
+                    )
+                } else {
+                    tvRssi.visibility = View.GONE
+                }
+
+                row.setOnClickListener {
+                    dialog.dismiss()
+                    onSelect(d)
+                }
+                container.addView(row)
+            }
+        }
+    }
+
+    fun showDevicePicker(
+        context: Context,
+        initialDevices: List<Band9BleClient.DiscoveredDevice>,
+        onSelect: (Band9BleClient.DiscoveredDevice) -> Unit,
+        onRescan: (showAllBle: Boolean) -> Unit,
+        onClose: () -> Unit,
+    ): DevicePickerHandle {
+        val view = LayoutInflater.from(context).inflate(R.layout.dialog_device_picker, null)
+        val tvCount = view.findViewById<TextView>(R.id.tvDeviceCount)
+        val emptyState = view.findViewById<View>(R.id.emptyScanState)
+        val scrollDevices = view.findViewById<View>(R.id.scrollDevices)
+        val container = view.findViewById<LinearLayout>(R.id.containerDevices)
+        val chipXiaomi = view.findViewById<Chip>(R.id.chipFilterXiaomi)
+        val chipAll = view.findViewById<Chip>(R.id.chipFilterAll)
+        val btnRescan = view.findViewById<MaterialButton>(R.id.btnRescanDevices)
+        val btnClose = view.findViewById<MaterialButton>(R.id.btnCloseDevicePicker)
+
+        val dialog = MaterialAlertDialogBuilder(context, R.style.ThemeOverlay_Band9_Dialog)
+            .setView(view)
+            .setOnCancelListener { onClose() }
+            .create()
+        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+
+        val handle = DevicePickerHandle(
+            context = context,
+            dialog = dialog,
+            tvCount = tvCount,
+            emptyState = emptyState,
+            scrollDevices = scrollDevices,
+            container = container,
+            onSelect = onSelect,
+        )
+
+        chipXiaomi.setOnClickListener {
+            handle.updateDevices(emptyList())
+            onRescan(false)
+        }
+        chipAll.setOnClickListener {
+            handle.updateDevices(emptyList())
+            onRescan(true)
+        }
+        btnRescan.setOnClickListener {
+            handle.updateDevices(emptyList())
+            onRescan(chipAll.isChecked)
+        }
+        btnClose.setOnClickListener {
+            onClose()
+            dialog.dismiss()
+        }
+
+        handle.updateDevices(initialDevices)
+        dialog.show()
+        return handle
+    }
+
+    fun showCityPicker(
+        context: Context,
+        cities: List<WeatherClient.GeoCity>,
+        onSelect: (WeatherClient.GeoCity) -> Unit,
+    ) {
+        val view = LayoutInflater.from(context).inflate(R.layout.dialog_city_picker, null)
+        val container = view.findViewById<LinearLayout>(R.id.containerCities)
+        val btnClose = view.findViewById<MaterialButton>(R.id.btnCloseCityPicker)
+
+        val dialog = MaterialAlertDialogBuilder(context, R.style.ThemeOverlay_Band9_Dialog)
+            .setView(view)
+            .create()
+        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+
+        val inflater = LayoutInflater.from(context)
+        for (city in cities) {
+            val row = inflater.inflate(R.layout.item_city_row, container, false)
+            row.findViewById<TextView>(R.id.tvCityName).text = city.displayName
+            row.findViewById<TextView>(R.id.tvCityMeta).text =
+                String.format(Locale.US, "%.3f, %.3f", city.lat, city.lon)
+            row.setOnClickListener {
+                dialog.dismiss()
+                onSelect(city)
+            }
+            container.addView(row)
+        }
+        btnClose.setOnClickListener { dialog.dismiss() }
+        dialog.show()
+    }
+
+    fun showTimePicker24h(
+        activity: AppCompatActivity,
+        title: String,
+        hour: Int,
+        minute: Int,
+        tag: String,
+        onPicked: (hour: Int, minute: Int) -> Unit,
+    ) {
+        val picker = MaterialTimePicker.Builder()
+            .setTimeFormat(TimeFormat.CLOCK_24H)
+            .setHour(hour.coerceIn(0, 23))
+            .setMinute(minute.coerceIn(0, 59))
+            .setTitleText(title)
+            .setTheme(R.style.ThemeOverlay_Band9_TimePicker)
+            .build()
+        picker.addOnPositiveButtonClickListener {
+            onPicked(picker.hour, picker.minute)
+        }
+        picker.show(activity.supportFragmentManager, tag)
+    }
+
+    fun showAddAlarmDetails(
+        context: Context,
+        hour: Int,
+        minute: Int,
+        onSave: (mode: Int, weekDays: Int, label: String) -> Unit,
+    ) {
+        val view = LayoutInflater.from(context).inflate(R.layout.dialog_add_alarm, null)
+        val tvTime = view.findViewById<TextView>(R.id.tvAlarmDialogTime)
+        val chipGroup = view.findViewById<ChipGroup>(R.id.chipGroupAlarmMode)
+        val etLabel = view.findViewById<TextInputEditText>(R.id.etAlarmLabel)
+        val btnCancel = view.findViewById<MaterialButton>(R.id.btnAlarmCancel)
+        val btnSave = view.findViewById<MaterialButton>(R.id.btnAlarmSave)
+
+        tvTime.text = String.format(Locale.US, "%02d:%02d", hour, minute)
+
+        val dialog = MaterialAlertDialogBuilder(context, R.style.ThemeOverlay_Band9_Dialog)
+            .setView(view)
+            .create()
+        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+
+        btnCancel.setOnClickListener { dialog.dismiss() }
+        btnSave.setOnClickListener {
+            val (mode, weekDays) = when (chipGroup.checkedChipId) {
+                R.id.chipAlarmDaily -> 1 to 0
+                R.id.chipAlarmWeekdays -> 4 to 0x1F
+                else -> 0 to 0
+            }
+            onSave(mode, weekDays, etLabel.text?.toString()?.trim().orEmpty())
+            dialog.dismiss()
+        }
+        dialog.show()
+    }
+
+    fun showMessage(
+        context: Context,
+        title: String,
+        message: String,
+        positiveLabel: String = "Entendi",
+        onPositive: (() -> Unit)? = null,
+        negativeLabel: String? = null,
+    ) {
+        val builder = MaterialAlertDialogBuilder(context, R.style.ThemeOverlay_Band9_Dialog)
+            .setTitle(title)
+            .setMessage(message)
+            .setPositiveButton(positiveLabel) { _, _ -> onPositive?.invoke() }
+        if (negativeLabel != null) {
+            builder.setNegativeButton(negativeLabel, null)
+        }
+        builder.show()
+    }
+}

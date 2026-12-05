@@ -115,12 +115,9 @@
 
                 <!-- Item 1: Bluetooth (Dispositivos próximos) -->
                 <com.google.android.material.card.MaterialCardView
+                    style="@style/Widget.Band9.Card"
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    app:cardBackgroundColor="#181D23"
-                    app:cardCornerRadius="16dp"
-                    app:strokeColor="#272E37"
-                    app:strokeWidth="1dp">
+                    android:layout_height="wrap_content">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -139,7 +136,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="Bluetooth (Dispositivos próximos)"
-                                android:textColor="#E8EFE5"
+                                android:textColor="@color/text_primary"
                                 android:textSize="15sp"
                                 android:textStyle="bold" />
 
@@ -149,7 +146,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
                                 android:text="Necessário para buscar e conectar na Band 9 Active (sem GPS)."
-                                android:textColor="#8F9AA6"
+                                android:textColor="@color/text_secondary"
                                 android:textSize="12sp" />
                         </LinearLayout>
 
@@ -170,13 +167,10 @@
 
                 <!-- Item 2: Rádio Bluetooth ligado -->
                 <com.google.android.material.card.MaterialCardView
+                    style="@style/Widget.Band9.Card"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    app:cardBackgroundColor="#181D23"
-                    app:cardCornerRadius="16dp"
-                    app:strokeColor="#272E37"
-                    app:strokeWidth="1dp">
+                    android:layout_marginTop="10dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -195,7 +189,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="Rádio Bluetooth"
-                                android:textColor="#E8EFE5"
+                                android:textColor="@color/text_primary"
                                 android:textSize="15sp"
                                 android:textStyle="bold" />
 
@@ -204,7 +198,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
                                 android:text="Precisa estar ativado para conversar com a pulseira."
-                                android:textColor="#8F9AA6"
+                                android:textColor="@color/text_secondary"
                                 android:textSize="12sp" />
                         </LinearLayout>
 
@@ -225,13 +219,10 @@
 
                 <!-- Item 3: Notificações do app -->
                 <com.google.android.material.card.MaterialCardView
+                    style="@style/Widget.Band9.Card"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    app:cardBackgroundColor="#181D23"
-                    app:cardCornerRadius="16dp"
-                    app:strokeColor="#272E37"
-                    app:strokeWidth="1dp">
+                    android:layout_marginTop="10dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -250,7 +241,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="Notificações do app"
-                                android:textColor="#E8EFE5"
+                                android:textColor="@color/text_primary"
                                 android:textSize="15sp"
                                 android:textStyle="bold" />
 
@@ -259,7 +250,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
                                 android:text="Mostra o status silencioso da conexão e alertas de Encontrar Celular."
-                                android:textColor="#8F9AA6"
+                                android:textColor="@color/text_secondary"
                                 android:textSize="12sp" />
                         </LinearLayout>
 
@@ -281,20 +272,20 @@
                 <!-- Smart action button for Step 1 -->
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnObRequestMissingPerms"
+                    style="@style/Widget.Band9.Button.Primary"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
-                    android:text="Permitir agora"
-                    app:cornerRadius="12dp" />
+                    android:text="Permitir agora" />
 
                 <!-- Important tip card -->
                 <com.google.android.material.card.MaterialCardView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="14dp"
-                    app:cardBackgroundColor="#1B1A14"
-                    app:cardCornerRadius="14dp"
-                    app:strokeColor="#4A3F20"
+                    app:cardBackgroundColor="@color/brand_brass_dim"
+                    app:cardCornerRadius="16dp"
+                    app:strokeColor="#5A4A24"
                     app:strokeWidth="1dp">
 
                     <TextView
@@ -303,7 +294,7 @@
                         android:lineSpacingExtra="3dp"
                         android:padding="14dp"
                         android:text="Dica importante: antes de conectar no próximo passo, force a parada do Notify / Mi Fitness. O Bluetooth BLE só aceita um app conectado por vez."
-                        android:textColor="#E2C97E"
+                        android:textColor="@color/brand_brass"
                         android:textSize="12sp" />
                 </com.google.android.material.card.MaterialCardView>
             </LinearLayout>
@@ -320,12 +311,9 @@
 
                 <!-- Card Dispositivo -->
                 <com.google.android.material.card.MaterialCardView
+                    style="@style/Widget.Band9.Card"
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    app:cardBackgroundColor="#181D23"
-                    app:cardCornerRadius="16dp"
-                    app:strokeColor="#272E37"
-                    app:strokeWidth="1dp">
+                    android:layout_height="wrap_content">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -343,10 +331,8 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="1. Dispositivo"
-                                android:textColor="#E8EFE5"
-                                android:textSize="15sp"
-                                android:textStyle="bold" />
+                                android:text="1. DISPOSITIVO"
+                                android:textAppearance="@style/TextAppearance.Band9.Kicker" />
 
                             <TextView
                                 android:id="@+id/badgeObDevice"
@@ -363,20 +349,19 @@
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnObCompanion"
+                            style="@style/Widget.Band9.Button.Primary"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="10dp"
-                            android:text="Associar Companion Watch (Android 16)"
-                            app:cornerRadius="12dp" />
+                            android:text="Associar Companion Watch (Android 16)" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnObScan"
-                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            style="@style/Widget.Band9.Button.Tonal"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="6dp"
-                            android:text="Escolher na lista BLE / Pareados"
-                            app:cornerRadius="12dp" />
+                            android:layout_marginTop="8dp"
+                            android:text="Escolher na lista BLE / Pareados" />
 
                         <com.google.android.material.textfield.TextInputLayout
                             style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
@@ -389,22 +374,20 @@
                                 android:id="@+id/etObMac"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
+                                android:fontFamily="monospace"
                                 android:inputType="textNoSuggestions"
-                                android:textColor="#FFFFFF"
-                                android:textSize="14sp" />
+                                android:textColor="@color/text_primary"
+                                android:textSize="13.5sp" />
                         </com.google.android.material.textfield.TextInputLayout>
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
                 <!-- Card Auth Key -->
                 <com.google.android.material.card.MaterialCardView
+                    style="@style/Widget.Band9.Card"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    app:cardBackgroundColor="#181D23"
-                    app:cardCornerRadius="16dp"
-                    app:strokeColor="#272E37"
-                    app:strokeWidth="1dp">
+                    android:layout_marginTop="12dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -422,10 +405,8 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="2. Auth Key (32 hex)"
-                                android:textColor="#E8EFE5"
-                                android:textSize="15sp"
-                                android:textStyle="bold" />
+                                android:text="2. AUTH KEY (32 HEX)"
+                                android:textAppearance="@style/TextAppearance.Band9.Kicker" />
 
                             <TextView
                                 android:id="@+id/badgeObKey"
@@ -453,7 +434,7 @@
                                 android:layout_height="wrap_content"
                                 android:fontFamily="monospace"
                                 android:inputType="textNoSuggestions"
-                                android:textColor="#FFFFFF"
+                                android:textColor="@color/text_primary"
                                 android:textSize="13sp" />
                         </com.google.android.material.textfield.TextInputLayout>
 
@@ -465,12 +446,11 @@
 
                             <com.google.android.material.button.MaterialButton
                                 android:id="@+id/btnObPasteKey"
-                                style="@style/Widget.Material3.Button.OutlinedButton"
+                                style="@style/Widget.Band9.Button.Tonal"
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="Colar chave"
-                                app:cornerRadius="12dp" />
+                                android:text="Colar chave" />
 
                             <com.google.android.material.button.MaterialButton
                                 android:id="@+id/btnObKeyHelp"
@@ -486,13 +466,10 @@
                 <!-- Card Teste de Conexão -->
                 <com.google.android.material.card.MaterialCardView
                     android:id="@+id/cardObTest"
+                    style="@style/Widget.Band9.Card"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    app:cardBackgroundColor="#181D23"
-                    app:cardCornerRadius="16dp"
-                    app:strokeColor="#272E37"
-                    app:strokeWidth="1dp">
+                    android:layout_marginTop="12dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -502,19 +479,21 @@
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnObTestConnect"
+                            style="@style/Widget.Band9.Button.Primary"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="Conectar e verificar Band 9 Active"
-                            app:cornerRadius="12dp" />
+                            android:text="Conectar e verificar Band 9 Active" />
 
                         <TextView
                             android:id="@+id/tvObTestResult"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
+                            android:layout_marginTop="10dp"
+                            android:background="@drawable/bg_recessed_panel"
+                            android:padding="10dp"
                             android:text="Preencha o MAC e a Auth Key para testar a conexão."
-                            android:textColor="#9AA4AF"
-                            android:textSize="13sp" />
+                            android:textColor="@color/text_secondary"
+                            android:textSize="12.5sp" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
             </LinearLayout>
@@ -531,12 +510,9 @@
 
                 <!-- Acesso a Notificações + Apps -->
                 <com.google.android.material.card.MaterialCardView
+                    style="@style/Widget.Band9.Card"
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    app:cardBackgroundColor="#181D23"
-                    app:cardCornerRadius="16dp"
-                    app:strokeColor="#272E37"
-                    app:strokeWidth="1dp">
+                    android:layout_height="wrap_content">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -555,7 +531,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
                                 android:text="Acesso a Notificações &amp; Música"
-                                android:textColor="#E8EFE5"
+                                android:textColor="@color/text_primary"
                                 android:textSize="15sp"
                                 android:textStyle="bold" />
 
@@ -577,25 +553,24 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
                             android:text="Habilita o envio de mensagens filtradas e o controle de música (Spotify, YouTube Music, etc.)."
-                            android:textColor="#8F9AA6"
+                            android:textColor="@color/text_secondary"
                             android:textSize="12sp" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnObOpenNotifAccess"
+                            style="@style/Widget.Band9.Button.Primary"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="10dp"
-                            android:text="Abrir Acesso a Notificações"
-                            app:cornerRadius="12dp" />
+                            android:text="Abrir Acesso a Notificações" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnObPickApps"
-                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            style="@style/Widget.Band9.Button.Tonal"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="6dp"
-                            android:text="Escolher aplicativos permitidos (0)"
-                            app:cornerRadius="12dp" />
+                            android:layout_marginTop="8dp"
+                            android:text="Escolher aplicativos permitidos (0)" />
 
                         <com.google.android.material.materialswitch.MaterialSwitch
                             android:id="@+id/swObMusic"
@@ -604,19 +579,16 @@
                             android:layout_marginTop="8dp"
                             android:checked="true"
                             android:text="Controle de música pela pulseira"
-                            android:textColor="#E8EFE5" />
+                            android:textColor="@color/text_primary" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
                 <!-- Chamadas -->
                 <com.google.android.material.card.MaterialCardView
+                    style="@style/Widget.Band9.Card"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    app:cardBackgroundColor="#181D23"
-                    app:cardCornerRadius="16dp"
-                    app:strokeColor="#272E37"
-                    app:strokeWidth="1dp">
+                    android:layout_marginTop="12dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -635,7 +607,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
                                 android:text="Chamadas recebidas (Opcional)"
-                                android:textColor="#E8EFE5"
+                                android:textColor="@color/text_primary"
                                 android:textSize="15sp"
                                 android:textStyle="bold" />
 
@@ -659,16 +631,15 @@
                             android:layout_marginTop="6dp"
                             android:checked="true"
                             android:text="Alertar chamadas e rejeitar pela Band"
-                            android:textColor="#E8EFE5" />
+                            android:textColor="@color/text_primary" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnObCallPerm"
-                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            style="@style/Widget.Band9.Button.Tonal"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="6dp"
-                            android:text="Permitir Telefone &amp; Contatos"
-                            app:cornerRadius="12dp" />
+                            android:text="Permitir Telefone &amp; Contatos" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
             </LinearLayout>
@@ -684,12 +655,9 @@
                 android:visibility="gone">
 
                 <com.google.android.material.card.MaterialCardView
+                    style="@style/Widget.Band9.Card"
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    app:cardBackgroundColor="#181D23"
-                    app:cardCornerRadius="16dp"
-                    app:strokeColor="#272E37"
-                    app:strokeWidth="1dp">
+                    android:layout_height="wrap_content">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -707,10 +675,8 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="Clima (Open-Meteo · 0% GPS)"
-                                android:textColor="#E8EFE5"
-                                android:textSize="15sp"
-                                android:textStyle="bold" />
+                                android:text="CLIMA · OPEN-METEO SEM GPS"
+                                android:textAppearance="@style/TextAppearance.Band9.Kicker" />
 
                             <TextView
                                 android:id="@+id/badgeObWeather"
@@ -744,37 +710,36 @@
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
                                     android:inputType="textCapWords"
-                                    android:textColor="#FFFFFF" />
+                                    android:textColor="@color/text_primary" />
                             </com.google.android.material.textfield.TextInputLayout>
 
                             <com.google.android.material.button.MaterialButton
                                 android:id="@+id/btnObSearchCity"
+                                style="@style/Widget.Band9.Button.Tonal"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="8dp"
-                                android:text="Buscar"
-                                app:cornerRadius="12dp" />
+                                android:text="Buscar" />
                         </LinearLayout>
 
                         <TextView
                             android:id="@+id/tvObCityStatus"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
+                            android:layout_marginTop="10dp"
+                            android:background="@drawable/bg_recessed_panel"
+                            android:padding="10dp"
                             android:text="Defina sua cidade uma vez — o app nunca liga o GPS em 2º plano."
-                            android:textColor="#9CA989"
+                            android:textColor="@color/brand_mint"
                             android:textSize="12sp" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
                 <com.google.android.material.card.MaterialCardView
+                    style="@style/Widget.Band9.Card"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
-                    app:cardBackgroundColor="#181D23"
-                    app:cardCornerRadius="16dp"
-                    app:strokeColor="#272E37"
-                    app:strokeWidth="1dp">
+                    android:layout_marginTop="12dp">
 
                     <TextView
                         android:id="@+id/tvObSummary"
@@ -782,7 +747,7 @@
                         android:layout_height="wrap_content"
                         android:lineSpacingExtra="5dp"
                         android:padding="16dp"
-                        android:textColor="#D6DFE8"
+                        android:textColor="@color/text_primary"
                         android:textSize="13sp" />
                 </com.google.android.material.card.MaterialCardView>
             </LinearLayout>
@@ -790,12 +755,17 @@
         </LinearLayout>
     </ScrollView>
 
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/stroke_subtle" />
+
     <!-- Bottom navigation bar -->
     <LinearLayout
         android:id="@+id/obFooter"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="#15191E"
+        android:background="@color/bg_header"
         android:orientation="horizontal"
         android:paddingStart="18dp"
         android:paddingTop="12dp"
@@ -804,11 +774,10 @@
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnObBack"
-            style="@style/Widget.Material3.Button.OutlinedButton"
+            style="@style/Widget.Band9.Button.Outlined"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Voltar"
-            app:cornerRadius="12dp" />
+            android:text="Voltar" />
 
         <View
             android:layout_width="0dp"
@@ -817,9 +786,10 @@
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnObNext"
+            style="@style/Widget.Band9.Button.Primary"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Continuar"
-            app:cornerRadius="12dp" />
+            android:minHeight="44dp"
+            android:text="Continuar" />
     </LinearLayout>
 </LinearLayout>

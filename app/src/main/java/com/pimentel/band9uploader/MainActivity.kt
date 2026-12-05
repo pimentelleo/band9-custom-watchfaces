@@ -1,7 +1,6 @@
 package com.pimentel.band9uploader
 
 import android.Manifest
-import android.app.TimePickerDialog
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.le.ScanFilter
 import android.companion.AssociationInfo
@@ -26,19 +25,15 @@ import android.os.IBinder
 import android.os.ParcelUuid
 import android.provider.OpenableColumns
 import android.provider.Settings
+import android.view.LayoutInflater
 import android.view.View
-import android.widget.ArrayAdapter
-import android.widget.Button
 import android.widget.CheckBox
-import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
@@ -53,6 +48,7 @@ import com.google.android.material.tabs.TabLayout
 import com.google.android.material.textfield.TextInputEditText
 import com.pimentel.band9uploader.features.AppPickerDialog
 import com.pimentel.band9uploader.features.AppPrefs
+import com.pimentel.band9uploader.features.ChronoDialogs
 import com.pimentel.band9uploader.features.ConfigBackup
 import com.pimentel.band9uploader.features.NotificationSchedule
 import com.pimentel.band9uploader.features.WeatherClient
@@ -150,9 +146,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
     private lateinit var btnClearLog: MaterialButton
 
     private val scannedDevices = LinkedHashMap<String, Band9BleClient.DiscoveredDevice>()
-    private var scanDialog: AlertDialog? = null
-    private var scanDialogAdapter: ArrayAdapter<String>? = null
-    private var displayedMacs: List<String> = emptyList()
+    private var devicePickerHandle: ChronoDialogs.DevicePickerHandle? = null
     private var selectedWatchface: N69Watchface? = null
     private var reconnectAfterCompanion = false
     private val uiHandler = android.os.Handler(android.os.Looper.getMainLooper())
@@ -302,7 +296,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
     override fun onDestroy() {
         super.onDestroy()
         uiHandler.removeCallbacksAndMessages(null)
-        scanDialog?.dismiss()
+        devicePickerHandle?.dismiss()
         bgExecutor.shutdownNow()
         if (serviceBound) {
             service?.removeUiObserver(this)
@@ -669,20 +663,16 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
                         toast("Nenhuma cidade encontrada para '$query'.")
                         return@runOnUiThread
                     }
-                    AlertDialog.Builder(this)
-                        .setTitle("Selecione sua cidade")
-                        .setItems(cities.map { it.displayName }.toTypedArray()) { _, which ->
-                            val c = cities[which]
-                            prefs.weatherCity = c.name
-                            prefs.weatherLat = c.lat
-                            prefs.weatherLon = c.lon
-                            prefs.weatherEnabled = true
-                            swEnableWeather.isChecked = true
-                            etWeatherCity.setText(c.name)
-                            updateWeatherLabel()
-                            service?.refreshWeatherNow(forceNetwork = true)
-                        }
-                        .show()
+                    ChronoDialogs.showCityPicker(this, cities) { c ->
+                        prefs.weatherCity = c.name
+                        prefs.weatherLat = c.lat
+                        prefs.weatherLon = c.lon
+                        prefs.weatherEnabled = true
+                        swEnableWeather.isChecked = true
+                        etWeatherCity.setText(c.name)
+                        updateWeatherLabel()
+                        service?.refreshWeatherNow(forceNetwork = true)
+                    }
                 }
             } catch (e: Exception) {
                 runOnUiThread {
@@ -699,31 +689,17 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
             toast("Conecte na Band 9 Active primeiro.")
             return
         }
-        TimePickerDialog(this, { _, hour, minute ->
-            val modes = arrayOf("Uma vez", "Todos os dias", "Segunda a Sexta")
-            val modeValues = intArrayOf(0, 1, 4)
-            val container = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(40, 20, 40, 10)
+        ChronoDialogs.showTimePicker24h(
+            activity = this,
+            title = "Horário do alarme",
+            hour = 7,
+            minute = 0,
+            tag = "add_alarm_time",
+        ) { hour, minute ->
+            ChronoDialogs.showAddAlarmDetails(this, hour, minute) { mode, weekDays, label ->
+                svc.bleClient.addAlarm(hour, minute, mode, weekDays, true, label)
             }
-            val spinner = Spinner(this).apply {
-                adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, modes)
-            }
-            val etLabel = EditText(this).apply { hint = "Rótulo opcional (ex: Acordar)" }
-            container.addView(spinner)
-            container.addView(etLabel)
-
-            AlertDialog.Builder(this)
-                .setTitle("Novo Alarme %02d:%02d".format(hour, minute))
-                .setView(container)
-                .setPositiveButton("Salvar na Band") { _, _ ->
-                    val mode = modeValues[spinner.selectedItemPosition]
-                    val weekDays = if (mode == 4) 0x1F else 0
-                    svc.bleClient.addAlarm(hour, minute, mode, weekDays, true, etLabel.text.toString().trim())
-                }
-                .setNegativeButton("Cancelar", null)
-                .show()
-        }, 7, 0, true).show()
+        }
     }
 
     private fun sortedDevices(): List<Band9BleClient.DiscoveredDevice> =
@@ -735,47 +711,26 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         )
 
     private fun refreshScanDialogList() {
-        val adapter = scanDialogAdapter ?: return
-        val sorted = sortedDevices()
-        displayedMacs = sorted.map { it.address }
-        adapter.clear()
-        if (sorted.isEmpty()) {
-            adapter.add("Procurando Band 9 Active...\n(Se conectada em outro app, desconecte primeiro)")
-        } else {
-            for (d in sorted) {
-                val star = if (d.isXiaomi) "★ " else ""
-                val rssiStr = if (d.rssi < -1) " · ${d.rssi} dBm" else ""
-                adapter.add("$star${d.name}  [${d.sourceTag}]\n${d.address}$rssiStr")
-            }
-        }
-        adapter.notifyDataSetChanged()
+        devicePickerHandle?.updateDevices(sortedDevices())
     }
 
     private fun showScanDialog() {
-        scanDialog?.dismiss()
-        val adapter = ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, mutableListOf())
-        scanDialogAdapter = adapter
-        refreshScanDialogList()
-
-        scanDialog = AlertDialog.Builder(this)
-            .setTitle("Escolher Band 9 Active")
-            .setAdapter(adapter) { _, which ->
-                if (which in displayedMacs.indices) {
-                    val chosenMac = displayedMacs[which]
-                    etMac.setText(chosenMac)
-                    prefs.mac = chosenMac
-                    service?.bleClient?.stopScan()
-                    refreshAllUi()
-                }
-            }
-            .setNeutralButton("Mostrar todos BLE") { _, _ ->
+        devicePickerHandle?.dismiss()
+        devicePickerHandle = ChronoDialogs.showDevicePicker(
+            context = this,
+            initialDevices = sortedDevices(),
+            onSelect = { chosen ->
+                etMac.setText(chosen.address)
+                prefs.mac = chosen.address
+                service?.bleClient?.stopScan()
+                refreshAllUi()
+            },
+            onRescan = { showAll ->
                 scannedDevices.clear()
-                showScanDialog()
-                service?.bleClient?.startScan(showAllBle = true)
-            }
-            .setNegativeButton("Fechar") { _, _ -> service?.bleClient?.stopScan() }
-            .setOnCancelListener { service?.bleClient?.stopScan() }
-            .show()
+                service?.bleClient?.startScan(showAllBle = showAll)
+            },
+            onClose = { service?.bleClient?.stopScan() },
+        )
     }
 
     // =========================================================================
@@ -1007,12 +962,18 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
 
     private fun pickNotifWindowTime(isStart: Boolean) {
         val cur = if (isStart) prefs.notifStartMinutes else prefs.notifEndMinutes
-        TimePickerDialog(this, { _, hour, minute ->
+        ChronoDialogs.showTimePicker24h(
+            activity = this,
+            title = if (isStart) "Início das notificações" else "Fim das notificações",
+            hour = cur / 60,
+            minute = cur % 60,
+            tag = if (isStart) "notif_start_time" else "notif_end_time",
+        ) { hour, minute ->
             val mins = hour * 60 + minute
             if (isStart) prefs.notifStartMinutes = mins else prefs.notifEndMinutes = mins
             updateNotifScheduleLabel()
             toast("Horário de notificações atualizado para %02d:%02d ✓".format(Locale.US, hour, minute))
-        }, cur / 60, cur % 60, true).show()
+        }
     }
 
     private fun updateNotifScheduleLabel() {
@@ -1027,13 +988,19 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
 
     private fun pickCalendarSlotTime(slot: Int) {
         val cur = if (slot == 1) prefs.calendarSlot1Minutes else prefs.calendarSlot2Minutes
-        TimePickerDialog(this, { _, hour, minute ->
+        ChronoDialogs.showTimePicker24h(
+            activity = this,
+            title = "Horário $slot da Agenda",
+            hour = cur / 60,
+            minute = cur % 60,
+            tag = "cal_slot_$slot",
+        ) { hour, minute ->
             val mins = hour * 60 + minute
             if (slot == 1) prefs.calendarSlot1Minutes = mins else prefs.calendarSlot2Minutes = mins
             com.pimentel.band9uploader.features.CalendarSyncManager.rescheduleDailySlots(this, prefs)
             updateCalendarLabel()
             toast("Horário $slot atualizado para %02d:%02d ✓".format(Locale.US, hour, minute))
-        }, cur / 60, cur % 60, true).show()
+        }
     }
 
     private fun updateCalendarLabel() {
@@ -1157,34 +1124,33 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         if (alarms.isEmpty()) {
             containerAlarms.addView(TextView(this).apply {
                 text = "Nenhum alarme listado (conecte e toque em Ler)."
-                setTextColor(0xFF9CA989.toInt())
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_secondary))
                 textSize = 12f
+                setPadding(4, 6, 4, 2)
             })
             return
         }
+        val inflater = LayoutInflater.from(this)
         for (a in alarms) {
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                setPadding(0, 6, 0, 6)
-            }
+            val row = inflater.inflate(R.layout.item_alarm_row, containerAlarms, false)
             val modeText = when (a.mode) {
                 0 -> "Uma vez"
                 1 -> "Todos os dias"
                 4 -> "Seg–Sex"
                 else -> "Personalizado"
             }
-            val cb = CheckBox(this).apply {
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                text = "%02d:%02d  %s%s".format(a.hour, a.minute, modeText, if (a.label.isNotBlank()) " · ${a.label}" else "")
-                isChecked = a.enabled
-                setTextColor(0xFFE6ECE2.toInt())
-                setOnCheckedChangeListener { _, checked -> service?.bleClient?.updateAlarm(a.copy(enabled = checked)) }
+            row.findViewById<TextView>(R.id.tvAlarmTime).text =
+                String.format(Locale.US, "%02d:%02d", a.hour, a.minute)
+            row.findViewById<TextView>(R.id.tvAlarmSubtitle).text =
+                if (a.label.isNotBlank()) "$modeText · ${a.label}" else modeText
+            val sw = row.findViewById<MaterialSwitch>(R.id.swAlarmEnabled)
+            sw.isChecked = a.enabled
+            sw.setOnCheckedChangeListener { _, checked ->
+                service?.bleClient?.updateAlarm(a.copy(enabled = checked))
             }
-            row.addView(cb)
-            row.addView(Button(this).apply {
-                text = "Del"
-                setOnClickListener { service?.bleClient?.deleteAlarm(a.id) }
-            })
+            row.findViewById<MaterialButton>(R.id.btnAlarmDelete).setOnClickListener {
+                service?.bleClient?.deleteAlarm(a.id)
+            }
             containerAlarms.addView(row)
         }
     }
@@ -1194,34 +1160,31 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         if (items.isEmpty()) {
             containerFaces.addView(TextView(this).apply {
                 text = "Nenhuma watchface listada."
-                setTextColor(0xFF9CA989.toInt())
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_secondary))
                 textSize = 12f
+                setPadding(4, 6, 4, 2)
             })
             return
         }
+        val inflater = LayoutInflater.from(this)
         for (wf in items) {
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                setPadding(0, 6, 0, 6)
+            val row = inflater.inflate(R.layout.item_watchface_row, containerFaces, false)
+            if (wf.isCurrent) row.setBackgroundResource(R.drawable.bg_list_row_featured)
+            row.findViewById<TextView>(R.id.tvFaceName).text = wf.name.ifBlank { "(Sem nome)" }
+            row.findViewById<TextView>(R.id.tvFaceId).text = "ID ${wf.id}"
+            val badge = row.findViewById<TextView>(R.id.badgeFaceActive)
+            if (wf.isCurrent) {
+                badge.visibility = View.VISIBLE
+                setPill(badge, "● ATIVA", 0xFF153021.toInt(), 0xFF5CE08C.toInt())
             }
-            val info = TextView(this).apply {
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                val badge = if (wf.isCurrent) " ★ ATIVA" else ""
-                text = "${wf.name.ifBlank { "(Sem nome)" }}$badge\nID: ${wf.id}"
-                setTextColor(0xFFE6ECE2.toInt())
-                textSize = 13f
-            }
-            row.addView(info)
-            row.addView(Button(this).apply {
-                text = "Usar"
-                isEnabled = !wf.isCurrent
-                setOnClickListener { service?.bleClient?.activateWatchface(wf.id) }
-            })
+            val btnUse = row.findViewById<MaterialButton>(R.id.btnFaceUse)
+            btnUse.isEnabled = !wf.isCurrent
+            btnUse.text = if (wf.isCurrent) "Em uso" else "Usar"
+            btnUse.setOnClickListener { service?.bleClient?.activateWatchface(wf.id) }
+            val btnDel = row.findViewById<MaterialButton>(R.id.btnFaceDelete)
             if (wf.canRemove && !wf.isCurrent) {
-                row.addView(Button(this).apply {
-                    text = "Del"
-                    setOnClickListener { service?.bleClient?.deleteWatchface(wf.id) }
-                })
+                btnDel.visibility = View.VISIBLE
+                btnDel.setOnClickListener { service?.bleClient?.deleteWatchface(wf.id) }
             }
             containerFaces.addView(row)
         }
@@ -1243,7 +1206,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
             name = if (!device.name.startsWith("(") && !device.name.startsWith("Dispositivo ")) device.name else prev.name,
             isXiaomi = prev.isXiaomi || device.isXiaomi,
         )
-        if (scanDialog?.isShowing == true) refreshScanDialogList()
+        if (devicePickerHandle?.isShowing == true) refreshScanDialogList()
     }
 
     override fun onUploadProgress(percent: Int, detail: String) {

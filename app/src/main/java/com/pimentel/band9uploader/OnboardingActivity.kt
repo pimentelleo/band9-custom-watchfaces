@@ -26,12 +26,10 @@ import android.provider.Settings
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.View
-import android.widget.ArrayAdapter
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
@@ -45,6 +43,7 @@ import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.google.android.material.textfield.TextInputEditText
 import com.pimentel.band9uploader.features.AppPickerDialog
 import com.pimentel.band9uploader.features.AppPrefs
+import com.pimentel.band9uploader.features.ChronoDialogs
 import com.pimentel.band9uploader.features.WeatherClient
 import com.pimentel.band9uploader.protocol.Band9BleClient
 import com.pimentel.band9uploader.protocol.XiaomiCrypto
@@ -124,9 +123,7 @@ class OnboardingActivity : AppCompatActivity(), Band9CompanionService.UiObserver
     private lateinit var tvObSummary: TextView
 
     private val scannedDevices = LinkedHashMap<String, Band9BleClient.DiscoveredDevice>()
-    private var scanDialog: AlertDialog? = null
-    private var scanAdapter: ArrayAdapter<String>? = null
-    private var displayedMacs: List<String> = emptyList()
+    private var devicePickerHandle: ChronoDialogs.DevicePickerHandle? = null
 
     private val serviceConn = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
@@ -153,12 +150,14 @@ class OnboardingActivity : AppCompatActivity(), Band9CompanionService.UiObserver
         if (denied.isNotEmpty()) {
             val permanentlyDenied = denied.any { !shouldShowRequestPermissionRationale(it) }
             if (permanentlyDenied) {
-                AlertDialog.Builder(this)
-                    .setTitle("Permissão bloqueada pelo Android")
-                    .setMessage("Como essa permissão foi recusada antes, o Android não mostra o popup novamente. Deseja abrir as Configurações do app para liberá-la?")
-                    .setPositiveButton("Abrir Configurações") { _, _ -> openAppSettings() }
-                    .setNegativeButton("Agora não", null)
-                    .show()
+                ChronoDialogs.showMessage(
+                    context = this,
+                    title = "Permissão bloqueada pelo Android",
+                    message = "Como essa permissão foi recusada antes, o Android não mostra o popup novamente. Deseja abrir as Configurações do app para liberá-la?",
+                    positiveLabel = "Abrir Configurações",
+                    onPositive = { openAppSettings() },
+                    negativeLabel = "Agora não",
+                )
             } else {
                 toast("Alguma permissão ficou pendente — toque novamente se quiser liberar.")
             }
@@ -206,7 +205,7 @@ class OnboardingActivity : AppCompatActivity(), Band9CompanionService.UiObserver
 
     override fun onDestroy() {
         super.onDestroy()
-        scanDialog?.dismiss()
+        devicePickerHandle?.dismiss()
         bgExecutor.shutdownNow()
         if (serviceBound) {
             service?.removeUiObserver(this)
@@ -358,17 +357,16 @@ class OnboardingActivity : AppCompatActivity(), Band9CompanionService.UiObserver
         }
 
         btnObKeyHelp.setOnClickListener {
-            AlertDialog.Builder(this)
-                .setTitle("Como obter sua Auth Key")
-                .setMessage(
-                    "1. No Notify for Xiaomi:\n" +
-                        "   Menu lateral → Configurações → Auth Key (32 caracteres hex).\n\n" +
-                        "2. Pelo PC (conta Xiaomi):\n" +
-                        "   Rode o Xiaomi-cloud-tokens-extractor (login por QR Code) e copie o BLE KEY da Band 9 Active.\n\n" +
-                        "Não despareie dentro do Mi Fitness, senão a chave muda."
-                )
-                .setPositiveButton("Entendi", null)
-                .show()
+            ChronoDialogs.showMessage(
+                context = this,
+                title = "Como obter sua Auth Key",
+                message = "1. No Notify for Xiaomi:\n" +
+                    "   Menu lateral → Configurações → Auth Key (32 caracteres hex).\n\n" +
+                    "2. Pelo PC (conta Xiaomi):\n" +
+                    "   Rode o Xiaomi-cloud-tokens-extractor (login por QR Code) e copie o BLE KEY da Band 9 Active.\n\n" +
+                    "Não despareie dentro do Mi Fitness, senão a chave muda.",
+                positiveLabel = "Entendi",
+            )
         }
 
         btnObTestConnect.setOnClickListener {
@@ -453,9 +451,9 @@ class OnboardingActivity : AppCompatActivity(), Band9CompanionService.UiObserver
     // =========================================================================
     private fun setBadge(tv: TextView, label: String, kind: BadgeKind) {
         val (bg, fg) = when (kind) {
-            BadgeKind.OK -> 0xFF1A3424.toInt() to 0xFF4ADE80.toInt()
-            BadgeKind.PENDING -> 0xFF362B16.toInt() to 0xFFFBBF24.toInt()
-            BadgeKind.NEUTRAL -> 0xFF232931.toInt() to 0xFF9AA4AF.toInt()
+            BadgeKind.OK -> 0xFF153021.toInt() to 0xFF5CE08C.toInt()
+            BadgeKind.PENDING -> 0xFF332713.toInt() to 0xFFF5C156.toInt()
+            BadgeKind.NEUTRAL -> 0xFF1D242C.toInt() to 0xFF8E9BA8.toInt()
         }
         tv.text = label
         tv.setTextColor(fg)
@@ -672,53 +670,35 @@ class OnboardingActivity : AppCompatActivity(), Band9CompanionService.UiObserver
         toast("Band associada ao Android Companion ✓")
     }
 
-    private fun showScanDialog() {
-        scanDialog?.dismiss()
-        val adapter = ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, mutableListOf())
-        scanAdapter = adapter
-        refreshScanList()
-
-        scanDialog = AlertDialog.Builder(this)
-            .setTitle("Escolher Band 9 Active")
-            .setAdapter(adapter) { _, which ->
-                if (which in displayedMacs.indices) {
-                    val chosenMac = displayedMacs[which]
-                    etObMac.setText(chosenMac)
-                    prefs.mac = chosenMac
-                    service?.bleClient?.stopScan()
-                    refreshAllIndicators()
-                }
-            }
-            .setNeutralButton("Mostrar todos BLE") { _, _ ->
-                scannedDevices.clear()
-                showScanDialog()
-                service?.bleClient?.startScan(showAllBle = true)
-            }
-            .setNegativeButton("Fechar") { _, _ -> service?.bleClient?.stopScan() }
-            .setOnCancelListener { service?.bleClient?.stopScan() }
-            .show()
-    }
-
-    private fun refreshScanList() {
-        val adapter = scanAdapter ?: return
-        val sorted = scannedDevices.values.sortedWith(
+    private fun sortedDevices(): List<Band9BleClient.DiscoveredDevice> =
+        scannedDevices.values.sortedWith(
             compareByDescending<Band9BleClient.DiscoveredDevice> { it.isXiaomi }
                 .thenByDescending { it.sourceTag == "Conectado agora" }
                 .thenByDescending { it.sourceTag == "Pareado no Android" }
                 .thenByDescending { it.rssi }
         )
-        displayedMacs = sorted.map { it.address }
-        adapter.clear()
-        if (sorted.isEmpty()) {
-            adapter.add("Procurando Band 9 Active...")
-        } else {
-            for (d in sorted) {
-                val star = if (d.isXiaomi) "★ " else ""
-                val rssiStr = if (d.rssi < -1) " · ${d.rssi} dBm" else ""
-                adapter.add("$star${d.name} [${d.sourceTag}]\n${d.address}$rssiStr")
-            }
-        }
-        adapter.notifyDataSetChanged()
+
+    private fun showScanDialog() {
+        devicePickerHandle?.dismiss()
+        devicePickerHandle = ChronoDialogs.showDevicePicker(
+            context = this,
+            initialDevices = sortedDevices(),
+            onSelect = { chosen ->
+                etObMac.setText(chosen.address)
+                prefs.mac = chosen.address
+                service?.bleClient?.stopScan()
+                refreshAllIndicators()
+            },
+            onRescan = { showAll ->
+                scannedDevices.clear()
+                service?.bleClient?.startScan(showAllBle = showAll)
+            },
+            onClose = { service?.bleClient?.stopScan() },
+        )
+    }
+
+    private fun refreshScanList() {
+        devicePickerHandle?.updateDevices(sortedDevices())
     }
 
     private fun searchWeatherCity() {
@@ -737,19 +717,15 @@ class OnboardingActivity : AppCompatActivity(), Band9CompanionService.UiObserver
                         toast("Nenhuma cidade encontrada.")
                         return@runOnUiThread
                     }
-                    AlertDialog.Builder(this)
-                        .setTitle("Selecione sua cidade")
-                        .setItems(cities.map { it.displayName }.toTypedArray()) { _, which ->
-                            val c = cities[which]
-                            prefs.weatherCity = c.name
-                            prefs.weatherLat = c.lat
-                            prefs.weatherLon = c.lon
-                            prefs.weatherEnabled = true
-                            etObCity.setText(c.name)
-                            service?.refreshWeatherNow(forceNetwork = true)
-                            refreshAllIndicators()
-                        }
-                        .show()
+                    ChronoDialogs.showCityPicker(this, cities) { c ->
+                        prefs.weatherCity = c.name
+                        prefs.weatherLat = c.lat
+                        prefs.weatherLon = c.lon
+                        prefs.weatherEnabled = true
+                        etObCity.setText(c.name)
+                        service?.refreshWeatherNow(forceNetwork = true)
+                        refreshAllIndicators()
+                    }
                 }
             } catch (e: Exception) {
                 runOnUiThread {
@@ -803,6 +779,6 @@ class OnboardingActivity : AppCompatActivity(), Band9CompanionService.UiObserver
             name = if (!device.name.startsWith("(") && !device.name.startsWith("Dispositivo ")) device.name else prev.name,
             isXiaomi = prev.isXiaomi || device.isXiaomi,
         )
-        if (scanDialog?.isShowing == true) refreshScanList()
+        if (devicePickerHandle?.isShowing == true) refreshScanList()
     }
 }
