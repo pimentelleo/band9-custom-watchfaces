@@ -48,6 +48,8 @@ class Band9NotificationListener : NotificationListenerService() {
     private var cachedEndMinutes: Int = 22 * 60
     @Volatile
     private var cachedAllowedPackages: Set<String> = emptySet()
+    @Volatile
+    private var cachedBlockedKeywords: List<String> = emptyList()
 
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { sp, _ ->
         reloadCachedPrefs(sp)
@@ -60,6 +62,9 @@ class Band9NotificationListener : NotificationListenerService() {
         cachedStartMinutes = sp.getInt("notif_start_min", 8 * 60)
         cachedEndMinutes = sp.getInt("notif_end_min", 22 * 60)
         cachedAllowedPackages = sp.getStringSet("allowed_pkgs", emptySet())?.toSet() ?: emptySet()
+        cachedBlockedKeywords = com.pimentel.band9uploader.features.NotificationKeywords.prepareNormalized(
+            sp.getStringSet("notif_blocked_keywords", emptySet()) ?: emptySet()
+        )
     }
 
     override fun onListenerConnected() {
@@ -138,6 +143,9 @@ class Band9NotificationListener : NotificationListenerService() {
         }
 
         val appName = resolveAppLabel(pkg)
+        if (com.pimentel.band9uploader.features.NotificationKeywords.isBlocked(title, body, appName, cachedBlockedKeywords)) {
+            return
+        }
         val uid = (sbn.key.hashCode() and 0x7FFFFFFF).let { if (it == 0) 1 else it }
         synchronized(trackedKeyOrder) {
             if (!keyToUid.containsKey(sbn.key)) {

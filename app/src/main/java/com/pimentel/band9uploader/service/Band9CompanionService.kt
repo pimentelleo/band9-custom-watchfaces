@@ -134,6 +134,8 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
         private set
     var maxAlarms: Int = 10
         private set
+    var vibrationState: XiaomiProto.VibrationState? = null
+        private set
     var installedWatchfaces: List<XiaomiProto.InstalledWatchface> = emptyList()
         private set
     var lastMedia: MediaBridge.MediaSnapshot? = null
@@ -569,6 +571,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
             bleClient.requestBatteryAndInfo()
             bleClient.requestBasicFitness()
             bleClient.requestAlarms()
+            bleClient.requestVibrationPatterns()
             bleClient.requestWatchfaceList()
             if (prefs.musicEnabled) mediaBridge.emitCurrent(force = true)
             if (prefs.weatherEnabled && (prefs.hasWeatherCity() || prefs.weatherAutoLocation)) {
@@ -616,6 +619,15 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
     override fun onAlarmsUpdated(alarms: List<XiaomiProto.BandAlarm>, maxAlarms: Int) {
         installedAlarms = alarms
         this.maxAlarms = maxAlarms
+        notifyUiState()
+    }
+
+    override fun onVibrationsUpdated(state: XiaomiProto.VibrationState) {
+        vibrationState = state
+        notifyUiState()
+    }
+
+    override fun onVibrationAck(subtype: Int, status: Int) {
         notifyUiState()
     }
 

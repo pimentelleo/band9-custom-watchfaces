@@ -73,6 +73,10 @@ class AppPrefs(context: Context) {
         get() = sp.getStringSet("allowed_pkgs", emptySet())?.toSet() ?: emptySet()
         set(v) = sp.edit().putStringSet("allowed_pkgs", v).apply()
 
+    var blockedKeywords: Set<String>
+        get() = sp.getStringSet("notif_blocked_keywords", emptySet())?.toSet() ?: emptySet()
+        set(v) = sp.edit().putStringSet("notif_blocked_keywords", v).apply()
+
     var weatherEnabled: Boolean
         get() = sp.getBoolean("feat_weather", false)
         set(v) = sp.edit().putBoolean("feat_weather", v).apply()

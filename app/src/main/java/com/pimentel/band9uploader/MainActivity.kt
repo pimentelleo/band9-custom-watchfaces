@@ -95,6 +95,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
     private lateinit var btnNotifStart: MaterialButton
     private lateinit var btnNotifEnd: MaterialButton
     private lateinit var btnPickApps: MaterialButton
+    private lateinit var btnBlockedKeywords: MaterialButton
     private lateinit var btnTestNotif: MaterialButton
     private lateinit var swEnableMusic: MaterialSwitch
     private lateinit var swEnableCalls: MaterialSwitch
@@ -113,6 +114,9 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
     private lateinit var btnAddAlarm: MaterialButton
     private lateinit var btnRefreshAlarms: MaterialButton
     private lateinit var containerAlarms: LinearLayout
+    private lateinit var btnAddVibration: MaterialButton
+    private lateinit var btnRefreshVibrations: MaterialButton
+    private lateinit var containerVibrations: LinearLayout
 
     // Tab 2 — Watchfaces
     private lateinit var btnOpenStudio: MaterialButton
@@ -335,6 +339,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         btnNotifStart = findViewById(R.id.btnNotifStart)
         btnNotifEnd = findViewById(R.id.btnNotifEnd)
         btnPickApps = findViewById(R.id.btnPickApps)
+        btnBlockedKeywords = findViewById(R.id.btnBlockedKeywords)
         btnTestNotif = findViewById(R.id.btnTestNotif)
         swEnableMusic = findViewById(R.id.swEnableMusic)
         swEnableCalls = findViewById(R.id.swEnableCalls)
@@ -353,6 +358,9 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         btnAddAlarm = findViewById(R.id.btnAddAlarm)
         btnRefreshAlarms = findViewById(R.id.btnRefreshAlarms)
         containerAlarms = findViewById(R.id.containerAlarms)
+        btnAddVibration = findViewById(R.id.btnAddVibration)
+        btnRefreshVibrations = findViewById(R.id.btnRefreshVibrations)
+        containerVibrations = findViewById(R.id.containerVibrations)
 
         btnOpenStudio = findViewById(R.id.btnOpenStudio)
         btnPickBin = findViewById(R.id.btnPickBin)
@@ -494,6 +502,14 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
             AppPickerDialog.show(this, prefs) { updatePickAppsLabel() }
         }
 
+        btnBlockedKeywords.setOnClickListener {
+            ChronoDialogs.showKeywordFilter(this, prefs.blockedKeywords) { saved ->
+                prefs.blockedKeywords = saved
+                updatePickAppsLabel()
+                toast("${saved.size} palavras bloqueadas salvas ✓")
+            }
+        }
+
         btnTestNotif.setOnClickListener {
             val svc = service ?: return@setOnClickListener
             if (!svc.bleClient.isAuthenticated) {
@@ -550,6 +566,8 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
 
         btnAddAlarm.setOnClickListener { showAddAlarmDialog() }
         btnRefreshAlarms.setOnClickListener { service?.bleClient?.requestAlarms() }
+        btnAddVibration.setOnClickListener { showAddVibrationDialog() }
+        btnRefreshVibrations.setOnClickListener { service?.bleClient?.requestVibrationPatterns() }
 
         // Tab 2 — Watchfaces
         btnOpenStudio.setOnClickListener {
@@ -700,6 +718,28 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
                 svc.bleClient.addAlarm(hour, minute, mode, weekDays, true, label)
             }
         }
+    }
+
+    private fun showAddVibrationDialog() {
+        val svc = service ?: return
+        if (!svc.bleClient.isAuthenticated) {
+            toast("Conecte na Band 9 Active primeiro.")
+            return
+        }
+        ChronoDialogs.showVibrationEditor(
+            context = this,
+            onTest = { segs ->
+                svc.bleClient.testVibrationPattern(segs)
+                toast("Enviando vibração de teste para o pulso...")
+            },
+            onSave = { name, categoryType, segs, applyNow ->
+                val existingIds = svc.vibrationState?.customPatterns.orEmpty().map { it.id }.toSet()
+                var nextId = 1
+                while (nextId in existingIds) nextId++
+                svc.bleClient.addVibrationPattern(nextId, name, categoryType, segs, applyImmediately = applyNow)
+                toast("Padrão '$name' enviado para a Band 9 Active ✓")
+            },
+        )
     }
 
     private fun sortedDevices(): List<Band9BleClient.DiscoveredDevice> =
@@ -958,6 +998,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
 
     private fun updatePickAppsLabel() {
         btnPickApps.text = "Apps permitidos (${prefs.allowedPackages.size})"
+        btnBlockedKeywords.text = "Palavras bloqueadas (${prefs.blockedKeywords.size})"
     }
 
     private fun pickNotifWindowTime(isStart: Boolean) {
@@ -1088,6 +1129,8 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         btnRefreshFaces.isEnabled = ready
         btnAddAlarm.isEnabled = ready
         btnRefreshAlarms.isEnabled = ready
+        btnAddVibration.isEnabled = ready
+        btnRefreshVibrations.isEnabled = ready
 
         // Hydrate live or completed watchface upload progress so UI never gets stuck on "Aguardando..."
         if (s != null) {
@@ -1116,6 +1159,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         updateWeatherLabel()
         updateCalendarLabel()
         renderAlarms(s?.installedAlarms.orEmpty())
+        renderVibrations(s?.vibrationState)
         renderWatchfaces(s?.installedWatchfaces.orEmpty())
     }
 
@@ -1152,6 +1196,93 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
                 service?.bleClient?.deleteAlarm(a.id)
             }
             containerAlarms.addView(row)
+        }
+    }
+
+    private fun renderVibrations(state: XiaomiProto.VibrationState?) {
+        containerVibrations.removeAllViews()
+        if (state == null || (state.mappings.isEmpty() && state.customPatterns.isEmpty())) {
+            containerVibrations.addView(TextView(this).apply {
+                text = "Nenhum padrão lido ainda (conecte e toque em Ler, ou toque em + Criar)."
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_secondary))
+                textSize = 12f
+                setPadding(4, 4, 4, 2)
+            })
+            return
+        }
+
+        val inflater = LayoutInflater.from(this)
+        val nameById = state.customPatterns.associate { it.id to it.name.ifBlank { "Padrão #${it.id}" } }
+        val usedIds = state.mappings.map { it.presetId }.toSet()
+
+        if (state.mappings.isNotEmpty()) {
+            containerVibrations.addView(TextView(this).apply {
+                text = "POR CATEGORIA (TOQUE PARA TROCAR)"
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.brand_brass))
+                textSize = 10f
+                letterSpacing = 0.1f
+                setPadding(2, 2, 2, 6)
+            })
+            for (m in state.mappings) {
+                val row = inflater.inflate(R.layout.item_vibration_row, containerVibrations, false)
+                val assignedName = if (m.presetId == 0) "Padrão" else (nameById[m.presetId] ?: "ID ${m.presetId}")
+                row.findViewById<TextView>(R.id.tvVibRowTitle).text =
+                    XiaomiProto.vibrationCategoryNamePt(m.categoryType)
+                row.findViewById<TextView>(R.id.tvVibRowSubtitle).text = "Toque para escolher o ritmo"
+                val badge = row.findViewById<TextView>(R.id.badgeVibRow)
+                badge.visibility = View.VISIBLE
+                if (m.presetId != 0) {
+                    setPill(badge, assignedName, 0xFF153021.toInt(), 0xFF5CE08C.toInt())
+                } else {
+                    setPill(badge, assignedName, 0xFF1D242C.toInt(), 0xFF94A3B4.toInt())
+                }
+                row.setOnClickListener {
+                    val svc = service ?: return@setOnClickListener
+                    if (!svc.bleClient.isAuthenticated) {
+                        toast("Conecte na Band 9 Active primeiro.")
+                        return@setOnClickListener
+                    }
+                    ChronoDialogs.showVibrationAssignPicker(
+                        context = this,
+                        categoryType = m.categoryType,
+                        currentPresetId = m.presetId,
+                        customPatterns = state.customPatterns,
+                    ) { chosenPresetId ->
+                        svc.bleClient.setVibrationPreset(m.categoryType, chosenPresetId)
+                    }
+                }
+                containerVibrations.addView(row)
+            }
+        }
+
+        if (state.customPatterns.isNotEmpty()) {
+            containerVibrations.addView(TextView(this).apply {
+                text = "PADRÕES SALVOS NA PULSEIRA (${state.customPatterns.size})"
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.brand_brass))
+                textSize = 10f
+                letterSpacing = 0.1f
+                setPadding(2, 10, 2, 6)
+            })
+            for (p in state.customPatterns) {
+                val row = inflater.inflate(R.layout.item_vibration_row, containerVibrations, false)
+                val inUse = p.id in usedIds
+                if (inUse) row.setBackgroundResource(R.drawable.bg_list_row_featured)
+                row.findViewById<TextView>(R.id.tvVibRowTitle).text = p.name.ifBlank { "Padrão #${p.id}" }
+                row.findViewById<TextView>(R.id.tvVibRowSubtitle).text =
+                    "${XiaomiProto.vibrationCategoryNamePt(p.categoryType)} · ID ${p.id}"
+                if (inUse) {
+                    val badge = row.findViewById<TextView>(R.id.badgeVibRow)
+                    badge.visibility = View.VISIBLE
+                    setPill(badge, "● Em uso", 0xFF153021.toInt(), 0xFF5CE08C.toInt())
+                } else {
+                    val btnDel = row.findViewById<MaterialButton>(R.id.btnVibRowDelete)
+                    btnDel.visibility = View.VISIBLE
+                    btnDel.setOnClickListener {
+                        service?.bleClient?.removeVibrationPattern(p.id)
+                    }
+                }
+                containerVibrations.addView(row)
+            }
         }
     }
 

@@ -27,6 +27,7 @@ object ConfigBackup {
         val notifStartMinutes: Int = 8 * 60,
         val notifEndMinutes: Int = 22 * 60,
         val allowedPackages: List<String> = emptyList(),
+        val blockedKeywords: List<String> = emptyList(),
         val callsEnabled: Boolean = true,
         val musicEnabled: Boolean = true,
         val weatherEnabled: Boolean = false,
@@ -49,6 +50,7 @@ object ConfigBackup {
         notifStartMinutes = prefs.notifStartMinutes,
         notifEndMinutes = prefs.notifEndMinutes,
         allowedPackages = prefs.allowedPackages.sorted(),
+        blockedKeywords = NotificationKeywords.sortForDisplay(prefs.blockedKeywords),
         callsEnabled = prefs.callsEnabled,
         musicEnabled = prefs.musicEnabled,
         weatherEnabled = prefs.weatherEnabled,
@@ -71,6 +73,7 @@ object ConfigBackup {
         prefs.notifStartMinutes = snapshot.notifStartMinutes
         prefs.notifEndMinutes = snapshot.notifEndMinutes
         prefs.allowedPackages = snapshot.allowedPackages.toSet()
+        prefs.blockedKeywords = snapshot.blockedKeywords.toSet()
         prefs.callsEnabled = snapshot.callsEnabled
         prefs.musicEnabled = snapshot.musicEnabled
         prefs.weatherEnabled = snapshot.weatherEnabled
@@ -143,6 +146,12 @@ object ConfigBackup {
             append('"').append(esc(pkg)).append('"')
         }
         appendLine("],")
+        append("  \"blockedKeywords\": [")
+        s.blockedKeywords.forEachIndexed { idx, kw ->
+            if (idx > 0) append(", ")
+            append('"').append(esc(kw)).append('"')
+        }
+        appendLine("],")
         appendLine("  \"callsEnabled\": ${s.callsEnabled},")
         appendLine("  \"musicEnabled\": ${s.musicEnabled},")
         appendLine("  \"weatherEnabled\": ${s.weatherEnabled},")
@@ -171,6 +180,12 @@ object ConfigBackup {
             ?.filter { it.isNotBlank() }
             ?: emptyList()
 
+        val blockedKw = (root["blockedKeywords"] as? List<*>)
+            ?.mapNotNull { it as? String }
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            ?: emptyList()
+
         val favs = (root["studioFavorites"] as? List<*>)?.mapNotNull { entry ->
             val m = entry as? Map<*, *> ?: return@mapNotNull null
             val theme = m["theme"] as? String ?: return@mapNotNull null
@@ -196,6 +211,7 @@ object ConfigBackup {
             notifStartMinutes = int("notifStartMinutes", 8 * 60).coerceIn(0, 1439),
             notifEndMinutes = int("notifEndMinutes", 22 * 60).coerceIn(0, 1439),
             allowedPackages = pkgs,
+            blockedKeywords = blockedKw,
             callsEnabled = bool("callsEnabled", true),
             musicEnabled = bool("musicEnabled", true),
             weatherEnabled = bool("weatherEnabled", false),
