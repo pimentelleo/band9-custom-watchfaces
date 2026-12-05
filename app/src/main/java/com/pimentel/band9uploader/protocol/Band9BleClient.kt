@@ -101,6 +101,10 @@ class Band9BleClient(
     private val bleThread = HandlerThread("Band9Ble").apply { start() }
     private val bleHandler = Handler(bleThread.looper)
 
+    private val isDebuggable: Boolean by lazy {
+        (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+    }
+
     private val bluetoothAdapter: BluetoothAdapter? by lazy {
         (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
     }
@@ -482,7 +486,7 @@ class Band9BleClient(
         text: String,
         whenMs: Long,
         key: String?,
-    ) = sendIfReady("Notificação [$appName]: $title") {
+    ) = sendIfReady("Notificação encaminhada [$appName]") {
         sendEncryptedProto(XiaomiProto.buildAddNotification(uid, packageName, appName, title, text, whenMs, key))
     }
 
@@ -490,7 +494,7 @@ class Band9BleClient(
         sendEncryptedProto(XiaomiProto.buildRemoveNotification(uid, packageName, key))
     }
 
-    fun sendIncomingCall(callerName: String, number: String) = sendIfReady("Chamada recebida: $callerName") {
+    fun sendIncomingCall(callerName: String, number: String) = sendIfReady("Chamada recebida (encaminhada).") {
         sendEncryptedProto(XiaomiProto.buildIncomingCall(callerName, number))
     }
 
@@ -1056,7 +1060,7 @@ class Band9BleClient(
             }
 
             is XiaomiProto.IncomingCommand.Unknown -> {
-                Log.d(TAG, "Unhandled packet type=${cmd.type} subtype=${cmd.subtype} err=${cmd.errorCode}")
+                if (isDebuggable) Log.d(TAG, "Unhandled packet type=${cmd.type} subtype=${cmd.subtype} err=${cmd.errorCode}")
             }
         }
     }
@@ -1260,7 +1264,7 @@ class Band9BleClient(
     }
 
     private fun log(msg: String) {
-        Log.d(TAG, msg)
+        if (isDebuggable) Log.d(TAG, msg)
         mainHandler.post { listener.onLog(msg) }
     }
 }

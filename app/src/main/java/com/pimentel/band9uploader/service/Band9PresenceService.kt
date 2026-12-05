@@ -38,14 +38,12 @@ class Band9PresenceService : CompanionDeviceService() {
     override fun onDeviceAppeared(associationInfo: AssociationInfo) {
         if (Build.VERSION.SDK_INT >= 36) return
         val mac = associationInfo.deviceMacAddress?.toString()?.uppercase()
-        Log.d(TAG, "onDeviceAppeared: id=${associationInfo.id} mac=$mac")
         onBandPresent(mac)
     }
 
     @Deprecated("Fallback for Android 13-15; API 36 uses onDevicePresenceEvent")
     override fun onDeviceDisappeared(associationInfo: AssociationInfo) {
         if (Build.VERSION.SDK_INT >= 36) return
-        Log.d(TAG, "onDeviceDisappeared: id=${associationInfo.id}")
         onBandGone()
     }
 
