@@ -91,6 +91,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
 
     // Tab 1 — Features
     private lateinit var swEnableNotifs: MaterialSwitch
+    private lateinit var swWakeScreenOnNotif: MaterialSwitch
     private lateinit var btnPickApps: MaterialButton
     private lateinit var btnTestNotif: MaterialButton
     private lateinit var swEnableMusic: MaterialSwitch
@@ -306,6 +307,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         btnRefreshBattery = findViewById(R.id.btnRefreshBattery)
 
         swEnableNotifs = findViewById(R.id.swEnableNotifs)
+        swWakeScreenOnNotif = findViewById(R.id.swWakeScreenOnNotif)
         btnPickApps = findViewById(R.id.btnPickApps)
         btnTestNotif = findViewById(R.id.btnTestNotif)
         swEnableMusic = findViewById(R.id.swEnableMusic)
@@ -378,6 +380,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         if (etAuthKey.text.isNullOrBlank()) etAuthKey.setText(prefs.authKey)
         swBackground.isChecked = prefs.backgroundServiceEnabled
         swEnableNotifs.isChecked = prefs.notificationsEnabled
+        swWakeScreenOnNotif.isChecked = prefs.wakeScreenOnNotifications
         swEnableCalls.isChecked = prefs.callsEnabled
         swEnableMusic.isChecked = prefs.musicEnabled
         swEnableWeather.isChecked = prefs.weatherEnabled
@@ -418,6 +421,10 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
 
         // Tab 1 — Features
         swEnableNotifs.setOnCheckedChangeListener { _, checked -> prefs.notificationsEnabled = checked }
+        swWakeScreenOnNotif.setOnCheckedChangeListener { _, checked ->
+            prefs.wakeScreenOnNotifications = checked
+            service?.bleClient?.setNotificationWakeScreen(checked)
+        }
         swEnableCalls.setOnCheckedChangeListener { _, checked ->
             prefs.callsEnabled = checked
             if (checked) requestCallPermissions()
@@ -455,8 +462,9 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
                 toast("Conecte na Band 9 Active primeiro.")
                 return@setOnClickListener
             }
+            val uniqueUid = 10_000 + ((System.currentTimeMillis() / 250L) % 50_000L).toInt()
             svc.bleClient.sendNotification(
-                uid = 9991,
+                uid = uniqueUid,
                 packageName = packageName,
                 appName = "Band 9 Companion",
                 title = "Teste de Notificação",
@@ -464,6 +472,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
                 whenMs = System.currentTimeMillis(),
                 key = null,
             )
+            toast("Teste enviado para a pulseira (uid=$uniqueUid)")
         }
 
         btnSearchCity.setOnClickListener { searchWeatherCity() }
@@ -952,7 +961,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         val fwInfo = if (!s?.firmwareVersion.isNullOrBlank()) "FW ${s?.firmwareVersion}" else ""
         val macTail = if (prefs.mac.length >= 5) "MAC ···${prefs.mac.takeLast(5)}" else "Não configurada"
         tvHeroMeta.text = listOf(fwInfo, macTail, if (!ready && detail.isNotBlank()) detail else "").filter { it.isNotBlank() }.joinToString(" · ")
-        tvStatus.text = if (ready) "Conectada · BLE Low Power" else pillLabel.removePrefix("● ")
+        tvStatus.text = if (ready) "Conectada · BLE V2" else pillLabel.removePrefix("● ")
 
         val bat = s?.batteryPercent ?: -1
         val charge = if (s?.batteryChargeStatus == 1) " ⚡" else ""

@@ -111,8 +111,18 @@ class Band9BleClient(
     private var txChar: BluetoothGattCharacteristic? = null
     private var maxWriteChunk = 20
 
+    private data class PendingGattChunk(
+        val bytes: ByteArray,
+        val preferNoResponse: Boolean,
+    )
+
+    private data class PendingProtoFrame(
+        val frame: ByteArray,
+        var retried: Boolean = false,
+    )
+
     private val streamDecoder = XiaomiPacketV2.StreamDecoder()
-    private val gattWriteQueue = ArrayDeque<ByteArray>()
+    private val gattWriteQueue = ArrayDeque<PendingGattChunk>()
     private var gattWriteInFlight = false
     private var writeBusyRetries = 0
     private val writeRetryRunnable = Runnable { drainGattWriteQueue() }
@@ -122,6 +132,23 @@ class Band9BleClient(
             gattWriteInFlight = false
             drainGattWriteQueue()
             maybeSendMoreUploadParts()
+        }
+    }
+
+    private val pendingProtoFrames = LinkedHashMap<Int, PendingProtoFrame>()
+    private val protoAckRetryRunnable = Runnable {
+        if (!isAuthenticated || pendingUploadBytes != null || pendingProtoFrames.isEmpty()) return@Runnable
+        val toRetry = pendingProtoFrames.entries.filter { !it.value.retried }
+        if (toRetry.isNotEmpty()) {
+            log("Sem V2 ACK em 1.5s para seq=${toRetry.map { it.key }} (tela apagada?) — reenviando 1×...")
+            for ((_, item) in toRetry) {
+                item.retried = true
+                enqueueBleFrame(item.frame, preferNoResponse = false)
+            }
+            // Clear entries once their single safety retry has been sent so we never loop
+            bleHandler.postDelayed({
+                pendingProtoFrames.entries.removeIf { it.value.retried }
+            }, 2_000L)
         }
     }
 
@@ -166,9 +193,9 @@ class Band9BleClient(
     var isAuthenticated = false
         private set
     private var mtuHandled = false
-    private val lowPowerRunnable = Runnable {
+    private val balancedPriorityRunnable = Runnable {
         if (isAuthenticated && pendingUploadBytes == null) {
-            setConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_LOW_POWER, "LOW_POWER (idle)")
+            setConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_BALANCED, "BALANCED (normal)")
         }
     }
 
@@ -367,6 +394,8 @@ class Band9BleClient(
         writeBusyRetries = 0
         streamDecoder.reset()
         gattWriteQueue.clear()
+        pendingProtoFrames.clear()
+        bleHandler.removeCallbacks(protoAckRetryRunnable)
         gattWriteInFlight = false
         clearUploadState()
 
@@ -476,6 +505,12 @@ class Band9BleClient(
     fun syncTime() = sendIfReady("Sincronizando hora e fuso...") {
         sendEncryptedProto(XiaomiProto.buildSetSystemTime())
     }
+
+    fun setNotificationWakeScreen(enabled: Boolean) =
+        sendIfReady("Configurando tela da pulseira ao notificar: ${if (enabled) "LIGADA" else "DESLIGADA"}...") {
+            sendEncryptedProto(XiaomiProto.buildSetNotificationWakeScreen(enabled))
+            sendEncryptedProto(XiaomiProto.buildSetMiscNotificationSettings(wakeScreen = enabled, onlyWhenPhoneLocked = false))
+        }
 
     fun requestBatteryAndInfo() = sendIfReady(null) {
         sendEncryptedProto(XiaomiProto.buildGetDeviceInfo())
@@ -600,7 +635,9 @@ class Band9BleClient(
             nextPartIndex = 0
             uploadStartTimeMs = System.currentTimeMillis()
 
-            bleHandler.removeCallbacks(lowPowerRunnable)
+            bleHandler.removeCallbacks(balancedPriorityRunnable)
+            bleHandler.removeCallbacks(protoAckRetryRunnable)
+            pendingProtoFrames.clear()
             setConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH, "HIGH (upload watchface)")
             setState(State.UPLOADING, "Preparando envio...")
             armUploadWatchdog()
@@ -647,8 +684,10 @@ class Band9BleClient(
         cancelUploadWatchdog()
         bleHandler.removeCallbacks(writeTimeoutRunnable)
         bleHandler.removeCallbacks(writeRetryRunnable)
-        bleHandler.removeCallbacks(lowPowerRunnable)
+        bleHandler.removeCallbacks(balancedPriorityRunnable)
+        bleHandler.removeCallbacks(protoAckRetryRunnable)
         gattWriteQueue.clear()
+        pendingProtoFrames.clear()
         gattWriteInFlight = false
         writeBusyRetries = 0
         val hadUpload = pendingUploadBytes != null
@@ -900,6 +939,7 @@ class Band9BleClient(
                         emitUploadProgressIfActive()
                         maybeSendMoreUploadParts()
                     }
+                    ackProtoFramesUpTo(pkt.seq)
                 }
                 is XiaomiPacketV2.Packet.Nack -> {
                     log("NACK seq=${pkt.seq}; retransmitindo...")
@@ -965,9 +1005,10 @@ class Band9BleClient(
                 isAuthenticated = true
                 setState(State.READY, "Conectada")
                 log("Autenticado com sucesso na Band 9 Active!")
-                // Drop to LOW_POWER BLE interval once initial sync burst finishes (~3s)
-                bleHandler.removeCallbacks(lowPowerRunnable)
-                bleHandler.postDelayed(lowPowerRunnable, 3_000L)
+                // Keep Android default BALANCED BLE priority (never force LOW_POWER, which stalls
+                // notifications when Band 9 Active enters screen-off sleep; zero extra phone CPU in Doze).
+                bleHandler.removeCallbacks(balancedPriorityRunnable)
+                bleHandler.postDelayed(balancedPriorityRunnable, 1_500L)
             }
 
             is XiaomiProto.IncomingCommand.BatteryStatus -> {
@@ -1161,7 +1202,7 @@ class Band9BleClient(
             sentDataFrames[seq] = frame
             unackedDataCount = sentDataFrames.size
             nextPartIndex++
-            enqueueBleFrame(frame)
+            enqueueBleFrame(frame, preferNoResponse = true)
             enqueuedAny = true
         }
         if (enqueuedAny) {
@@ -1186,16 +1227,16 @@ class Band9BleClient(
         if (idx < 0) return
         for (i in 0 until idx) sentDataFrames.remove(keys[i])
         unackedDataCount = sentDataFrames.size
-        for (i in idx until keys.size) sentDataFrames[keys[i]]?.let { enqueueBleFrame(it) }
+        for (i in idx until keys.size) sentDataFrames[keys[i]]?.let { enqueueBleFrame(it, preferNoResponse = true) }
     }
 
     private fun finishUpload(success: Boolean, message: String) {
         clearUploadState()
         if (isAuthenticated) {
             setState(State.READY, "Conectada")
-            // Immediately drop back to LOW_POWER after watchface upload finishes
-            bleHandler.removeCallbacks(lowPowerRunnable)
-            bleHandler.postDelayed(lowPowerRunnable, 1_500L)
+            // Return from HIGH upload priority to normal BALANCED BLE interval
+            bleHandler.removeCallbacks(balancedPriorityRunnable)
+            bleHandler.postDelayed(balancedPriorityRunnable, 1_500L)
         }
         mainHandler.post {
             if (success) listener.onUploadProgress(100, "Concluído!")
@@ -1207,21 +1248,44 @@ class Band9BleClient(
 
     private fun sendPlaintextProto(protoBytes: ByteArray) {
         enqueueBleFrame(
-            XiaomiPacketV2.encodeDataPacket(nextSeq(), XiaomiPacketV2.CHANNEL_PROTOBUF, false, protoBytes, null)
+            XiaomiPacketV2.encodeDataPacket(nextSeq(), XiaomiPacketV2.CHANNEL_PROTOBUF, false, protoBytes, null),
+            preferNoResponse = false,
         )
     }
 
-    private fun sendEncryptedProto(protoBytes: ByteArray) {
-        enqueueBleFrame(
-            XiaomiPacketV2.encodeDataPacket(nextSeq(), XiaomiPacketV2.CHANNEL_PROTOBUF, true, protoBytes, sessionKeys)
-        )
+    private fun sendEncryptedProto(protoBytes: ByteArray, trackAck: Boolean = true) {
+        val seq = nextSeq()
+        val frame = XiaomiPacketV2.encodeDataPacket(seq, XiaomiPacketV2.CHANNEL_PROTOBUF, true, protoBytes, sessionKeys)
+        if (trackAck && isAuthenticated && pendingUploadBytes == null) {
+            if (pendingProtoFrames.size >= 16) {
+                val oldest = pendingProtoFrames.keys.firstOrNull()
+                if (oldest != null) pendingProtoFrames.remove(oldest)
+            }
+            pendingProtoFrames[seq] = PendingProtoFrame(frame)
+            bleHandler.removeCallbacks(protoAckRetryRunnable)
+            bleHandler.postDelayed(protoAckRetryRunnable, 1_500L)
+        }
+        enqueueBleFrame(frame, preferNoResponse = false)
     }
 
-    private fun enqueueBleFrame(frame: ByteArray) {
+    private fun ackProtoFramesUpTo(ackSeq: Int) {
+        if (!pendingProtoFrames.containsKey(ackSeq)) return
+        val it = pendingProtoFrames.keys.iterator()
+        while (it.hasNext()) {
+            val k = it.next()
+            it.remove()
+            if (k == ackSeq) break
+        }
+        if (pendingProtoFrames.isEmpty()) {
+            bleHandler.removeCallbacks(protoAckRetryRunnable)
+        }
+    }
+
+    private fun enqueueBleFrame(frame: ByteArray, preferNoResponse: Boolean = true) {
         var offset = 0
         while (offset < frame.size) {
             val end = minOf(offset + maxWriteChunk, frame.size)
-            gattWriteQueue.addLast(frame.copyOfRange(offset, end))
+            gattWriteQueue.addLast(PendingGattChunk(frame.copyOfRange(offset, end), preferNoResponse))
             offset = end
         }
         drainGattWriteQueue()
@@ -1233,10 +1297,15 @@ class Band9BleClient(
         val tx = txChar ?: return
         val nextChunk = gattWriteQueue.peekFirst() ?: return
 
-        val useNoResp = (tx.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0
-        val writeType = if (useNoResp) BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE else BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+        val canWriteDefault = (tx.properties and BluetoothGattCharacteristic.PROPERTY_WRITE) != 0
+        val canWriteNoResp = (tx.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0
+        val writeType = when {
+            !nextChunk.preferNoResponse && canWriteDefault -> BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+            canWriteNoResp -> BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+            else -> BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+        }
 
-        val rc = g.writeCharacteristic(tx, nextChunk, writeType)
+        val rc = g.writeCharacteristic(tx, nextChunk.bytes, writeType)
         when (rc) {
             BluetoothStatusCodes.SUCCESS -> {
                 gattWriteQueue.pollFirst()

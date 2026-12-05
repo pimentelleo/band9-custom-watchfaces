@@ -573,6 +573,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
             if (prefs.calendarEnabled) calendarSyncManager.start()
             // Single clean post-auth sync burst (event-driven, zero polling!)
             bleClient.syncTime()
+            bleClient.setNotificationWakeScreen(prefs.wakeScreenOnNotifications)
             bleClient.requestBatteryAndInfo()
             bleClient.requestBasicFitness()
             bleClient.requestAlarms()

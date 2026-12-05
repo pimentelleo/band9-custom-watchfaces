@@ -30,6 +30,10 @@ class AppPrefs(context: Context) {
         get() = sp.getBoolean("feat_notifications", true)
         set(v) = sp.edit().putBoolean("feat_notifications", v).apply()
 
+    var wakeScreenOnNotifications: Boolean
+        get() = sp.getBoolean("feat_notif_wake_screen", true)
+        set(v) = sp.edit().putBoolean("feat_notif_wake_screen", v).apply()
+
     var callsEnabled: Boolean
         get() = sp.getBoolean("feat_calls", true)
         set(v) = sp.edit().putBoolean("feat_calls", v).apply()
