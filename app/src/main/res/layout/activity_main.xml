@@ -499,15 +499,6 @@
                             android:text="Notificações filtradas por aplicativo"
                             android:textColor="@color/text_primary" />
 
-                        <com.google.android.material.materialswitch.MaterialSwitch
-                            android:id="@+id/swWakeScreenOnNotif"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp"
-                            android:checked="true"
-                            android:text="Acender tela da pulseira ao notificar"
-                            android:textColor="@color/text_secondary" />
-
                         <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"

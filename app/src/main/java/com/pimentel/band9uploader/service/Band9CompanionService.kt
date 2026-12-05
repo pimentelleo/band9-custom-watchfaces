@@ -144,7 +144,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
     private val logLines = ArrayDeque<String>()
     private var weatherInFlight = false
     private var lastWeatherBlePushMs = 0L
-    private var lastUiNudgeMs = 0L
+    private var expectingManualConnect = false
     private var receiversRegistered = false
 
     private val systemReceiver = object : BroadcastReceiver() {
@@ -225,6 +225,9 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
         when (intent?.action) {
             ACTION_DISCONNECT_STOP -> {
                 prefs.wantConnected = false
+                prefs.backgroundRecoveries = 0
+                prefs.lastConnectedAtMs = 0L
+                expectingManualConnect = false
                 phoneFinder.stop()
                 bleClient.disconnect()
                 stopForeground(STOP_FOREGROUND_REMOVE)
@@ -368,6 +371,9 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
         prefs.mac = mac
         prefs.authKey = authKey
         prefs.wantConnected = true
+        prefs.backgroundRecoveries = 0
+        prefs.lastConnectedAtMs = 0L
+        expectingManualConnect = true
         if (prefs.backgroundServiceEnabled) {
             val fgIntent = Intent(this, Band9CompanionService::class.java).setAction(ACTION_KEEP_FOREGROUND)
             ContextCompat.startForegroundService(this, fgIntent)
@@ -382,30 +388,11 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
         )
     }
 
-    /**
-     * Called when MainActivity opens/resumes: seamlessly restores connection if the user
-     * expects the band to be connected (or nudges an immediate direct connect if waiting passively).
-     */
-    fun ensureConnectedFromUi() {
-        if (!prefs.wantConnected || !prefs.backgroundServiceEnabled) return
-        val mac = prefs.mac
-        val key = prefs.authKey
-        if (mac.isBlank() || key.isBlank()) return
-        when (connectionState) {
-            Band9BleClient.State.DISCONNECTED -> startForegroundAndConnect(mac, key)
-            Band9BleClient.State.WAITING_RECONNECT -> {
-                val now = System.currentTimeMillis()
-                if (now - lastUiNudgeMs >= 10_000L) {
-                    lastUiNudgeMs = now
-                    bleClient.nudgeFastConnect()
-                }
-            }
-            else -> Unit
-        }
-    }
-
     fun disconnectAndStopForeground() {
         prefs.wantConnected = false
+        prefs.backgroundRecoveries = 0
+        prefs.lastConnectedAtMs = 0L
+        expectingManualConnect = false
         phoneFinder.stop()
         mediaBridge.stop()
         callMonitor.stop()
@@ -566,6 +553,12 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
         notifyUiState()
 
         if (state == Band9BleClient.State.READY) {
+            prefs.lastConnectedAtMs = System.currentTimeMillis()
+            if (expectingManualConnect) {
+                expectingManualConnect = false
+            } else {
+                prefs.backgroundRecoveries = prefs.backgroundRecoveries + 1
+            }
             promoteForegroundIfAllowed()
             // Start event-driven OS bridges ONLY while connected!
             if (prefs.musicEnabled) mediaBridge.start()
@@ -573,7 +566,6 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
             if (prefs.calendarEnabled) calendarSyncManager.start()
             // Single clean post-auth sync burst (event-driven, zero polling!)
             bleClient.syncTime()
-            bleClient.setNotificationWakeScreen(prefs.wakeScreenOnNotifications)
             bleClient.requestBatteryAndInfo()
             bleClient.requestBasicFitness()
             bleClient.requestAlarms()
@@ -586,6 +578,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
                 syncCalendarNow(force = false)
             }
             CalendarSyncManager.rescheduleDailySlots(this, prefs)
+            notifyUiState()
         } else if (state == Band9BleClient.State.DISCONNECTED || state == Band9BleClient.State.WAITING_RECONNECT) {
             // Unregister OS listeners while disconnected so the phone sleeps with zero overhead,
             // while keeping the connectedDevice FGS + hardware autoConnect=true alive across WAITING_RECONNECT.

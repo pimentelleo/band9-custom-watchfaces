@@ -37,7 +37,6 @@ object XiaomiProto {
     const val SYS_GET_DEVICE_STATUS = 1
     const val SYS_GET_DEVICE_INFO = 2
     const val SYS_SET_SYSTEM_TIME = 3
-    const val SYS_MISC_SETTING_SET = 15
     const val SYS_FIND_PHONE = 17
     const val SYS_FIND_WEAR = 18
     const val SYS_REPORT_BATTERY_STATUS = 97
@@ -54,8 +53,6 @@ object XiaomiProto {
     const val NOTIF_REMOVE = 1
     const val NOTIF_HANG_UP = 2
     const val NOTIF_CALL_MUTE = 5
-    const val NOTIF_SCREEN_ON_GET = 6
-    const val NOTIF_SCREEN_ON_SET = 7
     const val NOTIF_OPEN = 8
 
     // Fitness IDs
@@ -311,38 +308,6 @@ object XiaomiProto {
         .writeVarint(2, SYS_FIND_WEAR)
         .writeMessage(4) {
             writeVarint(5, if (start) 0 else 1)
-        }
-        .toByteArray()
-
-    /**
-     * System MiscSettingSet (type=2, subtype=15): configures watch wake-screen & phone-lock gate.
-     * Values: 0=ignore, 1=enable, 2=disable.
-     */
-    fun buildSetMiscNotificationSettings(
-        wakeScreen: Boolean,
-        onlyWhenPhoneLocked: Boolean = false,
-    ): ByteArray = Writer()
-        .writeVarint(1, TYPE_SYSTEM)
-        .writeVarint(2, SYS_MISC_SETTING_SET)
-        .writeMessage(4) { // System
-            writeMessage(35) { // MiscSettingSet
-                writeMessage(1) { // MiscNotificationSettings
-                    writeVarint(1, if (wakeScreen) 1 else 2)
-                    writeVarint(2, if (onlyWhenPhoneLocked) 1 else 2)
-                }
-            }
-        }
-        .toByteArray()
-
-    /**
-     * Notification screenOnOnNotifications (type=7, subtype=7): tells Band 9 / 9 Active firmware
-     * whether incoming notifications should wake the watch screen while it is off.
-     */
-    fun buildSetNotificationWakeScreen(enabled: Boolean): ByteArray = Writer()
-        .writeVarint(1, TYPE_NOTIFICATION)
-        .writeVarint(2, NOTIF_SCREEN_ON_SET)
-        .writeMessage(9) { // Notification
-            writeBool(7, enabled)
         }
         .toByteArray()
 

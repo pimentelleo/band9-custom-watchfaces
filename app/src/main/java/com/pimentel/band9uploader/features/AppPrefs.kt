@@ -26,13 +26,18 @@ class AppPrefs(context: Context) {
         get() = sp.getBoolean("want_connected", mac.isNotBlank() && authKey.isNotBlank())
         set(v) = sp.edit().putBoolean("want_connected", v).apply()
 
+    /** Diagnostic telemetry persisted across process kills to audit real background stability. */
+    var lastConnectedAtMs: Long
+        get() = sp.getLong("diag_last_connected_ms", 0L)
+        set(v) = sp.edit().putLong("diag_last_connected_ms", v).apply()
+
+    var backgroundRecoveries: Int
+        get() = sp.getInt("diag_bg_recoveries", 0)
+        set(v) = sp.edit().putInt("diag_bg_recoveries", v).apply()
+
     var notificationsEnabled: Boolean
         get() = sp.getBoolean("feat_notifications", true)
         set(v) = sp.edit().putBoolean("feat_notifications", v).apply()
-
-    var wakeScreenOnNotifications: Boolean
-        get() = sp.getBoolean("feat_notif_wake_screen", true)
-        set(v) = sp.edit().putBoolean("feat_notif_wake_screen", v).apply()
 
     var callsEnabled: Boolean
         get() = sp.getBoolean("feat_calls", true)

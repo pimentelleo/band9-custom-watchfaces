@@ -243,25 +243,7 @@ class ProtocolUnitTest {
         val calDisList = XiaomiProto.parseFields(calDisPayload.first { it.number == 2 }.bytes!!)
         assertEquals(1L, calDisList.first { it.number == 2 }.varint)
 
-        // 7. Notification wake-screen protobuf checks (type=7/sub=7 & type=2/sub=15)
-        val wakeBytes = XiaomiProto.buildSetNotificationWakeScreen(true)
-        val wakeTop = XiaomiProto.parseFields(wakeBytes)
-        assertEquals(XiaomiProto.TYPE_NOTIFICATION, wakeTop.first { it.number == 1 }.varint.toInt())
-        assertEquals(XiaomiProto.NOTIF_SCREEN_ON_SET, wakeTop.first { it.number == 2 }.varint.toInt())
-        val wakeNotif = XiaomiProto.parseFields(wakeTop.first { it.number == 9 }.bytes!!)
-        assertEquals(1L, wakeNotif.first { it.number == 7 }.varint)
-
-        val miscBytes = XiaomiProto.buildSetMiscNotificationSettings(wakeScreen = true, onlyWhenPhoneLocked = false)
-        val miscTop = XiaomiProto.parseFields(miscBytes)
-        assertEquals(XiaomiProto.TYPE_SYSTEM, miscTop.first { it.number == 1 }.varint.toInt())
-        assertEquals(XiaomiProto.SYS_MISC_SETTING_SET, miscTop.first { it.number == 2 }.varint.toInt())
-        val miscSys = XiaomiProto.parseFields(miscTop.first { it.number == 4 }.bytes!!)
-        val miscSet = XiaomiProto.parseFields(miscSys.first { it.number == 35 }.bytes!!)
-        val miscNotif = XiaomiProto.parseFields(miscSet.first { it.number == 1 }.bytes!!)
-        assertEquals(1L, miscNotif.first { it.number == 1 }.varint) // wakeScreen = enable
-        assertEquals(2L, miscNotif.first { it.number == 2 }.varint) // onlyWhenPhoneLocked = disable
-
-        // 8. All 21 Watchface Studio themes have >=4 palettes & valid customAnimRects (0 or 5 in-bounds entries)
+        // 7. All 21 Watchface Studio themes have >=4 palettes & valid customAnimRects (0 or 5 in-bounds entries)
         val themes = com.pimentel.band9uploader.n69.WatchfaceThemes.ThemeStyle.values()
         assertEquals(21, themes.size)
         for (t in themes) {
