@@ -1,0 +1,582 @@
+package com.pimentel.band9uploader.n69
+
+import android.content.Context
+import android.graphics.Bitmap
+import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * 100% Clean-Room Open-Source N69 Watchface Packager for Xiaomi Smart Band 9 Active.
+ *
+ * Combines our from-scratch ARMv8-M engine (`assets/band9_engine_app.so`, compiled from
+ * `firmware_engine/band9_engine.c`) with a dynamically generated ELF32 `resource.so`
+ * and full N69 binary container (4KB header + CRC-16/XMODEM + 128B footer).
+ *
+ * Eliminates any dependency on proprietary Xiaomi `dial15_nine.bin` base files while
+ * unlocking dynamic cf=25 palettes (up to 255 colors for backgrounds & previews) and
+ * ultra-efficient dirty-tracked redraws on the watch.
+ */
+object N69CleanRoomBuilder {
+
+    const val ENGINE_ASSET_NAME = "band9_engine_app.so"
+
+    private const val MAGIC_WFB9 = 0x39424657 // "WFB9"
+    private const val MAGIC_IDB9 = 0x39424449 // "IDB9"
+    private const val MAGIC_N69  = 0x1234ABCD
+
+    private const val FLAG_COLON           = 1 shl 0
+    private const val FLAG_LIVE_CHRONO     = 1 shl 1
+    private const val FLAG_HIDE_STEPS_KCAL = 1 shl 2
+    private const val FLAG_DATE_DMY        = 1 shl 3
+    private const val FLAG_HIDE_LEAD_ZEROS = 1 shl 4
+
+    data class SpriteSpec(
+        val engineName: String,
+        val studioFrameKey: String,
+        val width: Int,
+        val height: Int,
+        val maxColors: Int,
+    )
+
+    data class EncodedSprite(
+        val name: String,
+        val width: Int,
+        val height: Int,
+        val cf25Blob: ByteArray,
+    )
+
+    /** Exact 45-sprite order matching `g_imgs.dsc[]` in `firmware_engine/band9_engine.c`. */
+    val SPRITE_SPECS: List<SpriteSpec> = buildList {
+        add(SpriteSpec("wf_bg",      "dl15_bg",      172, 320, 255))
+        add(SpriteSpec("wf_preview", "dl15_preview", 124, 222, 255))
+        for (d in 0..9) add(SpriteSpec("wf_time_$d",  "dl15_time_$d",  32, 76, 64))
+        for (d in 0..9) add(SpriteSpec("wf_steps_$d", "dl15_steps_$d", 12, 28, 48))
+        for (d in 0..9) add(SpriteSpec("wf_date_$d",  "dl15_date_$d",  10, 14, 32))
+        for (lvl in 0..10) add(SpriteSpec("wf_batt_$lvl", "dl15_battery_icon_$lvl", 24, 14, 32))
+        add(SpriteSpec("wf_lbl_steps", "dl15_steps_en", 50, 20, 48))
+        add(SpriteSpec("wf_lbl_kcal",  "dl15_kcal_en",  36, 20, 48))
+    }
+
+    private val POCKET_BOT_RECTS = listOf(
+        Dial15LiveHook.AnimRect(42,  136, 20, 18, true),
+        Dial15LiveHook.AnimRect(110, 136, 20, 18, true),
+        Dial15LiveHook.AnimRect(44,  144, 16,  4, false),
+        Dial15LiveHook.AnimRect(112, 144, 16,  4, false),
+        Dial15LiveHook.AnimRect(76,  166, 20,  4, false),
+    )
+
+    private val DEFAULT_PET_RECTS = listOf(
+        Dial15LiveHook.AnimRect(54,  134, 10,  8, false),
+        Dial15LiveHook.AnimRect(108, 134, 10,  8, false),
+        Dial15LiveHook.AnimRect(58,  138,  8,  6, false),
+        Dial15LiveHook.AnimRect(106, 138,  8,  6, false),
+        Dial15LiveHook.AnimRect(128, 128, 12, 10, true),
+    )
+
+    /**
+     * Loads `assets/band9_engine_app.so` and builds a complete, ready-to-upload N69 `.bin`
+     * from the Watchface Studio's rendered bitmaps.
+     */
+    fun buildFromStudioPack(
+        context: Context,
+        pack: RetroLcdGenerator.GeneratedPack,
+        faceId: Int,
+        displayTitle: String,
+        enableLiveChrono: Boolean,
+        dateDmy: Boolean = true,
+        hideStepsKcal: Boolean = false,
+        hideLeadingZeros: Boolean = false,
+    ): ByteArray {
+        val engineTemplate = context.assets.open(ENGINE_ASSET_NAME).use { it.readBytes() }
+        val encoded = SPRITE_SPECS.map { spec ->
+            val rawBmp = pack.frames[spec.studioFrameKey]
+                ?: error("Sprite ausente no pack do Studio: ${spec.studioFrameKey}")
+            val bmp = if (rawBmp.width == spec.width && rawBmp.height == spec.height) {
+                rawBmp
+            } else {
+                Bitmap.createScaledBitmap(rawBmp, spec.width, spec.height, spec.engineName == "wf_preview")
+            }
+            val pixels = IntArray(spec.width * spec.height)
+            bmp.getPixels(pixels, 0, spec.width, 0, 0, spec.width, spec.height)
+            val blob = N69ElfFace.encodeIndexedCf25(
+                argbPixels = pixels,
+                maxColors = spec.maxColors,
+                padTo = 2,
+            )
+            EncodedSprite(spec.engineName, spec.width, spec.height, blob)
+        }
+        return buildFromEncodedSprites(
+            engineTemplate = engineTemplate,
+            sprites = encoded,
+            faceId = faceId,
+            displayTitle = displayTitle,
+            inkArgb = pack.liveInkArgb,
+            animArgb = pack.animArgb,
+            layout = pack.layoutMode,
+            enableLiveChrono = enableLiveChrono,
+            animMode = pack.activeAnimMode,
+            customAnimRects = pack.customAnimRects,
+            dateDmy = dateDmy,
+            hideStepsKcal = hideStepsKcal,
+            hideLeadingZeros = hideLeadingZeros,
+        )
+    }
+
+    /**
+     * Pure JVM-testable clean-room N69 `.bin` builder (zero Android framework dependencies).
+     */
+    fun buildFromEncodedSprites(
+        engineTemplate: ByteArray,
+        sprites: List<EncodedSprite>,
+        faceId: Int,
+        displayTitle: String,
+        inkArgb: Int,
+        animArgb: Int = inkArgb,
+        layout: WatchfaceThemes.LayoutMode = WatchfaceThemes.LayoutMode.CLASSIC_SPLIT,
+        enableLiveChrono: Boolean = true,
+        animMode: Int = 0,
+        customAnimRects: List<Dial15LiveHook.AnimRect>? = null,
+        dateDmy: Boolean = true,
+        hideStepsKcal: Boolean = false,
+        hideLeadingZeros: Boolean = false,
+        versionStamp: String = defaultVersionStamp(),
+    ): ByteArray {
+        require(sprites.size == SPRITE_SPECS.size) {
+            "Esperados ${SPRITE_SPECS.size} sprites, recebidos ${sprites.size}."
+        }
+        val safeFaceId = faceId.coerceIn(10, 99)
+        val cleanTitle = displayTitle.trim()
+            .replace(Regex("[^\\x20-\\x7E]"), "")
+            .take(31)
+            .ifBlank { "Studio $safeFaceId" }
+
+        val appSo = patchEngineAppSo(
+            template = engineTemplate,
+            sprites = sprites,
+            faceId = safeFaceId,
+            title = cleanTitle,
+            inkArgb = inkArgb,
+            animArgb = animArgb,
+            layout = layout,
+            enableLiveChrono = enableLiveChrono,
+            animMode = animMode,
+            customAnimRects = customAnimRects,
+            dateDmy = dateDmy,
+            hideStepsKcal = hideStepsKcal,
+            hideLeadingZeros = hideLeadingZeros,
+        )
+        val resSo = buildCleanResourceSo(sprites)
+        return buildN69Container(appSo, resSo, safeFaceId, versionStamp)
+    }
+
+    /**
+     * Patches the `WFB9` configuration block and `IDB9` LVGL descriptor sizes inside
+     * a copy of our compiled `band9_engine_app.so`.
+     */
+    internal fun patchEngineAppSo(
+        template: ByteArray,
+        sprites: List<EncodedSprite>,
+        faceId: Int,
+        title: String,
+        inkArgb: Int,
+        animArgb: Int,
+        layout: WatchfaceThemes.LayoutMode,
+        enableLiveChrono: Boolean,
+        animMode: Int,
+        customAnimRects: List<Dial15LiveHook.AnimRect>?,
+        dateDmy: Boolean,
+        hideStepsKcal: Boolean,
+        hideLeadingZeros: Boolean,
+    ): ByteArray {
+        val out = template.copyOf()
+        val bb = ByteBuffer.wrap(out).order(ByteOrder.LITTLE_ENDIAN)
+
+        // 1. Locate & patch WFB9 wf_engine_cfg_t (108 bytes, 4-byte aligned)
+        val cfgOff = findAlignedU32(out, MAGIC_WFB9)
+        require(cfgOff >= 0 && cfgOff + 0x6C <= out.size) {
+            "Bloco de configuração WFB9 não encontrado em band9_engine_app.so."
+        }
+
+        val amsBytes = String.format(Locale.ROOT, "dial_%02d", faceId).toByteArray(Charsets.US_ASCII)
+        out.fill(0, cfgOff + 0x08, cfgOff + 0x18)
+        System.arraycopy(amsBytes, 0, out, cfgOff + 0x08, minOf(amsBytes.size, 15))
+
+        val titleBytes = title.toByteArray(Charsets.US_ASCII)
+        out.fill(0, cfgOff + 0x18, cfgOff + 0x38)
+        System.arraycopy(titleBytes, 0, out, cfgOff + 0x18, minOf(titleBytes.size, 31))
+
+        bb.putShort(cfgOff + 0x38, Dial15LiveHook.argbToRgb565(inkArgb).toShort())
+        bb.putShort(cfgOff + 0x3A, Dial15LiveHook.argbToRgb565(animArgb).toShort())
+        for (i in 0 until 4) bb.putShort(cfgOff + 0x3C + i * 2, layout.timeY[i].toShort())
+        bb.putShort(cfgOff + 0x44, layout.colonY0.toShort())
+        bb.putShort(cfgOff + 0x46, layout.colonY1.toShort())
+        bb.putShort(cfgOff + 0x48, layout.stepsY.toShort())
+        bb.putShort(cfgOff + 0x4A, layout.dateY.toShort())
+        bb.putShort(cfgOff + 0x4C, layout.wdayY.toShort())
+        bb.putShort(cfgOff + 0x4E, layout.barY.toShort())
+        for (i in 0 until 4) out[cfgOff + 0x50 + i] = (layout.timeX[i] and 0xFF).toByte()
+        out[cfgOff + 0x54] = (layout.colonX and 0xFF).toByte()
+
+        var flags = 0
+        if (layout.showColon && enableLiveChrono) flags = flags or FLAG_COLON
+        if (enableLiveChrono) flags = flags or FLAG_LIVE_CHRONO
+        if (hideStepsKcal) flags = flags or FLAG_HIDE_STEPS_KCAL
+        if (dateDmy) flags = flags or FLAG_DATE_DMY
+        if (hideLeadingZeros) flags = flags or FLAG_HIDE_LEAD_ZEROS
+        out[cfgOff + 0x55] = (flags and 0xFF).toByte()
+        out[cfgOff + 0x56] = (animMode and 0xFF).toByte()
+        out[cfgOff + 0x57] = 0
+
+        val rects = when {
+            animMode == 1 -> POCKET_BOT_RECTS
+            animMode == 2 && customAnimRects != null && customAnimRects.size == 5 -> customAnimRects
+            else -> DEFAULT_PET_RECTS
+        }
+        for (i in 0 until 5) {
+            val r = rects[i]
+            val x = r.x.coerceIn(0, 171)
+            val y = r.y.coerceIn(0, 319)
+            val w = r.w.coerceIn(1, 172)
+            val hFlags = (r.h.coerceIn(1, 127) and 0x7F) or (if (r.useAnimColor) 0x80 else 0)
+            val packed = x or (y shl 8) or (w shl 16) or (hFlags shl 24)
+            bb.putInt(cfgOff + 0x58 + i * 4, packed)
+        }
+
+        // 2. Locate & patch IDB9 lv_img_dsc_t table (45 x 12 bytes)
+        val idbOff = findAlignedU32Pair(out, MAGIC_IDB9, sprites.size)
+        require(idbOff >= 0 && idbOff + 8 + sprites.size * 12 <= out.size) {
+            "Tabela de descritores IDB9 não encontrada em band9_engine_app.so."
+        }
+        val dscBase = idbOff + 8
+        for (i in sprites.indices) {
+            val sp = sprites[i]
+            val hdr = 25 or (sp.width shl 10) or (sp.height shl 21)
+            bb.putInt(dscBase + i * 12, hdr)
+            bb.putInt(dscBase + i * 12 + 4, sp.cf25Blob.size)
+        }
+
+        return out
+    }
+
+    /**
+     * Generates a byte-exact clean-room ELF32 `ET_DYN` `resource.so` matching the
+     * Actions/Xiaomi N69 dynamic loader ABI:
+     * - 3 Program Headers (`PT_LOAD` R align=4, `PT_LOAD` RW align=4, `PT_DYNAMIC` align=4)
+     * - Valid SysV `DT_HASH`, `.dynsym`, `.dynstr`, `.rel.dyn` (`R_ARM_ABS32` only)
+     * - Exports `<name>_map` (`.rodata`) and `<name>` (`lv_img_dsc_t` in `.data.rel.ro`)
+     */
+    internal fun buildCleanResourceSo(sprites: List<EncodedSprite>): ByteArray {
+        val n = sprites.size
+        val nsyms = 1 + 2 * n
+
+        // 1. Build .dynstr
+        val dynstr = ByteArrayOutputStream()
+        dynstr.write(0)
+        val strOff = HashMap<String, Int>(2 * n + 2)
+        fun addStr(s: String): Int = strOff.getOrPut(s) {
+            val pos = dynstr.size()
+            dynstr.write(s.toByteArray(Charsets.US_ASCII))
+            dynstr.write(0)
+            pos
+        }
+        for (sp in sprites) {
+            addStr(sp.name)
+            addStr("${sp.name}_map")
+        }
+        val dynstrBytes = dynstr.toByteArray()
+
+        // 2. Build SysV .hash (nbucket=67, nchain=nsyms)
+        val nbucket = 67
+        val buckets = IntArray(nbucket)
+        val chains = IntArray(nsyms)
+        val symNames = Array(nsyms) { idx ->
+            when {
+                idx == 0 -> ""
+                idx <= n -> "${sprites[idx - 1].name}_map"
+                else -> sprites[idx - 1 - n].name
+            }
+        }
+        for (idx in 1 until nsyms) {
+            val h = (elfSysVHash(symNames[idx]).toLong() and 0xFFFFFFFFL) % nbucket.toLong()
+            val b = h.toInt()
+            chains[idx] = buckets[b]
+            buckets[b] = idx
+        }
+        val hashBuf = ByteBuffer.allocate((2 + nbucket + nsyms) * 4).order(ByteOrder.LITTLE_ENDIAN)
+        hashBuf.putInt(nbucket)
+        hashBuf.putInt(nsyms)
+        for (v in buckets) hashBuf.putInt(v)
+        for (v in chains) hashBuf.putInt(v)
+        val hashBytes = hashBuf.array()
+
+        // 3. Layout PH[0] (R)
+        val ehdrSz = 52
+        val phdrSz = 32 * 3
+        val hashOff = ehdrSz + phdrSz                 // 0x94
+        val dynsymOff = hashOff + hashBytes.size
+        val dynsymSz = nsyms * 16
+        val dynstrOff = dynsymOff + dynsymSz
+        val dynstrSz = dynstrBytes.size
+        val reldynOff = align4(dynstrOff + dynstrSz)
+        val reldynSz = n * 8
+        val rodataOff = align4(reldynOff + reldynSz)
+
+        val rodata = ByteArrayOutputStream()
+        val mapVaddrs = IntArray(n)
+        for (i in 0 until n) {
+            while ((rodata.size() and 3) != 0) rodata.write(0)
+            mapVaddrs[i] = rodataOff + rodata.size()
+            rodata.write(sprites[i].cf25Blob)
+        }
+        while ((rodata.size() and 3) != 0) rodata.write(0)
+        val rodataBytes = rodata.toByteArray()
+
+        // 4. Layout PH[1] (RW) — exact file_off == vaddr, 4-byte aligned
+        val datarelOff = rodataOff + rodataBytes.size
+        val datarelSz = n * 12
+        val dynamicOff = datarelOff + datarelSz
+        val dynPairs = intArrayOf(
+            4,  hashOff,      // DT_HASH
+            5,  dynstrOff,    // DT_STRTAB
+            6,  dynsymOff,    // DT_SYMTAB
+            10, dynstrSz,     // DT_STRSZ
+            11, 16,           // DT_SYMENT
+            17, reldynOff,    // DT_REL
+            18, reldynSz,     // DT_RELSZ
+            19, 8,            // DT_RELENT
+            0,  0,            // DT_NULL
+        )
+        val dynamicSz = dynPairs.size * 4
+        val gotOff = dynamicOff + dynamicSz
+        val gotSz = 12
+        val rwEnd = gotOff + gotSz
+
+        // 5. Build .data.rel.ro + .rel.dyn
+        val datarelBuf = ByteBuffer.allocate(datarelSz).order(ByteOrder.LITTLE_ENDIAN)
+        val reldynBuf = ByteBuffer.allocate(reldynSz).order(ByteOrder.LITTLE_ENDIAN)
+        val dscVaddrs = IntArray(n)
+        for (i in 0 until n) {
+            val sp = sprites[i]
+            val dscVa = datarelOff + i * 12
+            dscVaddrs[i] = dscVa
+            val hdr = 25 or (sp.width shl 10) or (sp.height shl 21)
+            datarelBuf.putInt(hdr)
+            datarelBuf.putInt(sp.cf25Blob.size)
+            datarelBuf.putInt(0)
+            val symIdx = 1 + i
+            reldynBuf.putInt(dscVa + 8)
+            reldynBuf.putInt((symIdx shl 8) or 2) // R_ARM_ABS32
+        }
+
+        // 6. Build .dynsym (shndx: 5=.rodata, 6=.data.rel.ro)
+        val dynsymBuf = ByteBuffer.allocate(dynsymSz).order(ByteOrder.LITTLE_ENDIAN)
+        dynsymBuf.position(16) // STN_UNDEF (16 zero bytes)
+        for (i in 0 until n) {
+            val sp = sprites[i]
+            dynsymBuf.putInt(strOff.getValue("${sp.name}_map"))
+            dynsymBuf.putInt(mapVaddrs[i])
+            dynsymBuf.putInt(sp.cf25Blob.size)
+            dynsymBuf.put(0x11.toByte()) // STB_GLOBAL | STT_OBJECT
+            dynsymBuf.put(0)
+            dynsymBuf.putShort(5)        // .rodata
+        }
+        for (i in 0 until n) {
+            val sp = sprites[i]
+            dynsymBuf.putInt(strOff.getValue(sp.name))
+            dynsymBuf.putInt(dscVaddrs[i])
+            dynsymBuf.putInt(12)
+            dynsymBuf.put(0x11.toByte())
+            dynsymBuf.put(0)
+            dynsymBuf.putShort(6)        // .data.rel.ro
+        }
+
+        // 7. Build .shstrtab & Section Headers
+        val shstr = ByteArrayOutputStream()
+        shstr.write(0)
+        val shNames = HashMap<String, Int>()
+        val secList = listOf(".hash", ".dynsym", ".dynstr", ".rel.dyn", ".rodata", ".data.rel.ro", ".dynamic", ".got", ".shstrtab")
+        for (sn in secList) {
+            shNames[sn] = shstr.size()
+            shstr.write(sn.toByteArray(Charsets.US_ASCII))
+            shstr.write(0)
+        }
+        val shstrBytes = shstr.toByteArray()
+        val shstrOff = rwEnd
+        val shdrOff = align4(shstrOff + shstrBytes.size)
+        val shCount = 10
+
+        val out = ByteArray(shdrOff + shCount * 40)
+        val bb = ByteBuffer.wrap(out).order(ByteOrder.LITTLE_ENDIAN)
+
+        // ELF32 Header
+        out[0] = 0x7F; out[1] = 'E'.code.toByte(); out[2] = 'L'.code.toByte(); out[3] = 'F'.code.toByte()
+        out[4] = 1; out[5] = 1; out[6] = 1
+        bb.putShort(16, 3)            // ET_DYN
+        bb.putShort(18, 40)           // EM_ARM
+        bb.putInt(20, 1)              // EV_CURRENT
+        bb.putInt(24, 0)              // e_entry
+        bb.putInt(28, ehdrSz)         // e_phoff
+        bb.putInt(32, shdrOff)        // e_shoff
+        bb.putInt(36, 0x05000400)     // e_flags (EABI5 + HardFP)
+        bb.putShort(40, 52)           // e_ehsize
+        bb.putShort(42, 32)           // e_phentsize
+        bb.putShort(44, 3)            // e_phnum
+        bb.putShort(46, 40)           // e_shentsize
+        bb.putShort(48, shCount.toShort())
+        bb.putShort(50, 9)            // e_shstrndx = .shstrtab
+
+        // Program Headers (all p_align = 4)
+        fun putPhdr(idx: Int, type: Int, off: Int, va: Int, fsz: Int, msz: Int, fl: Int) {
+            val p = ehdrSz + idx * 32
+            bb.putInt(p, type)
+            bb.putInt(p + 4, off)
+            bb.putInt(p + 8, va)
+            bb.putInt(p + 12, va)
+            bb.putInt(p + 16, fsz)
+            bb.putInt(p + 20, msz)
+            bb.putInt(p + 24, fl)
+            bb.putInt(p + 28, 4)
+        }
+        putPhdr(0, 1, 0,          0,          datarelOff,          datarelOff,          4)
+        putPhdr(1, 1, datarelOff, datarelOff, rwEnd - datarelOff,  rwEnd - datarelOff,  6)
+        putPhdr(2, 2, dynamicOff, dynamicOff, dynamicSz,           dynamicSz,           6)
+
+        // Section contents
+        System.arraycopy(hashBytes, 0, out, hashOff, hashBytes.size)
+        System.arraycopy(dynsymBuf.array(), 0, out, dynsymOff, dynsymSz)
+        System.arraycopy(dynstrBytes, 0, out, dynstrOff, dynstrSz)
+        System.arraycopy(reldynBuf.array(), 0, out, reldynOff, reldynSz)
+        System.arraycopy(rodataBytes, 0, out, rodataOff, rodataBytes.size)
+        System.arraycopy(datarelBuf.array(), 0, out, datarelOff, datarelSz)
+        for (i in dynPairs.indices) bb.putInt(dynamicOff + i * 4, dynPairs[i])
+        bb.putInt(gotOff, dynamicOff)
+        System.arraycopy(shstrBytes, 0, out, shstrOff, shstrBytes.size)
+
+        // Section Headers
+        fun putShdr(idx: Int, name: Int, type: Int, flags: Int, addr: Int, off: Int, sz: Int, link: Int, info: Int, align: Int, es: Int) {
+            val p = shdrOff + idx * 40
+            bb.putInt(p, name); bb.putInt(p + 4, type); bb.putInt(p + 8, flags)
+            bb.putInt(p + 12, addr); bb.putInt(p + 16, off); bb.putInt(p + 20, sz)
+            bb.putInt(p + 24, link); bb.putInt(p + 28, info); bb.putInt(p + 32, align); bb.putInt(p + 36, es)
+        }
+        putShdr(1, shNames.getValue(".hash"),        5,  2, hashOff,    hashOff,    hashBytes.size,   2, 0, 4, 4)
+        putShdr(2, shNames.getValue(".dynsym"),      11, 2, dynsymOff,  dynsymOff,  dynsymSz,         3, 1, 4, 16)
+        putShdr(3, shNames.getValue(".dynstr"),      3,  2, dynstrOff,  dynstrOff,  dynstrSz,         0, 0, 1, 0)
+        putShdr(4, shNames.getValue(".rel.dyn"),     9,  2, reldynOff,  reldynOff,  reldynSz,         2, 0, 4, 8)
+        putShdr(5, shNames.getValue(".rodata"),      1,  2, rodataOff,  rodataOff,  rodataBytes.size, 0, 0, 4, 0)
+        putShdr(6, shNames.getValue(".data.rel.ro"), 1,  3, datarelOff, datarelOff, datarelSz,        0, 0, 4, 0)
+        putShdr(7, shNames.getValue(".dynamic"),     6,  3, dynamicOff, dynamicOff, dynamicSz,        3, 0, 4, 8)
+        putShdr(8, shNames.getValue(".got"),         1,  3, gotOff,     gotOff,     gotSz,            0, 0, 4, 4)
+        putShdr(9, shNames.getValue(".shstrtab"),    3,  0, 0,          shstrOff,   shstrBytes.size,  0, 0, 1, 0)
+
+        return out
+    }
+
+    /**
+     * Packages `app.so` + `resource.so` into a complete Band 9 Active N69 container:
+     * 4096B header + app.so + resource.so + 128B `A5 A5 A5 A5` version footer.
+     */
+    internal fun buildN69Container(
+        appSo: ByteArray,
+        resSo: ByteArray,
+        faceId: Int,
+        versionStamp: String = defaultVersionStamp(),
+    ): ByteArray {
+        val headerSize = 0x1000
+        val footerSize = 0x80
+        val out = ByteArray(headerSize + appSo.size + resSo.size + footerSize)
+        val bb = ByteBuffer.wrap(out).order(ByteOrder.LITTLE_ENDIAN)
+
+        // Header metadata
+        bb.putInt(0x00, MAGIC_N69)
+        bb.putInt(0x04, headerSize)
+        bb.putInt(0x08, footerSize)
+
+        val containerName = String.format(Locale.ROOT, "N69_id_%d_%04X_band9_engine_v1.bin", faceId, faceId)
+            .toByteArray(Charsets.US_ASCII)
+        System.arraycopy(containerName, 0, out, 0x0C, minOf(containerName.size, 47))
+
+        val author = "band9studio".toByteArray(Charsets.US_ASCII)
+        System.arraycopy(author, 0, out, 0x3C, author.size)
+
+        val verBytes = versionStamp.toByteArray(Charsets.US_ASCII)
+        val verLen = minOf(verBytes.size, 23)
+        System.arraycopy(verBytes, 0, out, 0x4C, verLen)
+
+        bb.putInt(0x64, 1)
+        bb.putInt(0x68, -1)
+        bb.putInt(0x6C, appSo.size + resSo.size)
+        bb.putInt(0x70, 2)
+        bb.putInt(0x74, faceId)
+        bb.putInt(0x78, -1)
+        bb.putShort(0x7C, (-1).toShort())
+        bb.putShort(0x7E, 0)
+        bb.putInt(0x80, 0x14)
+
+        // Entry 0: app.so
+        bb.putInt(0x100, Dial15LiveHook.crc16Xmodem(appSo))
+        bb.putInt(0x104, headerSize)
+        bb.putInt(0x108, appSo.size)
+        val appName = "app.so".toByteArray(Charsets.US_ASCII)
+        System.arraycopy(appName, 0, out, 0x10C, appName.size)
+
+        // Entry 1: resource.so
+        val resOff = headerSize + appSo.size
+        bb.putInt(0x14C, Dial15LiveHook.crc16Xmodem(resSo))
+        bb.putInt(0x150, resOff)
+        bb.putInt(0x154, resSo.size)
+        val resName = "resource.so".toByteArray(Charsets.US_ASCII)
+        System.arraycopy(resName, 0, out, 0x158, resName.size)
+
+        // Payloads
+        System.arraycopy(appSo, 0, out, headerSize, appSo.size)
+        System.arraycopy(resSo, 0, out, resOff, resSo.size)
+
+        // 128-byte A5 A5 A5 A5 version footer
+        val footOff = resOff + resSo.size
+        for (i in 0 until 4) out[footOff + i] = 0xA5.toByte()
+        System.arraycopy(verBytes, 0, out, footOff + 4, verLen)
+
+        return out
+    }
+
+    private fun align4(v: Int): Int = (v + 3) and 3.inv()
+
+    private fun elfSysVHash(name: String): Int {
+        var h = 0
+        for (ch in name) {
+            h = (h shl 4) + (ch.code and 0xFF)
+            val g = h and 0xF0000000.toInt()
+            if (g != 0) h = h xor (g ushr 24)
+            h = h and g.inv()
+        }
+        return h
+    }
+
+    private fun findAlignedU32(buf: ByteArray, value: Int): Int {
+        val bb = ByteBuffer.wrap(buf).order(ByteOrder.LITTLE_ENDIAN)
+        var off = 0
+        while (off + 4 <= buf.size) {
+            if (bb.getInt(off) == value) return off
+            off += 4
+        }
+        return -1
+    }
+
+    private fun findAlignedU32Pair(buf: ByteArray, v0: Int, v1: Int): Int {
+        val bb = ByteBuffer.wrap(buf).order(ByteOrder.LITTLE_ENDIAN)
+        var off = 0
+        while (off + 8 <= buf.size) {
+            if (bb.getInt(off) == v0 && bb.getInt(off + 4) == v1) return off
+            off += 4
+        }
+        return -1
+    }
+
+    private fun defaultVersionStamp(): String =
+        "ver-" + SimpleDateFormat("yyyy/MM/dd HH:mm:ss", Locale.ROOT).format(Date())
+}

@@ -783,13 +783,6 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
                 ?: error("Não foi possível ler o arquivo.")
             val wf = N69Watchface.parse(name, bytes)
             selectedWatchface = wf
-            // Auto-cache valid dial15 base for Watchface Studio if not cached yet
-            if (!WatchfaceStudioActivity.baseFile(this).exists()) {
-                runCatching {
-                    val elf = com.pimentel.band9uploader.n69.N69ElfFace.parse(bytes)
-                    if (elf.hasDial15Layout()) WatchfaceStudioActivity.baseFile(this).writeBytes(bytes)
-                }
-            }
             val fmt = when (wf.format) {
                 N69Watchface.Format.N69_CDAB3412 -> "Band 9 Active N69 (CD AB 34 12) ✓"
                 N69Watchface.Format.V2_5AA53412 -> "Xiaomi V2 (5A A5 34 12) ⚠"
