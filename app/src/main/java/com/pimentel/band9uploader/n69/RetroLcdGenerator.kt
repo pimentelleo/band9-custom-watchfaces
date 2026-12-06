@@ -265,20 +265,18 @@ object RetroLcdGenerator {
         val c = Canvas(preview)
 
         if (!hideSteps) {
-            val stepsStr = if (hideLeadingZeros) " 8420" else "08420"
+            val stepsStr = if (hideLeadingZeros) "8420" else "08420"
+            val stepsBaseX = layout.stepsX + if (hideLeadingZeros) (5 - stepsStr.length) * 6 else 0
             stepsStr.forEachIndexed { idx, ch ->
-                if (ch != ' ') {
-                    c.drawBitmap(frames["dl15_steps_$ch"]!!, (layout.stepsX + idx * 12).toFloat(), layout.stepsY.toFloat(), null)
-                }
+                c.drawBitmap(frames["dl15_steps_$ch"]!!, (stepsBaseX + idx * 12).toFloat(), layout.stepsY.toFloat(), null)
             }
             c.drawBitmap(lblSteps, layout.stepsLblX.toFloat(), layout.stepsLblY.toFloat(), null)
         }
         if (!hideKcal) {
-            val kcalStr = if (hideLeadingZeros) " 345" else "0345"
+            val kcalStr = if (hideLeadingZeros) "345" else "0345"
+            val kcalBaseX = layout.kcalX + if (hideLeadingZeros) (4 - kcalStr.length) * 6 else 0
             kcalStr.forEachIndexed { idx, ch ->
-                if (ch != ' ') {
-                    c.drawBitmap(frames["dl15_steps_$ch"]!!, (layout.kcalX + idx * 12).toFloat(), layout.kcalY.toFloat(), null)
-                }
+                c.drawBitmap(frames["dl15_steps_$ch"]!!, (kcalBaseX + idx * 12).toFloat(), layout.kcalY.toFloat(), null)
             }
             c.drawBitmap(lblKcal, layout.kcalLblX.toFloat(), layout.kcalLblY.toFloat(), null)
         }
@@ -479,9 +477,9 @@ object RetroLcdGenerator {
             }
         }
 
-        // Ghosted 88 segments at exact layout positions (respecting hidden steps/kcal & dynamic digit size!)
+        // Ghosted 88 segments at exact layout positions (skip steps/kcal ghosts when digits dynamically center!)
         if (cfg.showGhosts && cfg.customPhoto == null && theme.supportsGhosts) {
-            if (!hideSteps || !hideKcal) {
+            if ((!hideSteps || !hideKcal) && !theme.defaultHideLeadingZeros) {
                 val ghostStep = DigitRenderers.renderStepsDigit(theme.digitStyle, 8, p.ghost, null, ghostAll = true)
                 if (!hideSteps) {
                     for (i in 0 until 5) canvas.drawBitmap(ghostStep, (layout.stepsX + i * 12).toFloat(), layout.stepsY.toFloat(), null)
@@ -1992,20 +1990,21 @@ object RetroLcdGenerator {
         val c = Canvas(bmp)
         val paint = Paint().apply { isAntiAlias = false; style = Paint.Style.STROKE }
         val showBox = theme != ThemeStyle.MINIMAL_NOTHING && theme != ThemeStyle.EINK_PAPER
+        val rightEdge = (w - 2).toFloat()
         if (showBox) {
             if (drop != null) {
                 paint.color = drop
-                c.drawRect(2f, (y0 + 1).toFloat(), (w - 3).toFloat(), (y1 + 1).toFloat(), paint)
+                c.drawRect(2f, (y0 + 1).toFloat(), (w - 1).toFloat(), (y1 + 1).toFloat(), paint)
             }
             paint.color = if (theme == ThemeStyle.CYBER_HUD || theme == ThemeStyle.RACING_DASH) accent else ink
-            c.drawRect(1f, y0.toFloat(), (w - 4).toFloat(), y1.toFloat(), paint)
+            c.drawRect(1f, y0.toFloat(), rightEdge, y1.toFloat(), paint)
         } else {
             paint.style = Paint.Style.FILL
             paint.color = accent
-            c.drawRect(1f, y1.toFloat(), (w - 4).toFloat(), (y1 + 1).toFloat(), paint)
+            c.drawRect(1f, y1.toFloat(), rightEdge, (y1 + 1).toFloat(), paint)
         }
         val tw = textWidth(text, FONT_5X7)
-        drawPixelText(bmp, text, 1 + (w - 4 - tw) / 2, y0 + 3, ink, FONT_5X7, shadow = drop)
+        drawPixelText(bmp, text, (w - tw) / 2, y0 + 3, ink, FONT_5X7, shadow = drop)
         return bmp
     }
 

@@ -464,7 +464,9 @@ typedef struct {
     int32_t  last_batt;
     int32_t  last_batt_lvl;
     int32_t  last_steps;
+    int32_t  last_steps_cnt;
     int32_t  last_kcal;
+    int32_t  last_kcal_cnt;
     uint32_t last_anim_mask;
 } wf_ctx_t;
 
@@ -584,7 +586,9 @@ static void init_dirty_cache(wf_ctx_t *ctx) {
     ctx->last_batt      = -1;
     ctx->last_batt_lvl  = -1;
     ctx->last_steps     = -1;
+    ctx->last_steps_cnt = -1;
     ctx->last_kcal      = -1;
+    ctx->last_kcal_cnt  = -1;
     ctx->last_anim_mask = 0xFFFFFFFFU;
 }
 
@@ -718,12 +722,23 @@ static void update_vitality(const uint8_t *vit) {
                     digs[i] = v - q * 10U;
                     v = q;
                 }
-                uint32_t started = hide_lz ? 0U : 1U;
+                int32_t first = 0;
+                if (hide_lz) {
+                    while (first < 4 && digs[first] == 0U) first++;
+                }
+                int32_t cnt = 5 - first;
+                int32_t base_x = (int32_t)cfg->steps_x + (hide_lz ? ((5 - cnt) * 6) : 0);
+                int32_t sy = (int32_t)cfg->steps_y;
+                uint32_t reposition = (cnt != ctx->last_steps_cnt) ? 1U : 0U;
+                ctx->last_steps_cnt = cnt;
                 for (int i = 0; i < 5; i++) {
-                    if (digs[i] != 0U || i == 4) started = 1U;
-                    if (ctx->steps_img[i]) {
-                        set_visible(ctx->steps_img[i], started);
-                        if (started) F(lv_img_set_src)(ctx->steps_img[i], &imgs->dsc[IMG_STEPS_0 + digs[i]]);
+                    if (!ctx->steps_img[i]) continue;
+                    if (i < cnt) {
+                        set_visible(ctx->steps_img[i], 1U);
+                        if (reposition) F(lv_obj_set_pos)(ctx->steps_img[i], base_x + i * 12, sy);
+                        F(lv_img_set_src)(ctx->steps_img[i], &imgs->dsc[IMG_STEPS_0 + digs[first + i]]);
+                    } else {
+                        set_visible(ctx->steps_img[i], 0U);
                     }
                 }
             }
@@ -743,12 +758,23 @@ static void update_vitality(const uint8_t *vit) {
                 digs[i] = v - q * 10U;
                 v = q;
             }
-            uint32_t started = hide_lz ? 0U : 1U;
+            int32_t first = 0;
+            if (hide_lz) {
+                while (first < 3 && digs[first] == 0U) first++;
+            }
+            int32_t cnt = 4 - first;
+            int32_t base_x = (int32_t)cfg->kcal_x + (hide_lz ? ((4 - cnt) * 6) : 0);
+            int32_t ky = (int32_t)cfg->kcal_y;
+            uint32_t reposition = (cnt != ctx->last_kcal_cnt) ? 1U : 0U;
+            ctx->last_kcal_cnt = cnt;
             for (int i = 0; i < 4; i++) {
-                if (digs[i] != 0U || i == 3) started = 1U;
-                if (ctx->kcal_img[i]) {
-                    set_visible(ctx->kcal_img[i], started);
-                    if (started) F(lv_img_set_src)(ctx->kcal_img[i], &imgs->dsc[IMG_STEPS_0 + digs[i]]);
+                if (!ctx->kcal_img[i]) continue;
+                if (i < cnt) {
+                    set_visible(ctx->kcal_img[i], 1U);
+                    if (reposition) F(lv_obj_set_pos)(ctx->kcal_img[i], base_x + i * 12, ky);
+                    F(lv_img_set_src)(ctx->kcal_img[i], &imgs->dsc[IMG_STEPS_0 + digs[first + i]]);
+                } else {
+                    set_visible(ctx->kcal_img[i], 0U);
                 }
             }
         }
