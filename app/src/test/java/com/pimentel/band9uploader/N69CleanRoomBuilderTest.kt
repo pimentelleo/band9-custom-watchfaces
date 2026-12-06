@@ -171,6 +171,163 @@ class N69CleanRoomBuilderTest {
         assertEquals(0, appSo[cfgOff + 0x8D].toInt() and 0xFF)
     }
 
+    @Test
+    fun all33ThemesHaveBespokeInBoundsLayoutSpecsAndBuildValidN69() {
+        val engineTemplate = loadEngineAsset()
+        val themes = WatchfaceThemes.ThemeStyle.values()
+        assertEquals(33, themes.size)
+
+        val seenLabels = mutableSetOf<String>()
+        for ((idx, theme) in themes.withIndex()) {
+            val spec = theme.layoutSpec
+            assertTrue(
+                "${theme.name} must have a bespoke layoutSpec, not generic LayoutMode preset '${theme.layoutMode.label}'",
+                spec.label != theme.layoutMode.label,
+            )
+            assertTrue("${theme.name} bespoke label '${spec.label}' must be unique", seenLabels.add(spec.label))
+
+            fun checkRect(tag: String, x: Int, y: Int, w: Int, h: Int) {
+                assertTrue("${theme.name} $tag x=$x < 0", x >= 0)
+                assertTrue("${theme.name} $tag y=$y < 0", y >= 0)
+                assertTrue("${theme.name} $tag right=${x + w} > 172", x + w <= 172)
+                assertTrue("${theme.name} $tag bottom=${y + h} > 320", y + h <= 320)
+            }
+
+            // Time 4 digits
+            assertEquals(4, spec.timeX.size)
+            assertEquals(4, spec.timeY.size)
+            for (i in 0 until 4) {
+                checkRect("time[$i]", spec.timeX[i], spec.timeY[i], spec.timeW, spec.timeH)
+            }
+            if (spec.showColon) {
+                checkRect("colon0", spec.colonX, spec.colonY0, spec.colonW, spec.colonH)
+                checkRect("colon1", spec.colonX, spec.colonY1, spec.colonW, spec.colonH)
+            }
+            // Date 4 digits
+            assertEquals(4, spec.dateX.size)
+            assertEquals(4, spec.dateYArr.size)
+            for (i in 0 until 4) {
+                checkRect("date[$i]", spec.dateX[i], spec.dateYArr[i], 9, 14)
+            }
+            // Battery digits + icon
+            if (!spec.hideBattNum) {
+                for (i in 0 until 3) {
+                    checkRect("batt[$i]", spec.battX[i], spec.battY, 9, 14)
+                }
+            }
+            checkRect("battIcon", spec.battIconX, spec.battIconY, 24, 12)
+            // Weekday sprite when using PTBR_SPRITE
+            if (theme.defaultWdayMode == WatchfaceThemes.WdayMode.PTBR_SPRITE) {
+                checkRect("wdaySprite", spec.wdaySpriteX, spec.wdaySpriteY, 36, 14)
+            }
+            // Progress bar segments
+            if (theme.defaultBarMode != WatchfaceThemes.BarMode.OFF && spec.barCount > 0) {
+                for (i in 0 until spec.barCount) {
+                    checkRect("bar[$i]", spec.barX + i * spec.barDx, spec.barY + i * spec.barDy, spec.barW, spec.barH)
+                }
+            }
+            // Low-battery warn indicator
+            checkRect("warn", spec.warnX, spec.warnY, spec.warnW, spec.warnH)
+            // Steps & Kcal area (when supported by this theme)
+            if (spec.hasStepsArea) {
+                checkRect("steps", spec.stepsX, spec.stepsY, 5 * 12, 20)
+                checkRect("stepsLbl", spec.stepsLblX, spec.stepsLblY, 48, 12)
+                if (!spec.singleStepsColumn) {
+                    checkRect("kcal", spec.kcalX, spec.kcalY, 4 * 12, 20)
+                    checkRect("kcalLbl", spec.kcalLblX, spec.kcalLblY, 35, 12)
+                }
+            }
+            // Animated custom rects (all 9 animated themes!)
+            if (theme.animMode != 0) {
+                assertEquals("${theme.name} animated theme must declare 5 customAnimRects", 5, theme.customAnimRects.size)
+                theme.customAnimRects.forEachIndexed { rIdx, r ->
+                    checkRect("animRect[$rIdx]", r.x, r.y, r.w, r.h)
+                }
+            }
+
+            // Pairwise zero-overlap check between major foreground widget groups!
+            data class Box(val name: String, val x0: Int, val y0: Int, val x1: Int, val y1: Int)
+            val boxes = mutableListOf<Box>()
+            for (i in 0 until 4) boxes += Box("time[$i]", spec.timeX[i], spec.timeY[i], spec.timeX[i] + spec.timeW, spec.timeY[i] + spec.timeH)
+            if (spec.showColon) {
+                boxes += Box("colon0", spec.colonX, spec.colonY0, spec.colonX + spec.colonW, spec.colonY0 + spec.colonH)
+                boxes += Box("colon1", spec.colonX, spec.colonY1, spec.colonX + spec.colonW, spec.colonY1 + spec.colonH)
+            }
+            for (i in 0 until 4) boxes += Box("date[$i]", spec.dateX[i], spec.dateYArr[i], spec.dateX[i] + 9, spec.dateYArr[i] + 14)
+            if (!spec.hideBattNum) {
+                for (i in 0 until 3) boxes += Box("batt[$i]", spec.battX[i], spec.battY, spec.battX[i] + 9, spec.battY + 14)
+                val pctX = (spec.battX[2] + 13).coerceAtMost(164)
+                val pctW = if (spec.compactPctFont) 3 else 5
+                boxes += Box("battPct", pctX, spec.battY + 3, pctX + pctW, spec.battY + 10)
+            }
+            boxes += Box("battIcon", spec.battIconX, spec.battIconY, spec.battIconX + 24, spec.battIconY + 12)
+            if (theme.defaultWdayMode == WatchfaceThemes.WdayMode.PTBR_SPRITE) {
+                boxes += Box("wdaySprite", spec.wdaySpriteX, spec.wdaySpriteY, spec.wdaySpriteX + 36, spec.wdaySpriteY + 14)
+                if (theme.defaultBarMode != WatchfaceThemes.BarMode.OFF && spec.showBarCaption) {
+                    boxes += Box("barCaption", 118, spec.wdaySpriteY + 4, 156, spec.wdaySpriteY + 9)
+                }
+            }
+            if (theme.defaultWdayMode == WatchfaceThemes.WdayMode.CASIO_RULER) {
+                boxes += Box("casioWday", spec.wdayX, spec.wdayY - 11, spec.wdayX + 7 * 12 - 3, spec.wdayY + 4)
+                boxes += Box("casio24h", spec.ind24X, spec.ind24Y - 9, spec.ind24X + 18, spec.ind24Y + 4)
+                boxes += Box("casioSec", spec.secX, spec.secY, spec.secX + 20, spec.secY + 14)
+            }
+            if (theme.defaultBarMode != WatchfaceThemes.BarMode.OFF && spec.barCount > 0) {
+                val bx0 = minOf(spec.barX, spec.barX + (spec.barCount - 1) * spec.barDx)
+                val by0 = minOf(spec.barY, spec.barY + (spec.barCount - 1) * spec.barDy)
+                val bx1 = maxOf(spec.barX, spec.barX + (spec.barCount - 1) * spec.barDx) + spec.barW
+                val by1 = maxOf(spec.barY, spec.barY + (spec.barCount - 1) * spec.barDy) + spec.barH
+                boxes += Box("bar", bx0, by0, bx1, by1)
+            }
+            if (spec.hasStepsArea) {
+                boxes += Box("steps", spec.stepsX, spec.stepsY, spec.stepsX + 5 * 12, spec.stepsY + 20)
+                boxes += Box("stepsLbl", spec.stepsLblX, spec.stepsLblY, spec.stepsLblX + 48, spec.stepsLblY + 14)
+                if (!spec.singleStepsColumn) {
+                    boxes += Box("kcal", spec.kcalX, spec.kcalY, spec.kcalX + 4 * 12, spec.kcalY + 20)
+                    boxes += Box("kcalLbl", spec.kcalLblX, spec.kcalLblY, spec.kcalLblX + 35, spec.kcalLblY + 14)
+                }
+            }
+            for (a in boxes.indices) {
+                for (b in a + 1 until boxes.size) {
+                    val ba = boxes[a]
+                    val bb2 = boxes[b]
+                    val overlaps = ba.x0 < bb2.x1 && ba.x1 > bb2.x0 && ba.y0 < bb2.y1 && ba.y1 > bb2.y0
+                    assertTrue(
+                        "${theme.name} OVERLAP: ${ba.name}(${ba.x0},${ba.y0}..${ba.x1},${ba.y1}) vs ${bb2.name}(${bb2.x0},${bb2.y0}..${bb2.x1},${bb2.y1})",
+                        !overlaps,
+                    )
+                }
+            }
+
+            // Build an actual clean-room N69 binary for this theme!
+            val p = theme.palettes.first()
+            val bin = N69CleanRoomBuilder.buildFromEncodedSprites(
+                engineTemplate = engineTemplate,
+                sprites = makeEncodedSprites(spec.timeW, spec.timeH),
+                faceId = 60 + idx,
+                displayTitle = theme.displayName,
+                inkArgb = p.ink,
+                animArgb = p.inkCore,
+                warnArgb = 0xFFFF6B35.toInt(),
+                layoutSpec = spec,
+                wdayMode = theme.defaultWdayMode,
+                barMode = theme.defaultBarMode,
+                animMode = theme.animMode,
+                customAnimRects = theme.customAnimRects.takeIf { it.size == 5 },
+                blinkColon = spec.showColon,
+                dateDmy = true,
+                hideSteps = !spec.hasStepsArea || theme.defaultHideStepsKcal,
+                hideKcal = !spec.hasStepsArea || theme.defaultHideStepsKcal || spec.singleStepsColumn,
+                hideLeadingZeros = true,
+                hideBattNum = spec.hideBattNum,
+            )
+            assertTrue("${theme.name} N69 binary too small", bin.size > 0x1000)
+            val parsed = N69Watchface.parse("${theme.name}.bin", bin)
+            assertEquals(N69Watchface.Format.N69_CDAB3412, parsed.format)
+            assertEquals((60 + idx).toLong(), parsed.faceId)
+        }
+    }
+
     private fun verifyElf32Abi(elf: ByteArray, expectedPhdrCount: Int) {
         val bb = ByteBuffer.wrap(elf).order(ByteOrder.LITTLE_ENDIAN)
         assertEquals(0x7F.toByte(), elf[0])

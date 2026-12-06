@@ -369,7 +369,9 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         }
         programmaticTextUpdate = true
         swStudioGhosts.isEnabled = theme.supportsGhosts
-        swStudioStepsKcal.isChecked = !theme.defaultHideStepsKcal
+        val hasSteps = theme.layoutSpec.hasStepsArea && customPhoto == null
+        swStudioStepsKcal.visibility = if (hasSteps) View.VISIBLE else View.GONE
+        swStudioStepsKcal.isChecked = hasSteps && !theme.defaultHideStepsKcal
         swStudioLiveArm.visibility = if (theme.isCasioChronoStyle && customPhoto == null) View.VISIBLE else View.GONE
         swStudioAnim.visibility = if (theme.animMode != 0 && customPhoto == null) View.VISIBLE else View.GONE
         if (theme.animMode != 0) {
@@ -538,7 +540,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         // Sync sticky stage metadata & live power badge
         tvStudioActiveTheme.text = if (customPhoto != null) "Foto da Galeria" else selectedTheme.displayName
         tvStudioActivePalette.text = if (customPhoto != null) "255 cores · Doc translúcido" else selectedPalette.displayName
-        tvStudioLayoutTag.text = pack.layoutMode.label
+        tvStudioLayoutTag.text = pack.layoutSpec.label
 
         val isFastTimer = pack.activeAnimMode != 0 ||
             pack.barMode == WatchfaceThemes.BarMode.SEC60 ||
@@ -607,7 +609,8 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         swStudioLiveArm.isChecked = fav.liveArm
         swStudioAnim.isChecked = fav.anim && theme.animMode != 0
         swStudioGhosts.isChecked = fav.ghosts
-        swStudioStepsKcal.isChecked = !theme.defaultHideStepsKcal
+        swStudioStepsKcal.visibility = if (theme.layoutSpec.hasStepsArea && customPhoto == null) View.VISIBLE else View.GONE
+        swStudioStepsKcal.isChecked = theme.layoutSpec.hasStepsArea && !theme.defaultHideStepsKcal
         swStudioGhosts.isEnabled = theme.supportsGhosts
         swStudioLiveArm.visibility = if (theme.isCasioChronoStyle && customPhoto == null) View.VISIBLE else View.GONE
         swStudioAnim.visibility = if (theme.animMode != 0 && customPhoto == null) View.VISIBLE else View.GONE

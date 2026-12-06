@@ -39,6 +39,7 @@ object RetroLcdGenerator {
         val liveInkArgb: Int,
         val animArgb: Int,
         val warnArgb: Int,
+        val layoutSpec: WatchfaceThemes.ThemeLayoutSpec,
         val layoutMode: WatchfaceThemes.LayoutMode,
         val activeAnimMode: Int,
         val wdayMode: WdayMode,
@@ -151,11 +152,10 @@ object RetroLcdGenerator {
         val p = cfg.palette
         val style = cfg.theme.digitStyle
         val isPhoto = cfg.customPhoto != null
-        val layout = if (isPhoto) WatchfaceThemes.LayoutMode.PHOTO_CLEAN else cfg.theme.layoutMode
+        val layoutMode = if (isPhoto) WatchfaceThemes.LayoutMode.PHOTO_CLEAN else cfg.theme.layoutMode
+        val layout = if (isPhoto) WatchfaceThemes.LayoutMode.PHOTO_CLEAN.toSpec() else cfg.theme.layoutSpec
         val activeAnim = if (!isPhoto && cfg.enableAnimation) cfg.theme.animMode else 0
 
-        // Resolve Engine v2 modes: keep Casio ruler ONLY on Casio/instrument themes when Live ARM is ON;
-        // otherwise use zero-cost PT-BR weekday sprite + step/battery bar (1 Hz ultra-eco!).
         val wdayMode = when {
             isPhoto -> WdayMode.PTBR_SPRITE
             !cfg.liveArmMode && cfg.theme.defaultWdayMode == WdayMode.CASIO_RULER -> WdayMode.PTBR_SPRITE
@@ -166,11 +166,11 @@ object RetroLcdGenerator {
             !cfg.liveArmMode && cfg.theme.defaultBarMode == BarMode.SEC60 -> BarMode.BATTERY
             else -> cfg.theme.defaultBarMode
         }
-        val hideSteps = isPhoto || !cfg.showStepsKcal
-        val hideKcal = isPhoto || !cfg.showStepsKcal || layout == WatchfaceThemes.LayoutMode.ASYMMETRIC_EDITORIAL
+        val hideSteps = isPhoto || !layout.hasStepsArea || !cfg.showStepsKcal
+        val hideKcal = isPhoto || !layout.hasStepsArea || !cfg.showStepsKcal || layout.singleStepsColumn
         val hideLeadingZeros = isPhoto || cfg.theme.defaultHideLeadingZeros
         val hideBattNum = layout.hideBattNum
-        val blinkColon = layout.showColon && !isPhoto && (cfg.liveArmMode || barMode == BarMode.SEC60)
+        val blinkColon = layout.showColon && !layout.forceStaticColon && !isPhoto && (cfg.liveArmMode || barMode == BarMode.SEC60)
 
         val frames = LinkedHashMap<String, Bitmap>()
 
@@ -200,7 +200,7 @@ object RetroLcdGenerator {
             cfg.theme != ThemeStyle.NORDIC_MINIMAL &&
             cfg.theme != ThemeStyle.CHRONO_ATELIER &&
             cfg.theme != ThemeStyle.ULTRA_ECO_1HZ
-        val customAnimRects = if (activeAnim == 2 && cfg.theme.customAnimRects.size == 5) {
+        val customAnimRects = if (activeAnim != 0 && cfg.theme.customAnimRects.size == 5) {
             cfg.theme.customAnimRects
         } else {
             null
@@ -208,6 +208,7 @@ object RetroLcdGenerator {
 
         val bg = renderBackground(
             cfg = cfg,
+            layoutMode = layoutMode,
             layout = layout,
             wdayMode = wdayMode,
             barMode = barMode,
@@ -356,14 +357,15 @@ object RetroLcdGenerator {
             }
 
             if (activeAnim == 1) {
-                hp.color = liveBarColor
-                c.drawRect(76f, 166f, 96f, 170f, hp)
-                hp.color = animColor
-                cAlt.drawRect(42f, 136f, 62f, 154f, hp)
-                cAlt.drawRect(110f, 136f, 130f, 154f, hp)
-                hp.color = liveBarColor
-                cAlt.drawRect(44f, 144f, 60f, 148f, hp)
-                cAlt.drawRect(112f, 144f, 128f, 148f, hp)
+                val rects = customAnimRects ?: listOf(
+                    Dial15LiveHook.AnimRect(42, 58, 20, 20, true),
+                    Dial15LiveHook.AnimRect(110, 58, 20, 20, true),
+                    Dial15LiveHook.AnimRect(44, 67, 16, 4, false),
+                    Dial15LiveHook.AnimRect(112, 67, 16, 4, false),
+                    Dial15LiveHook.AnimRect(76, 98, 20, 4, false),
+                )
+                drawRectList(c, rects, intArrayOf(4))
+                drawRectList(cAlt, rects, intArrayOf(0, 1, 2, 3))
             } else if (activeAnim == 2) {
                 val rects = customAnimRects ?: listOf(
                     Dial15LiveHook.AnimRect(54, 134, 10, 8, false),
@@ -384,7 +386,8 @@ object RetroLcdGenerator {
             liveInkArgb = liveBarColor,
             animArgb = animColor,
             warnArgb = warnColor,
-            layoutMode = layout,
+            layoutSpec = layout,
+            layoutMode = layoutMode,
             activeAnimMode = activeAnim,
             wdayMode = wdayMode,
             barMode = barMode,
@@ -399,11 +402,12 @@ object RetroLcdGenerator {
     }
 
     // =========================================================================
-    // 6 Distinct Multi-Layout Background Architectures x 33 Bespoke Themes
+    // Bespoke Theme & Family Background Renderer
     // =========================================================================
     private fun renderBackground(
         cfg: Config,
-        layout: WatchfaceThemes.LayoutMode,
+        layoutMode: WatchfaceThemes.LayoutMode,
+        layout: WatchfaceThemes.ThemeLayoutSpec,
         wdayMode: WdayMode,
         barMode: BarMode,
         hideSteps: Boolean,
@@ -431,7 +435,6 @@ object RetroLcdGenerator {
 
         if (cfg.customPhoto != null) {
             drawCenterCropPhoto(canvas, cfg.customPhoto, 172, 320)
-            // Single sleek translucent frosted dock at bottom (y=204..312) — top 64% of photo 100% unobstructed!
             val grad = Paint().apply {
                 isAntiAlias = true
                 shader = LinearGradient(
@@ -447,28 +450,34 @@ object RetroLcdGenerator {
             paint.style = Paint.Style.FILL
         } else {
             canvas.drawColor(p.bgOuter)
-            when (layout) {
-                WatchfaceThemes.LayoutMode.CLASSIC_SPLIT -> when (theme) {
-                    ThemeStyle.RETRO_LCD -> drawRetroLcdFrame(bmp, canvas, p, cfg)
-                    ThemeStyle.CRT_TERMINAL -> drawCrtTerminalFrame(bmp, canvas, p, cfg)
-                    ThemeStyle.GSHOCK_TACTICAL -> drawGshockFrame(bmp, canvas, p, cfg)
-                    ThemeStyle.VFD_NIXIE -> drawVfdNixieFrame(bmp, canvas, p, cfg)
-                    ThemeStyle.APOLLO_DSKY -> drawApolloDskyFrame(bmp, canvas, p, cfg)
-                    ThemeStyle.RAILWAY_CHRONO -> drawRailwayChronoFrame(bmp, canvas, p, cfg)
-                    ThemeStyle.NORDIC_MINIMAL -> drawNordicMinimalFrame(bmp, canvas, p, cfg)
-                    else -> drawRetroLcdFrame(bmp, canvas, p, cfg)
+            val handledBespoke = MinimalEditorialThemes.drawBackground(bmp, canvas, theme, p, cfg, barMode, hideSteps) ||
+                RetroLcdThemes.drawBackground(bmp, canvas, theme, p, cfg, hideSteps) ||
+                StageArtThemes.drawBackground(bmp, canvas, theme, p, cfg) ||
+                InstrumentTacticalThemes.drawBackground(bmp, canvas, theme, p, cfg, hideSteps)
+            if (!handledBespoke) {
+                when (layoutMode) {
+                    WatchfaceThemes.LayoutMode.CLASSIC_SPLIT -> when (theme) {
+                        ThemeStyle.RETRO_LCD -> drawRetroLcdFrame(bmp, canvas, p, cfg)
+                        ThemeStyle.CRT_TERMINAL -> drawCrtTerminalFrame(bmp, canvas, p, cfg)
+                        ThemeStyle.GSHOCK_TACTICAL -> drawGshockFrame(bmp, canvas, p, cfg)
+                        ThemeStyle.VFD_NIXIE -> drawVfdNixieFrame(bmp, canvas, p, cfg)
+                        ThemeStyle.APOLLO_DSKY -> drawApolloDskyFrame(bmp, canvas, p, cfg)
+                        ThemeStyle.RAILWAY_CHRONO -> drawRailwayChronoFrame(bmp, canvas, p, cfg)
+                        ThemeStyle.NORDIC_MINIMAL -> drawNordicMinimalFrame(bmp, canvas, p, cfg)
+                        else -> drawRetroLcdFrame(bmp, canvas, p, cfg)
+                    }
+                    WatchfaceThemes.LayoutMode.STACKED_BIG -> drawStackedBigFrame(bmp, canvas, theme, p, cfg, hideSteps)
+                    WatchfaceThemes.LayoutMode.TACHOMETER_TOP -> drawTachometerTopFrame(bmp, canvas, theme, p, cfg, hideSteps)
+                    WatchfaceThemes.LayoutMode.CHARACTER_STAGE -> drawCharacterStageFrame(bmp, canvas, theme, p, cfg, hideSteps)
+                    WatchfaceThemes.LayoutMode.ASYMMETRIC_EDITORIAL -> drawAsymmetricEditorialFrame(bmp, canvas, theme, p, cfg, barMode, hideSteps)
+                    WatchfaceThemes.LayoutMode.PHOTO_CLEAN -> Unit
                 }
-                WatchfaceThemes.LayoutMode.STACKED_BIG -> drawStackedBigFrame(bmp, canvas, theme, p, cfg, hideSteps)
-                WatchfaceThemes.LayoutMode.TACHOMETER_TOP -> drawTachometerTopFrame(bmp, canvas, theme, p, cfg, hideSteps)
-                WatchfaceThemes.LayoutMode.CHARACTER_STAGE -> drawCharacterStageFrame(bmp, canvas, theme, p, cfg, hideSteps)
-                WatchfaceThemes.LayoutMode.ASYMMETRIC_EDITORIAL -> drawAsymmetricEditorialFrame(bmp, canvas, theme, p, cfg, barMode, hideSteps)
-                WatchfaceThemes.LayoutMode.PHOTO_CLEAN -> Unit
             }
 
             // Draw Casio ruler OR modern progress bar track & caption
-            drawLiveRowsBackground(bmp, canvas, theme, layout, wdayMode, barMode, p, cfg.showGhosts)
+            drawLiveRowsBackground(bmp, canvas, theme, layoutMode, layout, wdayMode, barMode, p, cfg.showGhosts)
 
-            if (layout == WatchfaceThemes.LayoutMode.CLASSIC_SPLIT) {
+            if (!handledBespoke && layoutMode == WatchfaceThemes.LayoutMode.CLASSIC_SPLIT) {
                 paint.style = Paint.Style.FILL
                 paint.color = p.rule
                 canvas.drawLine(13f, 189f, 159f, 189f, paint)
@@ -546,7 +555,7 @@ object RetroLcdGenerator {
         // Battery '%' sign (only when numeric battery % is shown!)
         if (!hideBattNum) {
             val pctX = (layout.battX[2] + 13).coerceAtMost(164)
-            val pctFont = if (layout == WatchfaceThemes.LayoutMode.ASYMMETRIC_EDITORIAL) FONT_3X5 else FONT_5X7
+            val pctFont = if (layout.compactPctFont) FONT_3X5 else FONT_5X7
             drawPixelText(bmp, "%", pctX, layout.battY + 3, inkColor, pctFont, shadow = if (useDrop) dropColor else null)
         }
 
@@ -557,7 +566,8 @@ object RetroLcdGenerator {
         bmp: Bitmap,
         canvas: Canvas,
         theme: ThemeStyle,
-        layout: WatchfaceThemes.LayoutMode,
+        layoutMode: WatchfaceThemes.LayoutMode,
+        layout: WatchfaceThemes.ThemeLayoutSpec,
         wdayMode: WdayMode,
         barMode: BarMode,
         p: ColorPalette,
@@ -583,8 +593,8 @@ object RetroLcdGenerator {
                 canvas.drawBitmap(ghostSec, layout.secX.toFloat(), layout.secY.toFloat(), null)
                 canvas.drawBitmap(ghostSec, (layout.secX + 11).toFloat(), layout.secY.toFloat(), null)
             }
-        } else if (wdayMode == WdayMode.PTBR_SPRITE && barMode != BarMode.OFF && layout != WatchfaceThemes.LayoutMode.ASYMMETRIC_EDITORIAL) {
-            // Clean non-Casio status caption on right of weekday sprite (e.g. "PASSOS 8K" or "BATERIA · 1HZ")
+        } else if (wdayMode == WdayMode.PTBR_SPRITE && barMode != BarMode.OFF && layout.showBarCaption) {
+            // Clean non-Casio status caption on right of weekday sprite (e.g. "META 8K" or "BAT · 1HZ")
             val tag = when (barMode) {
                 BarMode.STEPS_GOAL -> "META 8K"
                 BarMode.BATTERY -> "BAT · 1HZ"
@@ -600,8 +610,7 @@ object RetroLcdGenerator {
         // Unified Progress Bar unlit track (horizontal OR vertical!)
         if (barMode != BarMode.OFF && layout.barCount > 0) {
             val isHorizontal = layout.barDy == 0
-            val showScale = isHorizontal && barMode == BarMode.SEC60 &&
-                (layout == WatchfaceThemes.LayoutMode.CLASSIC_SPLIT || layout == WatchfaceThemes.LayoutMode.TACHOMETER_TOP)
+            val showScale = isHorizontal && barMode == BarMode.SEC60 && theme == ThemeStyle.RETRO_LCD
             if (showScale) {
                 for ((idx, lbl) in listOf(0 to "0", 3 to "15", 7 to "30", 11 to "45", 14 to "60")) {
                     val bx = layout.barX + idx * layout.barDx + layout.barW / 2
@@ -2007,6 +2016,13 @@ object RetroLcdGenerator {
         drawPixelText(bmp, text, (w - tw) / 2, y0 + 3, ink, FONT_5X7, shadow = drop)
         return bmp
     }
+
+    internal fun measureSmallText(text: String, spacing: Int = 1): Int = textWidth(text, FONT_3X5, spacing)
+    internal fun measureMediumText(text: String, spacing: Int = 1): Int = textWidth(text, FONT_5X7, spacing)
+    internal fun drawSmallText(bmp: Bitmap, text: String, x: Int, y: Int, color: Int, spacing: Int = 1, shadow: Int? = null) =
+        drawPixelText(bmp, text, x, y, color, FONT_3X5, spacing, shadow)
+    internal fun drawMediumText(bmp: Bitmap, text: String, x: Int, y: Int, color: Int, spacing: Int = 1, shadow: Int? = null) =
+        drawPixelText(bmp, text, x, y, color, FONT_5X7, spacing, shadow)
 
     private fun textWidth(text: String, font: Map<Char, List<String>>, spacing: Int = 1): Int {
         if (text.isEmpty()) return 0

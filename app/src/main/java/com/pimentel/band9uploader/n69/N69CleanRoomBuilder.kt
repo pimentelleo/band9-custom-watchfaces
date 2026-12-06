@@ -97,7 +97,7 @@ object N69CleanRoomBuilder {
         stepsGoal: Int = 8000,
     ): ByteArray {
         val engineTemplate = context.assets.open(ENGINE_ASSET_NAME).use { it.readBytes() }
-        val specs = spriteSpecs(pack.layoutMode.timeW, pack.layoutMode.timeH)
+        val specs = spriteSpecs(pack.layoutSpec.timeW, pack.layoutSpec.timeH)
         val encoded = specs.map { spec ->
             val rawBmp = pack.frames[spec.studioFrameKey]
                 ?: error("Sprite ausente no pack do Studio: ${spec.studioFrameKey}")
@@ -123,7 +123,7 @@ object N69CleanRoomBuilder {
             inkArgb = pack.liveInkArgb,
             animArgb = pack.animArgb,
             warnArgb = pack.warnArgb,
-            layout = pack.layoutMode,
+            layoutSpec = pack.layoutSpec,
             wdayMode = pack.wdayMode,
             barMode = pack.barMode,
             animMode = pack.activeAnimMode,
@@ -150,17 +150,18 @@ object N69CleanRoomBuilder {
         animArgb: Int = inkArgb,
         warnArgb: Int = 0xFFEF4444.toInt(),
         layout: WatchfaceThemes.LayoutMode = WatchfaceThemes.LayoutMode.CLASSIC_SPLIT,
+        layoutSpec: WatchfaceThemes.ThemeLayoutSpec = layout.toSpec(),
         wdayMode: WatchfaceThemes.WdayMode = WatchfaceThemes.WdayMode.CASIO_RULER,
         barMode: WatchfaceThemes.BarMode = WatchfaceThemes.BarMode.SEC60,
         animMode: Int = 0,
         customAnimRects: List<Dial15LiveHook.AnimRect>? = null,
-        blinkColon: Boolean = layout.showColon && barMode == WatchfaceThemes.BarMode.SEC60,
+        blinkColon: Boolean = layoutSpec.showColon && !layoutSpec.forceStaticColon && barMode == WatchfaceThemes.BarMode.SEC60,
         dateDmy: Boolean = true,
         hideSteps: Boolean = false,
         hideKcal: Boolean = false,
         hideDate: Boolean = false,
         hideLeadingZeros: Boolean = true,
-        hideBattNum: Boolean = layout.hideBattNum,
+        hideBattNum: Boolean = layoutSpec.hideBattNum,
         hideBattIcon: Boolean = false,
         stepsGoal: Int = 8000,
         versionStamp: String = defaultVersionStamp(),
@@ -182,7 +183,7 @@ object N69CleanRoomBuilder {
             inkArgb = inkArgb,
             animArgb = animArgb,
             warnArgb = warnArgb,
-            layout = layout,
+            layout = layoutSpec,
             wdayMode = wdayMode,
             barMode = barMode,
             animMode = animMode,
@@ -213,7 +214,7 @@ object N69CleanRoomBuilder {
         inkArgb: Int,
         animArgb: Int,
         warnArgb: Int,
-        layout: WatchfaceThemes.LayoutMode,
+        layout: WatchfaceThemes.ThemeLayoutSpec,
         wdayMode: WatchfaceThemes.WdayMode,
         barMode: WatchfaceThemes.BarMode,
         animMode: Int,
@@ -309,8 +310,8 @@ object N69CleanRoomBuilder {
         out[cfgOff + 0x8F] = 0
 
         val rects = when {
+            customAnimRects != null && customAnimRects.size == 5 -> customAnimRects
             animMode == 1 -> POCKET_BOT_RECTS
-            animMode == 2 && customAnimRects != null && customAnimRects.size == 5 -> customAnimRects
             else -> DEFAULT_PET_RECTS
         }
         for (i in 0 until 5) {

@@ -71,6 +71,64 @@ object WatchfaceThemes {
         BATTERY(3, "BAT"),
     }
 
+    /**
+     * Full per-theme geometry specification for Clean-Room ARMv8-M Engine v2 (WFB9 v2).
+     * Allows every single watchface theme to own a 100% bespoke composition with zero
+     * changes to the compiled ARMv8-M binary.
+     */
+    data class ThemeLayoutSpec(
+        val label: String,
+        val timeW: Int,
+        val timeH: Int,
+        val timeX: IntArray,
+        val timeY: IntArray,
+        val showColon: Boolean,
+        val colonX: Int = 0,
+        val colonY0: Int = 0,
+        val colonY1: Int = 0,
+        val colonW: Int = 6,
+        val colonH: Int = 8,
+        val forceStaticColon: Boolean = false,
+        val dateX: IntArray = intArrayOf(14, 24, 40, 50),
+        val dateYArr: IntArray = intArrayOf(293, 293, 293, 293),
+        val battX: IntArray = intArrayOf(89, 99, 109),
+        val battY: Int = 293,
+        val battIconX: Int = 134,
+        val battIconY: Int = 293,
+        val hideBattNum: Boolean = false,
+        val compactPctFont: Boolean = false,
+        val stepsX: Int = 13,
+        val stepsY: Int = 16,
+        val stepsLblX: Int = 18,
+        val stepsLblY: Int = 46,
+        val kcalX: Int = 112,
+        val kcalY: Int = 16,
+        val kcalLblX: Int = 118,
+        val kcalLblY: Int = 46,
+        val singleStepsColumn: Boolean = false,
+        val wdayX: Int = 14,
+        val wdayY: Int = 144,
+        val wdaySpriteX: Int = 16,
+        val wdaySpriteY: Int = 136,
+        val secX: Int = 134,
+        val secY: Int = 134,
+        val ind24X: Int = 102,
+        val ind24Y: Int = 144,
+        val barX: Int = 19,
+        val barY: Int = 168,
+        val barW: Int = 7,
+        val barH: Int = 11,
+        val barDx: Int = 9,
+        val barDy: Int = 0,
+        val barCount: Int = 15,
+        val warnX: Int = 134,
+        val warnY: Int = 309,
+        val warnW: Int = 24,
+        val warnH: Int = 3,
+        val showBarCaption: Boolean = true,
+        val hasStepsArea: Boolean = true,
+    )
+
     enum class LayoutMode(
         val label: String,
         val timeW: Int,
@@ -206,7 +264,27 @@ object WatchfaceThemes {
             wdayX = 12, wdayY = 286, wdaySpriteX = 12, wdaySpriteY = 286,
             barX = 19, barY = 200, barW = 7, barH = 6, barDx = 9, barDy = 0, barCount = 15,
             warnX = 134, warnY = 302, warnW = 24, warnH = 3,
-        ),
+        );
+
+        fun toSpec(): ThemeLayoutSpec = ThemeLayoutSpec(
+            label = label,
+            timeW = timeW, timeH = timeH,
+            timeX = timeX, timeY = timeY,
+            showColon = showColon, colonX = colonX, colonY0 = colonY0, colonY1 = colonY1, colonW = colonW, colonH = colonH,
+            dateX = dateX, dateYArr = dateYArr,
+            battX = battX, battY = battY, battIconX = battIconX, battIconY = battIconY,
+            hideBattNum = hideBattNum,
+            compactPctFont = this == ASYMMETRIC_EDITORIAL,
+            stepsX = stepsX, stepsY = stepsY, stepsLblX = stepsLblX, stepsLblY = stepsLblY,
+            kcalX = kcalX, kcalY = kcalY, kcalLblX = kcalLblX, kcalLblY = kcalLblY,
+            singleStepsColumn = this == ASYMMETRIC_EDITORIAL,
+            wdayX = wdayX, wdayY = wdayY, wdaySpriteX = wdaySpriteX, wdaySpriteY = wdaySpriteY,
+            secX = secX, secY = secY, ind24X = ind24X, ind24Y = ind24Y,
+            barX = barX, barY = barY, barW = barW, barH = barH, barDx = barDx, barDy = barDy, barCount = barCount,
+            warnX = warnX, warnY = warnY, warnW = warnW, warnH = warnH,
+            showBarCaption = this != ASYMMETRIC_EDITORIAL && this != PHOTO_CLEAN,
+            hasStepsArea = this != PHOTO_CLEAN,
+        )
     }
 
     enum class ThemeStyle(
@@ -702,6 +780,14 @@ object WatchfaceThemes {
             layoutMode = LayoutMode.CHARACTER_STAGE,
             animMode = 1,
             supportsGhosts = true,
+            animLabel = "Animação nativa ARM (piscar olhos + sorriso)",
+            customAnimRects = listOf(
+                Dial15LiveHook.AnimRect(42, 58, 20, 20, useAnimColor = true),
+                Dial15LiveHook.AnimRect(110, 58, 20, 20, useAnimColor = true),
+                Dial15LiveHook.AnimRect(44, 67, 16, 4, useAnimColor = false),
+                Dial15LiveHook.AnimRect(112, 67, 16, 4, useAnimColor = false),
+                Dial15LiveHook.AnimRect(76, 98, 20, 4, useAnimColor = false),
+            ),
             palettes = listOf(
                 ColorPalette(
                     id = "bot_mint", displayName = "Menta Retrô",
@@ -798,6 +884,14 @@ object WatchfaceThemes {
             layoutMode = LayoutMode.CHARACTER_STAGE,
             animMode = 2,
             supportsGhosts = true,
+            animLabel = "Animação nativa ARM (pulo do pet + coração)",
+            customAnimRects = listOf(
+                Dial15LiveHook.AnimRect(48, 66, 12, 8, useAnimColor = false),
+                Dial15LiveHook.AnimRect(112, 66, 12, 8, useAnimColor = false),
+                Dial15LiveHook.AnimRect(52, 70, 10, 6, useAnimColor = false),
+                Dial15LiveHook.AnimRect(110, 70, 10, 6, useAnimColor = false),
+                Dial15LiveHook.AnimRect(126, 54, 12, 10, useAnimColor = true),
+            ),
             palettes = listOf(
                 ColorPalette(
                     id = "pet_pink", displayName = "Rosa Chiclete",
@@ -943,13 +1037,13 @@ object WatchfaceThemes {
             animMode = 2,
             supportsGhosts = true,
             animLabel = "Animação nativa ARM (carretéis girando + LED PLAY)",
-            // Mode 2: odd sec shows [0,1,4] (vertical reel spokes + REC/PLAY LED), even sec shows [2,3] (horizontal spokes)
+            // Mode 2: spinning cassette spokes centered at (52, 103) & (120, 103) + REC/PLAY LED on label
             customAnimRects = listOf(
-                Dial15LiveHook.AnimRect(50, 152, 4, 16, useAnimColor = false),
-                Dial15LiveHook.AnimRect(118, 152, 4, 16, useAnimColor = false),
-                Dial15LiveHook.AnimRect(44, 158, 16, 4, useAnimColor = false),
-                Dial15LiveHook.AnimRect(112, 158, 16, 4, useAnimColor = false),
-                Dial15LiveHook.AnimRect(142, 121, 8, 5, useAnimColor = true),
+                Dial15LiveHook.AnimRect(50, 91, 4, 24, useAnimColor = false),
+                Dial15LiveHook.AnimRect(118, 91, 4, 24, useAnimColor = false),
+                Dial15LiveHook.AnimRect(40, 101, 24, 4, useAnimColor = false),
+                Dial15LiveHook.AnimRect(108, 101, 24, 4, useAnimColor = false),
+                Dial15LiveHook.AnimRect(142, 36, 8, 5, useAnimColor = true),
             ),
             palettes = listOf(
                 ColorPalette(
@@ -1048,13 +1142,13 @@ object WatchfaceThemes {
             animMode = 2,
             supportsGhosts = false,
             animLabel = "Animação nativa ARM (estrelas cintilantes + pulso)",
-            // Mode 2: twinkling sky stars [0,1,4] <-> [2,3] above the Outrun sunset horizon
+            // Mode 2: twinkling twilight stars + sun pulse in full-bleed Outrun vista y=0..126
             customAnimRects = listOf(
-                Dial15LiveHook.AnimRect(24, 123, 3, 3, useAnimColor = false),
-                Dial15LiveHook.AnimRect(142, 127, 3, 3, useAnimColor = false),
-                Dial15LiveHook.AnimRect(38, 134, 3, 3, useAnimColor = true),
-                Dial15LiveHook.AnimRect(130, 120, 3, 3, useAnimColor = true),
-                Dial15LiveHook.AnimRect(82, 152, 8, 3, useAnimColor = true),
+                Dial15LiveHook.AnimRect(20, 34, 4, 4, useAnimColor = false),
+                Dial15LiveHook.AnimRect(144, 42, 4, 4, useAnimColor = false),
+                Dial15LiveHook.AnimRect(36, 62, 4, 4, useAnimColor = true),
+                Dial15LiveHook.AnimRect(132, 26, 4, 4, useAnimColor = true),
+                Dial15LiveHook.AnimRect(80, 124, 12, 4, useAnimColor = true),
             ),
             palettes = listOf(
                 ColorPalette(
@@ -1105,13 +1199,13 @@ object WatchfaceThemes {
             animMode = 2,
             supportsGhosts = true,
             animLabel = "Animação nativa ARM (blips do radar + ping central)",
-            // Mode 2: pulsing sonar contacts [0,1,4] <-> [2,3] inside circular radar scope centered at (86, 162)
+            // Mode 2: pulsing sonar contacts inside giant 66px-radius submarine scope centered at (86, 90)
             customAnimRects = listOf(
-                Dial15LiveHook.AnimRect(102, 142, 6, 6, useAnimColor = true),
-                Dial15LiveHook.AnimRect(60, 174, 5, 5, useAnimColor = true),
-                Dial15LiveHook.AnimRect(100, 140, 10, 10, useAnimColor = false),
-                Dial15LiveHook.AnimRect(70, 146, 5, 5, useAnimColor = true),
-                Dial15LiveHook.AnimRect(83, 159, 6, 6, useAnimColor = true),
+                Dial15LiveHook.AnimRect(108, 60, 7, 7, useAnimColor = true),
+                Dial15LiveHook.AnimRect(48, 108, 6, 6, useAnimColor = true),
+                Dial15LiveHook.AnimRect(105, 57, 13, 13, useAnimColor = false),
+                Dial15LiveHook.AnimRect(62, 62, 6, 6, useAnimColor = true),
+                Dial15LiveHook.AnimRect(82, 86, 8, 8, useAnimColor = true),
             ),
             palettes = listOf(
                 ColorPalette(
@@ -1306,13 +1400,13 @@ object WatchfaceThemes {
             animMode = 2,
             supportsGhosts = true,
             animLabel = "Animação nativa ARM (barras do equalizador dançando)",
-            // Mode 2: dancing peak LED blocks across 5 stereo EQ columns inside y=113..211!
+            // Mode 2: dancing peak LED blocks across 5 tall stereo EQ columns at x=18,46,74,102,130
             customAnimRects = listOf(
-                Dial15LiveHook.AnimRect(26, 140, 18, 22, useAnimColor = false),
-                Dial15LiveHook.AnimRect(76, 132, 20, 30, useAnimColor = true),
-                Dial15LiveHook.AnimRect(50, 144, 18, 26, useAnimColor = false),
-                Dial15LiveHook.AnimRect(102, 136, 18, 28, useAnimColor = true),
-                Dial15LiveHook.AnimRect(128, 148, 18, 20, useAnimColor = false),
+                Dial15LiveHook.AnimRect(18, 62, 22, 28, useAnimColor = false),
+                Dial15LiveHook.AnimRect(74, 42, 22, 34, useAnimColor = true),
+                Dial15LiveHook.AnimRect(46, 72, 22, 32, useAnimColor = false),
+                Dial15LiveHook.AnimRect(102, 52, 22, 38, useAnimColor = true),
+                Dial15LiveHook.AnimRect(130, 82, 22, 30, useAnimColor = false),
             ),
             palettes = listOf(
                 ColorPalette(
@@ -1411,13 +1505,13 @@ object WatchfaceThemes {
             animMode = 2,
             supportsGhosts = true,
             animLabel = "Animação nativa ARM (bolhas subindo + nadadeira)",
-            // Mode 2: rising air bubbles [0,1,4] <-> [2,3] inside aquarium stage y=113..211
+            // Mode 2: rising air bubbles + tail flutter inside panoramic aquarium y=6..202
             customAnimRects = listOf(
-                Dial15LiveHook.AnimRect(118, 146, 5, 5, useAnimColor = false),
-                Dial15LiveHook.AnimRect(128, 128, 6, 6, useAnimColor = false),
-                Dial15LiveHook.AnimRect(121, 136, 5, 5, useAnimColor = false),
-                Dial15LiveHook.AnimRect(130, 120, 4, 4, useAnimColor = false),
-                Dial15LiveHook.AnimRect(58, 156, 8, 6, useAnimColor = true),
+                Dial15LiveHook.AnimRect(122, 82, 6, 6, useAnimColor = false),
+                Dial15LiveHook.AnimRect(132, 52, 7, 7, useAnimColor = false),
+                Dial15LiveHook.AnimRect(125, 68, 6, 6, useAnimColor = false),
+                Dial15LiveHook.AnimRect(134, 34, 5, 5, useAnimColor = false),
+                Dial15LiveHook.AnimRect(40, 108, 10, 8, useAnimColor = true),
             ),
             palettes = listOf(
                 ColorPalette(
@@ -1516,13 +1610,13 @@ object WatchfaceThemes {
             animMode = 2,
             supportsGhosts = false,
             animLabel = "Animação nativa ARM (cursores da onda + LED TRIG)",
-            // Mode 2: glowing waveform sample dots [0,1,4] <-> [2,3] tracking the sine curve in y=113..211
+            // Mode 2: glowing waveform sample dots tracking sine curve (y=86 +/- 38) + LED TRIG
             customAnimRects = listOf(
-                Dial15LiveHook.AnimRect(40, 140, 5, 5, useAnimColor = true),
-                Dial15LiveHook.AnimRect(108, 178, 5, 5, useAnimColor = true),
-                Dial15LiveHook.AnimRect(74, 158, 5, 5, useAnimColor = true),
-                Dial15LiveHook.AnimRect(140, 140, 5, 5, useAnimColor = true),
-                Dial15LiveHook.AnimRect(146, 119, 8, 5, useAnimColor = true),
+                Dial15LiveHook.AnimRect(28, 46, 6, 6, useAnimColor = true),
+                Dial15LiveHook.AnimRect(102, 120, 6, 6, useAnimColor = true),
+                Dial15LiveHook.AnimRect(66, 120, 6, 6, useAnimColor = true),
+                Dial15LiveHook.AnimRect(140, 46, 6, 6, useAnimColor = true),
+                Dial15LiveHook.AnimRect(150, 15, 8, 5, useAnimColor = true),
             ),
             palettes = listOf(
                 ColorPalette(
@@ -1573,13 +1667,13 @@ object WatchfaceThemes {
             animMode = 2,
             supportsGhosts = true,
             animLabel = "Animação nativa ARM (satélite em órbita + beacon)",
-            // Mode 2: orbiting satellite pings along elliptical ring around horizon planet in y=113..211
+            // Mode 2: orbiting satellite along elliptical ring around curved planet in y=6..178
             customAnimRects = listOf(
-                Dial15LiveHook.AnimRect(44, 144, 6, 6, useAnimColor = true),
-                Dial15LiveHook.AnimRect(130, 134, 5, 5, useAnimColor = false),
-                Dial15LiveHook.AnimRect(84, 128, 6, 6, useAnimColor = true),
-                Dial15LiveHook.AnimRect(122, 154, 5, 5, useAnimColor = false),
-                Dial15LiveHook.AnimRect(142, 120, 8, 5, useAnimColor = true),
+                Dial15LiveHook.AnimRect(36, 74, 7, 7, useAnimColor = true),
+                Dial15LiveHook.AnimRect(132, 60, 6, 6, useAnimColor = false),
+                Dial15LiveHook.AnimRect(82, 54, 7, 7, useAnimColor = true),
+                Dial15LiveHook.AnimRect(126, 94, 6, 6, useAnimColor = false),
+                Dial15LiveHook.AnimRect(146, 14, 8, 5, useAnimColor = true),
             ),
             palettes = listOf(
                 ColorPalette(
@@ -1867,9 +1961,21 @@ object WatchfaceThemes {
                 this == VFD_NIXIE || this == APOLLO_DSKY ||
                 this == RACING_DASH || this == AVIATION_COCKPIT || this == CYBER_HUD
 
+        /** Bespoke per-theme geometry specification across all 4 family blocks (33/33 themes!). */
+        val layoutSpec: ThemeLayoutSpec
+            get() = MinimalEditorialThemes.specFor(this)
+                ?: RetroLcdThemes.specFor(this)
+                ?: StageArtThemes.specFor(this)
+                ?: InstrumentTacticalThemes.specFor(this)
+                ?: layoutMode.toSpec()
+
         /** True when this theme's default configuration runs on the ultra-low-power 1 Hz engine timer. */
         val isDefaultEco1Hz: Boolean
-            get() = !isCasioChronoStyle && animMode == 0 && !layoutMode.showColon
+            get() {
+                val spec = layoutSpec
+                val fastColon = spec.showColon && !spec.forceStaticColon
+                return !isCasioChronoStyle && animMode == 0 && !fastColon
+            }
 
         /** Primary visual browsing category for Watchface Studio 2.0 gallery filters. */
         val primaryCategory: ThemeCategory
