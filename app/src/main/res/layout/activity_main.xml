@@ -1026,10 +1026,37 @@
                             android:textColor="@color/text_primary"
                             android:textSize="13sp" />
 
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:id="@+id/tvBandCameraHint"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Ativa o app Câmera na pulseira e solicita pareamento Bluetooth HID no Android."
+                                android:textColor="@color/text_secondary"
+                                android:textSize="11sp" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnPairCameraHid"
+                                style="@style/Widget.Band9.Button.Outlined"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="8dp"
+                                android:minHeight="32dp"
+                                android:text="Parear HID"
+                                android:textSize="11sp"
+                                android:visibility="gone" />
+                        </LinearLayout>
+
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
+                            android:layout_marginTop="6dp"
                             android:text="✓ Emojis nativos Xiaomi (88 ícones) nas notificações e silenciar celular pela pulseira ativos automaticamente."
                             android:textColor="@color/text_secondary"
                             android:textSize="11sp" />

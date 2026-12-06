@@ -21,17 +21,17 @@ object InstrumentTacticalThemes {
             label = "Cyber HUD 2077",
             timeW = 46, timeH = 80,
             timeX = intArrayOf(10, 60, 10, 60),
-            timeY = intArrayOf(22, 22, 112, 112),
+            timeY = intArrayOf(16, 16, 104, 104),
             showColon = false,
-            dateX = intArrayOf(14, 24, 40, 50),
+            dateX = intArrayOf(16, 26, 42, 52),
             dateYArr = intArrayOf(294, 294, 294, 294),
             battX = intArrayOf(89, 99, 109), battY = 294,
             battIconX = 134, battIconY = 294,
-            stepsX = 13, stepsY = 236, stepsLblX = 18, stepsLblY = 266,
-            kcalX = 112, kcalY = 236, kcalLblX = 118, kcalLblY = 266,
-            wdayX = 14, wdayY = 220, wdaySpriteX = 16, wdaySpriteY = 208,
-            secX = 130, secY = 38, ind24X = 102, ind24Y = 220,
-            barX = 134, barY = 186, barW = 18, barH = 7, barDx = 0, barDy = -10, barCount = 12,
+            stepsX = 14, stepsY = 238, stepsLblX = 19, stepsLblY = 268,
+            kcalX = 112, kcalY = 238, kcalLblX = 118, kcalLblY = 268,
+            wdayX = 16, wdayY = 227, wdaySpriteX = 16, wdaySpriteY = 216,
+            secX = 130, secY = 30, ind24X = 104, ind24Y = 227,
+            barX = 134, barY = 178, barW = 18, barH = 7, barDx = 0, barDy = -10, barCount = 12,
             warnX = 134, warnY = 310, warnW = 24, warnH = 3,
             showBarCaption = false,
         )
@@ -135,24 +135,26 @@ object InstrumentTacticalThemes {
                 for (gx in 12..160 step 16) canvas.drawLine(gx.toFloat(), 4f, gx.toFloat(), 316f, paint)
                 for (gy in 12..308 step 16) canvas.drawLine(4f, gy.toFloat(), 168f, gy.toFloat(), paint)
 
-                // Top-left angular cut-corner clock pod (x=6..114, y=14..198)
+                // Top-left angular cut-corner clock pod (x=6..114, y=10..190)
                 paint.color = p.panelBase
-                canvas.drawRect(6f, 14f, 114f, 198f, paint)
-                drawCornerBrackets(canvas, 6f, 14f, 114f, 198f, 12f, p.panelBorder)
-                paint.color = p.accentPrimary; canvas.drawRect(6f, 14f, 10f, 62f, paint)
-                paint.color = p.rule; canvas.drawLine(14f, 106f, 106f, 106f, paint)
+                canvas.drawRect(6f, 10f, 114f, 190f, paint)
+                drawCornerBrackets(canvas, 6f, 10f, 114f, 190f, 12f, p.panelBorder)
+                paint.color = p.accentPrimary; canvas.drawRect(6f, 10f, 10f, 58f, paint)
+                paint.color = p.rule; canvas.drawLine(14f, 100f, 106f, 100f, paint)
 
-                // Right vertical telemetry rail (x=120..166, y=14..198)
+                // Right vertical telemetry rail (x=120..166, y=10..190)
                 paint.color = p.panelBase
-                canvas.drawRect(120f, 14f, 166f, 198f, paint)
-                drawCornerBrackets(canvas, 120f, 14f, 166f, 198f, 8f, p.accentSecondary)
-                RetroLcdGenerator.drawSmallText(bmp, "SEC", 134, 24, p.accentPrimary)
+                canvas.drawRect(120f, 10f, 166f, 190f, paint)
+                drawCornerBrackets(canvas, 120f, 10f, 166f, 190f, 8f, p.accentSecondary)
+                RetroLcdGenerator.drawSmallText(bmp, "SEC", 134, 18, p.accentPrimary)
 
-                // Lower Breach-Protocol Deck (y=206..314)
+                // Dedicated gutter strip between upper pods (y=190) and lower deck (y=206)
+                RetroLcdGenerator.drawSmallText(bmp, cleanTitle, 14, 195, p.accentSecondary)
+
+                // Lower Breach-Protocol Deck (y=206..314) — symmetric margins for weekday ruler, steps & footer
                 paint.color = p.panelBase
                 canvas.drawRect(6f, 206f, 166f, 314f, paint)
                 drawCornerBrackets(canvas, 6f, 206f, 166f, 314f, 10f, p.panelBorder)
-                RetroLcdGenerator.drawSmallText(bmp, cleanTitle, 14, 196, p.accentSecondary)
                 paint.color = p.rule
                 if (!hideSteps) canvas.drawLine(92f, 238f, 92f, 282f, paint)
                 canvas.drawLine(12f, 287f, 160f, 287f, paint)
@@ -191,7 +193,7 @@ object InstrumentTacticalThemes {
                 paint.strokeWidth = 1f; paint.style = Paint.Style.FILL
                 RetroLcdGenerator.drawSmallText(bmp, "HDG 360", 14, 14, p.ink)
                 RetroLcdGenerator.drawSmallText(bmp, "FL340", 132, 14, p.accentSecondary)
-                RetroLcdGenerator.drawSmallText(bmp, cleanTitle, 14, 114, p.bannerText)
+                RetroLcdGenerator.drawSmallText(bmp, cleanTitle, 14, 114, p.ink)
 
                 // Center MFD Digital Clock Frame (y=132..220)
                 paint.color = p.panelBase
@@ -238,7 +240,9 @@ object InstrumentTacticalThemes {
                 }
                 paint.color = p.accentPrimary; canvas.drawRect(6f, 177f, 166f, 180f, paint)
                 val tw = RetroLcdGenerator.measureMediumText(cleanTitle, 2)
-                RetroLcdGenerator.drawMediumText(bmp, cleanTitle, (172 - tw) / 2, 163, p.bannerText, 2)
+                paint.color = p.panelBase
+                canvas.drawRect((86 - tw / 2 - 6).toFloat(), 160f, (86 + tw / 2 + 6).toFloat(), 174f, paint)
+                RetroLcdGenerator.drawMediumText(bmp, cleanTitle, (172 - tw) / 2, 163, p.ink, 2)
 
                 // Lower Lap & Pit-Board Telemetry (y=186..314)
                 paint.color = p.panelBase
@@ -263,7 +267,7 @@ object InstrumentTacticalThemes {
                 paint.strokeWidth = 1f; paint.style = Paint.Style.FILL
                 // Chamber badge block on left + glowing dual portals on right
                 paint.color = p.accentPrimary; canvas.drawRect(14f, 14f, 18f, 56f, paint)
-                RetroLcdGenerator.drawMediumText(bmp, cleanTitle, 24, 18, p.bannerText, 1)
+                RetroLcdGenerator.drawMediumText(bmp, cleanTitle, 24, 18, p.ink, 1)
                 RetroLcdGenerator.drawSmallText(bmp, cleanSub.take(15), 24, 34, p.accentSecondary)
                 RetroLcdGenerator.drawSmallText(bmp, "CHAMBER 09/19", 24, 46, p.rule)
                 // Glowing twin portal ovals on top-right

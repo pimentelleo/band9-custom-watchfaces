@@ -90,6 +90,7 @@ class Band9BleClient(
     companion object {
         private const val TAG = "Band9Ble"
         val SERVICE_UUID: UUID = UUID.fromString("0000fe95-0000-1000-8000-00805f9b34fb")
+        val HID_SERVICE_UUID: UUID = UUID.fromString("00001812-0000-1000-8000-00805f9b34fb")
         val RX_UUID: UUID = UUID.fromString("0000005e-0000-1000-8000-00805f9b34fb")
         val TX_UUID: UUID = UUID.fromString("0000005f-0000-1000-8000-00805f9b34fb")
         val CCCD_UUID: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
@@ -180,6 +181,43 @@ class Band9BleClient(
     @Volatile
     var isAuthenticated = false
         private set
+
+    @Volatile
+    var hasHidGattService = false
+        private set
+
+    fun currentBondState(): Int {
+        return try {
+            val mac = targetMac ?: return BluetoothDevice.BOND_NONE
+            bluetoothAdapter?.getRemoteDevice(mac)?.bondState ?: BluetoothDevice.BOND_NONE
+        } catch (_: Exception) {
+            BluetoothDevice.BOND_NONE
+        }
+    }
+
+    fun requestBluetoothBondForHid(): Boolean {
+        return try {
+            val mac = targetMac ?: return false
+            val dev = bluetoothAdapter?.getRemoteDevice(mac) ?: return false
+            when (dev.bondState) {
+                BluetoothDevice.BOND_BONDED -> {
+                    log("Bluetooth HID: pulseira já está pareada no Android ✓")
+                    true
+                }
+                BluetoothDevice.BOND_BONDING -> {
+                    log("Bluetooth HID: pareamento já está em andamento...")
+                    true
+                }
+                else -> {
+                    log("Bluetooth HID: solicitando pareamento Android (aceite o pop-up de parear para a câmera disparar)...")
+                    dev.createBond()
+                }
+            }
+        } catch (e: Exception) {
+            log("Aviso pareamento Bluetooth HID: ${e.message}")
+            false
+        }
+    }
     private var mtuHandled = false
     private val balancedPriorityRunnable = Runnable {
         if (isAuthenticated && pendingUploadBytes == null) {
@@ -579,7 +617,12 @@ class Band9BleClient(
     fun setCameraRemote(enabled: Boolean) =
         sendIfReady(if (enabled) "Ativando obturador remoto de câmera (HID)..." else "Desativando câmera remota (HID)...") {
             sendEncryptedProto(XiaomiProto.buildSetCameraRemote(enabled))
-            bleHandler.postDelayed({ if (isAuthenticated) sendEncryptedProto(XiaomiProto.buildGetCameraRemote()) }, 500L)
+            if (enabled) {
+                bleHandler.postDelayed({
+                    requestBluetoothBondForHid()
+                }, 400L)
+            }
+            bleHandler.postDelayed({ if (isAuthenticated) sendEncryptedProto(XiaomiProto.buildGetCameraRemote()) }, 900L)
         }
 
     fun sendPhoneSilentMode(muted: Boolean) = sendIfReady(null) {
@@ -876,6 +919,7 @@ class Band9BleClient(
                     return@post
                 }
                 val service = g.getService(SERVICE_UUID)
+                hasHidGattService = g.getService(HID_SERVICE_UUID) != null
                 rxChar = service?.getCharacteristic(RX_UUID)
                 txChar = service?.getCharacteristic(TX_UUID)
                 if (rxChar == null || txChar == null) {
@@ -1108,6 +1152,8 @@ class Band9BleClient(
             }
 
             is XiaomiProto.IncomingCommand.CameraRemoteReply -> {
+                val bonded = currentBondState() == BluetoothDevice.BOND_BONDED
+                log("Câmera remota na pulseira: ${if (cmd.enabled) "ATIVA" else "DESATIVADA"} (Bond HID=${if (bonded) "SIM" else "NÃO"}, GATT 0x1812=${if (hasHidGattService) "SIM" else "NÃO"})")
                 mainHandler.post { listener.onCameraRemoteUpdated(cmd.enabled) }
             }
 
@@ -1207,7 +1253,11 @@ class Band9BleClient(
             }
 
             is XiaomiProto.IncomingCommand.Unknown -> {
-                if (isDebuggable) Log.d(TAG, "Unhandled packet type=${cmd.type} subtype=${cmd.subtype} err=${cmd.errorCode}")
+                if (cmd.type == XiaomiProto.TYPE_SYSTEM && cmd.subtype in intArrayOf(7, 8, 90, 91)) {
+                    log("System reply type=${cmd.type} sub=${cmd.subtype} err=${cmd.errorCode}")
+                } else if (isDebuggable) {
+                    Log.d(TAG, "Unhandled packet type=${cmd.type} subtype=${cmd.subtype} err=${cmd.errorCode}")
+                }
             }
         }
     }

@@ -228,8 +228,8 @@ object MinimalEditorialThemes {
                 // 1925 Gatsby Stepped Cathedral Arch: gilded top cartouche, twin recessed flutes, Deco diamond & plinth
                 paint.style = Paint.Style.FILL; paint.color = p.panelBase
                 canvas.drawRect(4f, 4f, 168f, 316f, paint)
-                // Stepped cathedral arch top header (y=8..44)
-                paint.color = p.bannerBg
+                // Stepped cathedral arch top header (y=8..44) — uses panelAlt so p.ink date/wday/battery stay crisp on ALL palettes!
+                paint.color = p.panelAlt
                 canvas.drawRect(8f, 12f, 164f, 44f, paint)
                 paint.style = Paint.Style.STROKE; paint.strokeWidth = 1.5f; paint.color = p.panelBorder
                 canvas.drawRect(6f, 6f, 166f, 314f, paint)
@@ -258,7 +258,7 @@ object MinimalEditorialThemes {
                     canvas.drawLine(92f, 260f, 92f, 304f, paint)
                 } else {
                     val tw = RetroLcdGenerator.measureSmallText(cleanTitle)
-                    RetroLcdGenerator.drawSmallText(bmp, cleanTitle, (172 - tw) / 2, 268, p.bannerText)
+                    RetroLcdGenerator.drawSmallText(bmp, cleanTitle, (172 - tw) / 2, 268, p.ink)
                     val sw = RetroLcdGenerator.measureSmallText(cleanSub)
                     RetroLcdGenerator.drawSmallText(bmp, cleanSub, (172 - sw) / 2, 284, p.accentSecondary)
                 }
@@ -303,7 +303,7 @@ object MinimalEditorialThemes {
                     canvas.drawLine(92f, 260f, 92f, 304f, paint)
                 } else {
                     val tw = RetroLcdGenerator.measureSmallText(cleanTitle)
-                    RetroLcdGenerator.drawSmallText(bmp, cleanTitle, (172 - tw) / 2, 268, p.bannerText)
+                    RetroLcdGenerator.drawSmallText(bmp, cleanTitle, (172 - tw) / 2, 268, p.ink)
                     paint.color = p.accentPrimary
                     canvas.drawRect(66f, 282f, 106f, 285f, paint)
                 }
@@ -349,11 +349,16 @@ object MinimalEditorialThemes {
                 canvas.drawRoundRect(RectF(4f, 4f, 168f, 316f), 18f, 18f, paint)
                 paint.strokeWidth = 1f
 
-                // Top engraved station status header (y=8..54)
-                paint.style = Paint.Style.FILL; paint.color = p.bannerBg
+                // Top engraved station status header (y=10..52) — uses panelAlt so p.ink date & battery icon stay crisp on light & dark palettes!
+                paint.style = Paint.Style.FILL; paint.color = p.panelAlt
                 canvas.drawRoundRect(RectF(10f, 10f, 162f, 52f), 8f, 8f, paint)
+                paint.color = p.accentPrimary
+                canvas.drawRect(14f, 10f, 158f, 13f, paint)
+                paint.style = Paint.Style.STROKE; paint.strokeWidth = 1.2f; paint.color = p.panelBorder
+                canvas.drawRoundRect(RectF(10f, 10f, 162f, 52f), 8f, 8f, paint)
+                paint.strokeWidth = 1f; paint.style = Paint.Style.FILL
                 val sw = RetroLcdGenerator.measureSmallText(cleanSub)
-                RetroLcdGenerator.drawSmallText(bmp, cleanSub, (172 - sw) / 2, 38, p.accentSecondary)
+                RetroLcdGenerator.drawSmallText(bmp, cleanSub, (172 - sw) / 2, 39, p.accentSecondary)
 
                 // Center Wide Railway Dial (y=60..198) with 4-sided minute-track ticks & brass corner rivets
                 paint.color = p.panelAlt

@@ -181,6 +181,16 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
                         BluetoothAdapter.STATE_OFF -> bleClient.onBluetoothDisabled()
                     }
                 }
+                android.bluetooth.BluetoothDevice.ACTION_BOND_STATE_CHANGED -> {
+                    val state = intent.getIntExtra(
+                        android.bluetooth.BluetoothDevice.EXTRA_BOND_STATE,
+                        android.bluetooth.BluetoothDevice.BOND_NONE,
+                    )
+                    if (state == android.bluetooth.BluetoothDevice.BOND_BONDED) {
+                        onLog("Pareamento Bluetooth HID concluído ✓ — abra a câmera do celular e teste o disparo na pulseira!")
+                    }
+                    notifyUiState()
+                }
             }
         }
     }
@@ -231,6 +241,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
             addAction(Intent.ACTION_TIMEZONE_CHANGED)
             addAction(Intent.ACTION_TIME_CHANGED)
             addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
+            addAction(android.bluetooth.BluetoothDevice.ACTION_BOND_STATE_CHANGED)
         }
         ContextCompat.registerReceiver(this, systemReceiver, filter, ContextCompat.RECEIVER_EXPORTED)
         receiversRegistered = true

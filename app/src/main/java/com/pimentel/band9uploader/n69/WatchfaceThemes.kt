@@ -1560,7 +1560,7 @@ object WatchfaceThemes {
             digitStyle = DigitStyle.BOLD_SPORT,
             layoutMode = LayoutMode.STACKED_BIG,
             animMode = 0,
-            supportsGhosts = true,
+            supportsGhosts = false,
             palettes = listOf(
                 ColorPalette(
                     id = "rail_grand", displayName = "Grand Central",

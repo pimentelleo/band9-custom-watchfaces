@@ -583,9 +583,11 @@ object RetroLcdThemes {
                 // Dynamic Comic-Book Diagonal Action Panels with Halftone Bursts & Speech Caption!
                 paint.style = Paint.Style.FILL; paint.color = p.bgOuter
                 canvas.drawRect(0f, 0f, 172f, 320f, paint)
-                // Top comic caption box (y=6..36)
-                paint.color = p.bannerBg
+                // Top comic caption box (y=6..36) — uses panelAlt so p.ink date/wday/battery stay sharp on light comic paper!
+                paint.color = p.panelAlt
                 canvas.drawRect(6f, 6f, 166f, 36f, paint)
+                paint.color = p.accentPrimary
+                canvas.drawRect(6f, 6f, 12f, 36f, paint)
                 // Main action stage (y=42..226) split diagonally by a bold black comic gutter!
                 paint.color = p.panelBase
                 canvas.drawRect(6f, 42f, 166f, 226f, paint)

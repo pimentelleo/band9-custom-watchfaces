@@ -300,6 +300,23 @@ class N69CleanRoomBuilderTest {
             }
 
             // Build an actual clean-room N69 binary for this theme!
+            for (pal in theme.palettes) {
+                fun relLum(argb: Int): Double {
+                    fun ch(v: Int): Double {
+                        val s = v / 255.0
+                        return if (s <= 0.03928) s / 12.92 else Math.pow((s + 0.055) / 1.055, 2.4)
+                    }
+                    return 0.2126 * ch((argb ushr 16) and 0xFF) + 0.7152 * ch((argb ushr 8) and 0xFF) + 0.0722 * ch(argb and 0xFF)
+                }
+                fun contrast(c1: Int, c2: Int): Double {
+                    val l1 = relLum(c1); val l2 = relLum(c2)
+                    return (maxOf(l1, l2) + 0.05) / (minOf(l1, l2) + 0.05)
+                }
+                val cBase = contrast(pal.ink, pal.panelBase)
+                val cAlt = contrast(pal.ink, pal.panelAlt)
+                assertTrue("${theme.name}/${pal.id}: low ink vs panelBase contrast ($cBase)", cBase >= 2.5)
+                assertTrue("${theme.name}/${pal.id}: low ink vs panelAlt contrast ($cAlt)", cAlt >= 2.2)
+            }
             val p = theme.palettes.first()
             val bin = N69CleanRoomBuilder.buildFromEncodedSprites(
                 engineTemplate = engineTemplate,

@@ -121,6 +121,8 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
     private lateinit var tvBandDndSummary: TextView
     private lateinit var btnEditBandDnd: MaterialButton
     private lateinit var swBandCameraRemote: MaterialSwitch
+    private lateinit var tvBandCameraHint: TextView
+    private lateinit var btnPairCameraHid: MaterialButton
     private lateinit var tvBandHrSummary: TextView
     private lateinit var btnEditBandHr: MaterialButton
     private lateinit var tvBandSpo2Summary: TextView
@@ -377,6 +379,8 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         tvBandDndSummary = findViewById(R.id.tvBandDndSummary)
         btnEditBandDnd = findViewById(R.id.btnEditBandDnd)
         swBandCameraRemote = findViewById(R.id.swBandCameraRemote)
+        tvBandCameraHint = findViewById(R.id.tvBandCameraHint)
+        btnPairCameraHid = findViewById(R.id.btnPairCameraHid)
         tvBandHrSummary = findViewById(R.id.tvBandHrSummary)
         btnEditBandHr = findViewById(R.id.btnEditBandHr)
         tvBandSpo2Summary = findViewById(R.id.tvBandSpo2Summary)
@@ -626,6 +630,11 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         swBandCameraRemote.setOnCheckedChangeListener { _, checked ->
             if (hydratingBandSwitches) return@setOnCheckedChangeListener
             service?.bleClient?.setCameraRemote(checked)
+        }
+        btnPairCameraHid.setOnClickListener {
+            val svc = service ?: return@setOnClickListener
+            val started = svc.bleClient.requestBluetoothBondForHid()
+            toast(if (started) "Solicitando pareamento Bluetooth HID..." else "Conecte na pulseira primeiro.")
         }
         btnEditBandHr.setOnClickListener {
             val svc = service ?: return@setOnClickListener
@@ -1201,6 +1210,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         btnEditBandWrist.isEnabled = ready
         btnEditBandDnd.isEnabled = ready
         swBandCameraRemote.isEnabled = ready
+        btnPairCameraHid.isEnabled = ready
         btnEditBandHr.isEnabled = ready
         btnEditBandSpo2.isEnabled = ready
         swBandStress.isEnabled = ready
@@ -1297,6 +1307,15 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         } finally {
             hydratingBandSwitches = false
         }
+
+        val camEnabled = s?.cameraRemoteEnabled == true
+        val bonded = s?.bleClient?.currentBondState() == android.bluetooth.BluetoothDevice.BOND_BONDED
+        tvBandCameraHint.text = when {
+            !camEnabled -> "Ativa o app Câmera na pulseira e solicita pareamento Bluetooth HID no Android."
+            bonded -> "✓ Pareada via Bluetooth HID — abra a câmera do celular e toque na pulseira (confira 'Dispositivo de entrada' no Bluetooth se não disparar)."
+            else -> "⚠ Falta parear Bluetooth HID no Android para o botão de disparo funcionar."
+        }
+        btnPairCameraHid.visibility = if (camEnabled && !bonded) View.VISIBLE else View.GONE
     }
 
     private fun renderWatchfaces(items: List<XiaomiProto.InstalledWatchface>) {
