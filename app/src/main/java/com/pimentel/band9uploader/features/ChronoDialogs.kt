@@ -1,20 +1,16 @@
 package com.pimentel.band9uploader.features
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
-import android.os.SystemClock
 import android.view.LayoutInflater
-import android.view.MotionEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -22,13 +18,11 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.timepicker.MaterialTimePicker
 import com.google.android.material.timepicker.TimeFormat
 import com.pimentel.band9uploader.R
 import com.pimentel.band9uploader.protocol.Band9BleClient
-import com.pimentel.band9uploader.protocol.XiaomiProto
 import java.util.Locale
 
 /**
@@ -371,250 +365,5 @@ object ChronoDialogs {
             dialog.dismiss()
         }
         dialog.show()
-    }
-
-    private data class VibrationPreset(
-        val name: String,
-        val segments: List<XiaomiProto.VibrationSegment>,
-    )
-
-    private val VIBRATION_PRESETS = listOf(
-        VibrationPreset(
-            "Pulso Rápido",
-            listOf(XiaomiProto.VibrationSegment(true, 130, 85)),
-        ),
-        VibrationPreset(
-            "Duplo Curto",
-            listOf(
-                XiaomiProto.VibrationSegment(true, 120, 85),
-                XiaomiProto.VibrationSegment(false, 100, 0),
-                XiaomiProto.VibrationSegment(true, 120, 85),
-            ),
-        ),
-        VibrationPreset(
-            "Triplo Alerta",
-            listOf(
-                XiaomiProto.VibrationSegment(true, 100, 90),
-                XiaomiProto.VibrationSegment(false, 80, 0),
-                XiaomiProto.VibrationSegment(true, 100, 90),
-                XiaomiProto.VibrationSegment(false, 80, 0),
-                XiaomiProto.VibrationSegment(true, 100, 90),
-            ),
-        ),
-        VibrationPreset(
-            "Batida Cardíaca",
-            listOf(
-                XiaomiProto.VibrationSegment(true, 120, 75),
-                XiaomiProto.VibrationSegment(false, 110, 0),
-                XiaomiProto.VibrationSegment(true, 260, 100),
-                XiaomiProto.VibrationSegment(false, 420, 0),
-                XiaomiProto.VibrationSegment(true, 120, 75),
-                XiaomiProto.VibrationSegment(false, 110, 0),
-                XiaomiProto.VibrationSegment(true, 260, 100),
-            ),
-        ),
-        VibrationPreset(
-            "Longo Forte",
-            listOf(
-                XiaomiProto.VibrationSegment(true, 550, 100),
-                XiaomiProto.VibrationSegment(false, 220, 0),
-                XiaomiProto.VibrationSegment(true, 550, 100),
-            ),
-        ),
-        VibrationPreset(
-            "SOS Morse",
-            listOf(
-                XiaomiProto.VibrationSegment(true, 90, 90),
-                XiaomiProto.VibrationSegment(false, 80, 0),
-                XiaomiProto.VibrationSegment(true, 90, 90),
-                XiaomiProto.VibrationSegment(false, 80, 0),
-                XiaomiProto.VibrationSegment(true, 90, 90),
-                XiaomiProto.VibrationSegment(false, 200, 0),
-                XiaomiProto.VibrationSegment(true, 280, 100),
-                XiaomiProto.VibrationSegment(false, 120, 0),
-                XiaomiProto.VibrationSegment(true, 280, 100),
-                XiaomiProto.VibrationSegment(false, 120, 0),
-                XiaomiProto.VibrationSegment(true, 280, 100),
-            ),
-        ),
-    )
-
-    @SuppressLint("ClickableViewAccessibility")
-    fun showVibrationEditor(
-        context: Context,
-        onTest: (List<XiaomiProto.VibrationSegment>) -> Unit,
-        onSave: (name: String, categoryType: Int, segments: List<XiaomiProto.VibrationSegment>, applyNow: Boolean) -> Unit,
-    ) {
-        val view = LayoutInflater.from(context).inflate(R.layout.dialog_vibration_editor, null)
-        val chipGroupCat = view.findViewById<ChipGroup>(R.id.chipGroupVibCategory)
-        val etName = view.findViewById<TextInputEditText>(R.id.etVibName)
-        val chipGroupPresets = view.findViewById<ChipGroup>(R.id.chipGroupVibPresets)
-        val btnTapPad = view.findViewById<MaterialButton>(R.id.btnVibTapPad)
-        val btnClearRec = view.findViewById<MaterialButton>(R.id.btnVibClearRec)
-        val tvSummary = view.findViewById<TextView>(R.id.tvVibPatternSummary)
-        val swApplyNow = view.findViewById<MaterialSwitch>(R.id.swVibApplyNow)
-        val btnTest = view.findViewById<MaterialButton>(R.id.btnVibTestWrist)
-        val btnCancel = view.findViewById<MaterialButton>(R.id.btnVibCancel)
-        val btnSave = view.findViewById<MaterialButton>(R.id.btnVibSave)
-
-        val segments = mutableListOf<XiaomiProto.VibrationSegment>()
-        segments.addAll(VIBRATION_PRESETS[1].segments) // Default: Duplo Curto
-        var recordingStarted = false
-        var pressDownMs = 0L
-        var lastReleaseMs = 0L
-
-        fun updateSummary() {
-            if (segments.isEmpty()) {
-                tvSummary.text = "Toque e segure no botão acima ou escolha um ritmo pronto."
-                return
-            }
-            val totalMs = segments.sumOf { it.durationMs }
-            val parts = segments.joinToString(" · ") { seg ->
-                if (seg.vibrate) "⚡${seg.durationMs}ms" else "⏸${seg.durationMs}ms"
-            }
-            tvSummary.text = "${segments.size} passos (${totalMs}ms)\n$parts"
-        }
-
-        VIBRATION_PRESETS.forEachIndexed { idx, preset ->
-            val chip = Chip(context).apply {
-                text = preset.name
-                isCheckable = true
-                isChecked = idx == 1
-                setOnClickListener {
-                    recordingStarted = false
-                    segments.clear()
-                    segments.addAll(preset.segments)
-                    etName.setText(preset.name)
-                    updateSummary()
-                }
-            }
-            chipGroupPresets.addView(chip)
-        }
-
-        btnTapPad.setOnTouchListener { v, ev ->
-            val now = SystemClock.elapsedRealtime()
-            when (ev.action) {
-                MotionEvent.ACTION_DOWN -> {
-                    if (!recordingStarted) {
-                        recordingStarted = true
-                        segments.clear()
-                        lastReleaseMs = 0L
-                        chipGroupPresets.clearCheck()
-                    } else if (lastReleaseMs > 0L && segments.size < 18) {
-                        val gap = (now - lastReleaseMs).toInt().coerceIn(50, 2000)
-                        segments.add(XiaomiProto.VibrationSegment(false, gap, 0))
-                    }
-                    pressDownMs = now
-                    btnTapPad.text = "⚡ Vibrando..."
-                    v.isPressed = true
-                    true
-                }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    if (pressDownMs > 0L && segments.size < 20) {
-                        val dur = (now - pressDownMs).toInt().coerceIn(60, 2000)
-                        segments.add(XiaomiProto.VibrationSegment(true, dur, 90))
-                        lastReleaseMs = now
-                    }
-                    pressDownMs = 0L
-                    btnTapPad.text = "Segure para vibrar (gravar)"
-                    v.isPressed = false
-                    updateSummary()
-                    true
-                }
-                else -> false
-            }
-        }
-
-        btnClearRec.setOnClickListener {
-            recordingStarted = false
-            pressDownMs = 0L
-            lastReleaseMs = 0L
-            segments.clear()
-            chipGroupPresets.clearCheck()
-            updateSummary()
-        }
-
-        updateSummary()
-
-        val dialog = MaterialAlertDialogBuilder(context, R.style.ThemeOverlay_Band9_Dialog)
-            .setView(view)
-            .create()
-        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-
-        btnTest.setOnClickListener {
-            if (segments.none { it.vibrate }) {
-                Toast.makeText(context, "Grave ou escolha um ritmo primeiro.", Toast.LENGTH_SHORT).show()
-                return@setOnClickListener
-            }
-            onTest(segments.toList())
-        }
-        btnCancel.setOnClickListener { dialog.dismiss() }
-        btnSave.setOnClickListener {
-            if (segments.none { it.vibrate }) {
-                Toast.makeText(context, "Grave ou escolha um ritmo primeiro.", Toast.LENGTH_SHORT).show()
-                return@setOnClickListener
-            }
-            val cat = when (chipGroupCat.checkedChipId) {
-                R.id.chipVibCall -> XiaomiProto.VIB_TYPE_CALL
-                R.id.chipVibAlarm -> XiaomiProto.VIB_TYPE_ALARM
-                R.id.chipVibEvent -> XiaomiProto.VIB_TYPE_EVENT
-                R.id.chipVibSms -> XiaomiProto.VIB_TYPE_SMS
-                else -> XiaomiProto.VIB_TYPE_NOTIFICATION
-            }
-            val name = etName.text?.toString()?.trim().orEmpty().ifBlank { "Custom" }
-            onSave(name, cat, segments.toList(), swApplyNow.isChecked)
-            dialog.dismiss()
-        }
-        dialog.show()
-    }
-
-    fun showVibrationAssignPicker(
-        context: Context,
-        categoryType: Int,
-        currentPresetId: Int,
-        customPatterns: List<XiaomiProto.CustomVibrationPattern>,
-        onChoose: (presetId: Int) -> Unit,
-    ) {
-        val view = LayoutInflater.from(context).inflate(R.layout.dialog_city_picker, null)
-        // Reuse the clean Chrono Atelier list-picker shell
-        val container = view.findViewById<LinearLayout>(R.id.containerCities)
-        val btnClose = view.findViewById<MaterialButton>(R.id.btnCloseCityPicker)
-        val rootTexts = collectTextViews(view)
-        rootTexts.getOrNull(0)?.text = "ATRIBUIR VIBRAÇÃO"
-        rootTexts.getOrNull(1)?.text = XiaomiProto.vibrationCategoryNamePt(categoryType)
-
-        val dialog = MaterialAlertDialogBuilder(context, R.style.ThemeOverlay_Band9_Dialog)
-            .setView(view)
-            .create()
-        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-
-        val inflater = LayoutInflater.from(context)
-        val options = mutableListOf(0 to "Padrão da pulseira (ID 0)")
-        for (p in customPatterns) {
-            options.add(p.id to "${p.name.ifBlank { "Padrão #${p.id}" }} (ID ${p.id})")
-        }
-        for ((id, label) in options) {
-            val row = inflater.inflate(R.layout.item_city_row, container, false)
-            if (id == currentPresetId) row.setBackgroundResource(R.drawable.bg_list_row_featured)
-            row.findViewById<TextView>(R.id.tvCityName).text = label
-            row.findViewById<TextView>(R.id.tvCityMeta).text =
-                if (id == currentPresetId) "● Em uso agora" else "Toque para aplicar"
-            row.setOnClickListener {
-                dialog.dismiss()
-                onChoose(id)
-            }
-            container.addView(row)
-        }
-        btnClose.setOnClickListener { dialog.dismiss() }
-        dialog.show()
-    }
-
-    private fun collectTextViews(root: View): List<TextView> {
-        val out = mutableListOf<TextView>()
-        if (root is TextView) out.add(root)
-        if (root is android.view.ViewGroup) {
-            for (i in 0 until root.childCount) out.addAll(collectTextViews(root.getChildAt(i)))
-        }
-        return out
     }
 }

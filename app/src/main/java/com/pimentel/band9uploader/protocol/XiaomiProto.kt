@@ -38,23 +38,7 @@ object XiaomiProto {
     const val SYS_GET_DEVICE_INFO = 2
     const val SYS_SET_SYSTEM_TIME = 3
     const val SYS_FIND_PHONE = 17
-    const val SYS_FIND_WEAR = 18
-    const val SYS_VIBRATION_GET = 46
-    const val SYS_VIBRATION_SET_PRESET = 47
-    const val SYS_VIBRATION_ADD = 58
-    const val SYS_VIBRATION_TEST = 59
-    const val SYS_VIBRATION_REMOVE = 61
     const val SYS_REPORT_BATTERY_STATUS = 97
-
-    // Vibration category IDs (wear_system.proto VibrationType)
-    const val VIB_TYPE_CALL = 1
-    const val VIB_TYPE_TASK = 2
-    const val VIB_TYPE_ALARM = 3
-    const val VIB_TYPE_NOTIFICATION = 4
-    const val VIB_TYPE_STANDING = 5
-    const val VIB_TYPE_SMS = 6
-    const val VIB_TYPE_GOAL = 7
-    const val VIB_TYPE_EVENT = 8
 
     // WatchFace IDs
     const val WF_GET_INSTALLED_LIST = 0
@@ -274,7 +258,7 @@ object XiaomiProto {
         .toByteArray()
 
     // =========================================================================
-    // Builders — System (Status, Info, Time, Find Wear)
+    // Builders — System (Status, Info, Time)
     // =========================================================================
     fun buildGetDeviceStatus(): ByteArray = Writer()
         .writeVarint(1, TYPE_SYSTEM)
@@ -317,123 +301,6 @@ object XiaomiProto {
             }
             .toByteArray()
     }
-
-    fun buildFindWear(start: Boolean): ByteArray = Writer()
-        .writeVarint(1, TYPE_SYSTEM)
-        .writeVarint(2, SYS_FIND_WEAR)
-        .writeMessage(4) {
-            writeVarint(5, if (start) 0 else 1)
-        }
-        .toByteArray()
-
-    // =========================================================================
-    // Builders — Custom Vibration Patterns (type=2, sub=46/47/58/59/61)
-    // =========================================================================
-    data class VibrationSegment(
-        val vibrate: Boolean,
-        val durationMs: Int,
-        val strength: Int = 80,
-    )
-
-    data class VibrationCategoryMapping(
-        val categoryType: Int,
-        val presetId: Int, // 0 = default, >0 = custom pattern id
-    )
-
-    data class CustomVibrationPattern(
-        val id: Int,
-        val name: String,
-        val categoryType: Int,
-        val segments: List<VibrationSegment> = emptyList(),
-    )
-
-    data class VibrationState(
-        val mappings: List<VibrationCategoryMapping>,
-        val customPatterns: List<CustomVibrationPattern>,
-        val maxPatterns: Int,
-    )
-
-    fun vibrationCategoryNamePt(type: Int): String = when (type) {
-        VIB_TYPE_CALL -> "Chamadas"
-        VIB_TYPE_TASK -> "Tarefas"
-        VIB_TYPE_ALARM -> "Alarmes"
-        VIB_TYPE_NOTIFICATION -> "Notificações"
-        VIB_TYPE_STANDING -> "Sedentarismo"
-        VIB_TYPE_SMS -> "SMS"
-        VIB_TYPE_GOAL -> "Metas"
-        VIB_TYPE_EVENT -> "Eventos / Agenda"
-        else -> "Categoria #$type"
-    }
-
-    fun buildGetVibrationPatterns(): ByteArray = Writer()
-        .writeVarint(1, TYPE_SYSTEM)
-        .writeVarint(2, SYS_VIBRATION_GET)
-        .toByteArray()
-
-    fun buildSetVibrationPreset(categoryType: Int, presetId: Int): ByteArray = Writer()
-        .writeVarint(1, TYPE_SYSTEM)
-        .writeVarint(2, SYS_VIBRATION_SET_PRESET)
-        .writeMessage(4) { // System
-            writeMessage(39) { // vibrationSetPreset (VibrationNotificationType)
-                writeVarint(1, categoryType)
-                writeVarint(2, presetId)
-            }
-        }
-        .toByteArray()
-
-    fun buildAddVibrationPattern(
-        id: Int,
-        name: String,
-        categoryType: Int,
-        segments: List<VibrationSegment>,
-    ): ByteArray = Writer()
-        .writeVarint(1, TYPE_SYSTEM)
-        .writeVarint(2, SYS_VIBRATION_ADD)
-        .writeMessage(4) { // System
-            writeMessage(40) { // vibrationPatternCreate (CustomVibrationPattern)
-                writeVarint(1, id)
-                writeString(2, name.take(24))
-                for (seg in segments.take(20)) {
-                    writeMessage(3) { // Vibration
-                        writeVarint(1, if (seg.vibrate) 1 else 0)
-                        writeVarint(2, seg.durationMs.coerceIn(40, 3000))
-                        if (seg.vibrate && seg.strength > 0) {
-                            writeVarint(3, seg.strength.coerceIn(1, 100))
-                        }
-                    }
-                }
-                writeVarint(4, categoryType)
-            }
-        }
-        .toByteArray()
-
-    fun buildTestVibration(segments: List<VibrationSegment>): ByteArray = Writer()
-        .writeVarint(1, TYPE_SYSTEM)
-        .writeVarint(2, SYS_VIBRATION_TEST)
-        .writeMessage(4) { // System
-            writeMessage(41) { // vibrationTestCustom (VibrationTest)
-                for (seg in segments.take(20)) {
-                    writeMessage(1) { // Vibration
-                        writeVarint(1, if (seg.vibrate) 1 else 0)
-                        writeVarint(2, seg.durationMs.coerceIn(40, 3000))
-                        if (seg.vibrate && seg.strength > 0) {
-                            writeVarint(3, seg.strength.coerceIn(1, 100))
-                        }
-                    }
-                }
-            }
-        }
-        .toByteArray()
-
-    fun buildRemoveVibrationPattern(id: Int): ByteArray = Writer()
-        .writeVarint(1, TYPE_SYSTEM)
-        .writeVarint(2, SYS_VIBRATION_REMOVE)
-        .writeMessage(4) { // System
-            writeMessage(42) { // vibrationRemove (VibrationRemove)
-                writeVarint(1, id)
-            }
-        }
-        .toByteArray()
 
     // =========================================================================
     // Builders — Notifications & Calls (type=7)
@@ -921,8 +788,6 @@ object XiaomiProto {
         data class BatteryStatus(val percent: Int, val chargeStatus: Int) : IncomingCommand()
         data class DeviceInfo(val serial: String, val firmware: String, val model: String) : IncomingCommand()
         data class FindPhone(val start: Boolean) : IncomingCommand()
-        data class VibrationPatternsReply(val state: VibrationState) : IncomingCommand()
-        data class VibrationAck(val subtype: Int, val status: Int) : IncomingCommand()
         data class WatchfaceList(val items: List<InstalledWatchface>) : IncomingCommand()
         data class WatchfacePrepareReply(val status: Int, val id: String?, val expectedSliceLen: Int?) : IncomingCommand()
         data class WatchfaceInstallResult(val id: String, val code: Int) : IncomingCommand()
@@ -1016,44 +881,6 @@ object XiaomiProto {
                     SYS_FIND_PHONE -> {
                         val mode = sys.firstVarint(5, 0)
                         return IncomingCommand.FindPhone(start = mode == 0)
-                    }
-                    SYS_VIBRATION_GET -> {
-                        val vpBytes = sys.firstBytes(38) ?: return IncomingCommand.VibrationPatternsReply(
-                            VibrationState(emptyList(), emptyList(), 50)
-                        )
-                        val vp = parseFields(vpBytes)
-                        val mappings = vp.filter { it.number == 1 && it.bytes != null }.map { f ->
-                            val mf = parseFields(f.bytes!!)
-                            VibrationCategoryMapping(
-                                categoryType = mf.firstVarint(1, 0),
-                                presetId = mf.firstVarint(2, 0),
-                            )
-                        }
-                        val maxPatterns = vp.firstVarint(2, 50)
-                        val custom = vp.filter { it.number == 3 && it.bytes != null }.map { f ->
-                            val cf = parseFields(f.bytes!!)
-                            val segs = cf.filter { it.number == 3 && it.bytes != null }.map { sf ->
-                                val v = parseFields(sf.bytes!!)
-                                VibrationSegment(
-                                    vibrate = v.firstVarint(1, 0) != 0,
-                                    durationMs = v.firstVarint(2, 100),
-                                    strength = v.firstVarint(3, 80),
-                                )
-                            }
-                            CustomVibrationPattern(
-                                id = cf.firstVarint(1, 0),
-                                name = cf.firstString(2),
-                                categoryType = cf.firstVarint(4, VIB_TYPE_NOTIFICATION),
-                                segments = segs,
-                            )
-                        }
-                        return IncomingCommand.VibrationPatternsReply(
-                            VibrationState(mappings = mappings, customPatterns = custom, maxPatterns = maxPatterns)
-                        )
-                    }
-                    SYS_VIBRATION_SET_PRESET, SYS_VIBRATION_ADD, SYS_VIBRATION_REMOVE -> {
-                        val ack = sys.firstBytes(43)?.let { parseFields(it).firstVarint(1, 0) } ?: (topErr ?: 0)
-                        return IncomingCommand.VibrationAck(subtype = subtype, status = ack)
                     }
                 }
             }

@@ -321,55 +321,6 @@ class ProtocolUnitTest {
         assertTrue(com.pimentel.band9uploader.features.NotificationKeywords.isBlocked("Grupo Familia", "Bom dia", "WhatsApp", normKw))
         assertTrue(!com.pimentel.band9uploader.features.NotificationKeywords.isBlocked("João", "Chegando em 5 min", "WhatsApp", normKw))
 
-        // 8c. Custom Vibration Patterns protobuf encode/decode check (wear_system.proto: type=2, sub=46/47/58/59/61)
-        val vibSegs = listOf(
-            XiaomiProto.VibrationSegment(true, 120, 85),
-            XiaomiProto.VibrationSegment(false, 100, 0),
-            XiaomiProto.VibrationSegment(true, 120, 85),
-        )
-        val addVib = XiaomiProto.buildAddVibrationPattern(3, "Duplo Curto", XiaomiProto.VIB_TYPE_NOTIFICATION, vibSegs)
-        val addVibTop = XiaomiProto.parseFields(addVib)
-        assertEquals(XiaomiProto.TYPE_SYSTEM, addVibTop.first { it.number == 1 }.varint.toInt())
-        assertEquals(XiaomiProto.SYS_VIBRATION_ADD, addVibTop.first { it.number == 2 }.varint.toInt())
-        val addVibSys = XiaomiProto.parseFields(addVibTop.first { it.number == 4 }.bytes!!)
-        val addVibPat = XiaomiProto.parseFields(addVibSys.first { it.number == 40 }.bytes!!)
-        assertEquals(3L, addVibPat.first { it.number == 1 }.varint)
-        assertEquals("Duplo Curto", addVibPat.first { it.number == 2 }.bytes!!.toString(Charsets.UTF_8))
-        assertEquals(3, addVibPat.count { it.number == 3 })
-        assertEquals(XiaomiProto.VIB_TYPE_NOTIFICATION.toLong(), addVibPat.first { it.number == 4 }.varint)
-
-        val testVib = XiaomiProto.buildTestVibration(vibSegs)
-        assertEquals(XiaomiProto.SYS_VIBRATION_TEST, XiaomiProto.parseFields(testVib).first { it.number == 2 }.varint.toInt())
-        val setPreset = XiaomiProto.buildSetVibrationPreset(XiaomiProto.VIB_TYPE_NOTIFICATION, 3)
-        assertEquals(XiaomiProto.SYS_VIBRATION_SET_PRESET, XiaomiProto.parseFields(setPreset).first { it.number == 2 }.varint.toInt())
-        val rmVib = XiaomiProto.buildRemoveVibrationPattern(3)
-        assertEquals(XiaomiProto.SYS_VIBRATION_REMOVE, XiaomiProto.parseFields(rmVib).first { it.number == 2 }.varint.toInt())
-
-        // Synthetic GET vibration patterns response from band
-        val vibGetResp = XiaomiProto.Writer()
-            .writeVarint(1, XiaomiProto.TYPE_SYSTEM)
-            .writeVarint(2, XiaomiProto.SYS_VIBRATION_GET)
-            .writeMessage(4) {
-                writeMessage(38) {
-                    writeMessage(1) {
-                        writeVarint(1, XiaomiProto.VIB_TYPE_NOTIFICATION)
-                        writeVarint(2, 3)
-                    }
-                    writeVarint(2, 50)
-                    writeMessage(3) {
-                        writeVarint(1, 3)
-                        writeString(2, "Duplo Curto")
-                        writeVarint(4, XiaomiProto.VIB_TYPE_NOTIFICATION)
-                    }
-                }
-            }
-            .toByteArray()
-        val parsedVib = XiaomiProto.parseWearPacket(vibGetResp) as XiaomiProto.IncomingCommand.VibrationPatternsReply
-        assertEquals(1, parsedVib.state.mappings.size)
-        assertEquals(3, parsedVib.state.mappings[0].presetId)
-        assertEquals(1, parsedVib.state.customPatterns.size)
-        assertEquals("Duplo Curto", parsedVib.state.customPatterns[0].name)
-
         // 9. All 33 Watchface Studio themes have >=4 palettes & valid customAnimRects (0 or 5 in-bounds entries)
         val themes = com.pimentel.band9uploader.n69.WatchfaceThemes.ThemeStyle.values()
         assertEquals(33, themes.size)

@@ -56,8 +56,6 @@ class Band9BleClient(
         fun onDeviceInfoUpdated(firmware: String, model: String, serial: String)
         fun onFitnessUpdated(data: XiaomiProto.BasicFitnessData)
         fun onAlarmsUpdated(alarms: List<XiaomiProto.BandAlarm>, maxAlarms: Int)
-        fun onVibrationsUpdated(state: XiaomiProto.VibrationState)
-        fun onVibrationAck(subtype: Int, status: Int)
         fun onWatchfacesUpdated(items: List<XiaomiProto.InstalledWatchface>)
         fun onUploadProgress(percent: Int, detail: String)
         fun onUploadFinished(success: Boolean, message: String)
@@ -476,10 +474,6 @@ class Band9BleClient(
         sendEncryptedProto(XiaomiProto.buildGetDeviceStatus())
     }
 
-    fun findBand(start: Boolean) = sendIfReady(if (start) "Vibrando pulseira (Encontrar)..." else "Parando busca na pulseira...") {
-        sendEncryptedProto(XiaomiProto.buildFindWear(start))
-    }
-
     fun sendNotification(
         uid: Int,
         packageName: String,
@@ -537,44 +531,6 @@ class Band9BleClient(
     fun deleteAlarm(id: Int) = sendIfReady("Removendo alarme #$id...") {
         sendEncryptedProto(XiaomiProto.buildRemoveAlarm(id))
         bleHandler.postDelayed({ if (isAuthenticated) sendEncryptedProto(XiaomiProto.buildGetAlarms()) }, 500L)
-    }
-
-    fun requestVibrationPatterns() = sendIfReady(null) {
-        sendEncryptedProto(XiaomiProto.buildGetVibrationPatterns())
-    }
-
-    fun setVibrationPreset(categoryType: Int, presetId: Int) =
-        sendIfReady("Aplicando padrão de vibração #$presetId em ${XiaomiProto.vibrationCategoryNamePt(categoryType)}...") {
-            sendEncryptedProto(XiaomiProto.buildSetVibrationPreset(categoryType, presetId))
-            bleHandler.postDelayed({ if (isAuthenticated) sendEncryptedProto(XiaomiProto.buildGetVibrationPatterns()) }, 500L)
-        }
-
-    fun addVibrationPattern(
-        id: Int,
-        name: String,
-        categoryType: Int,
-        segments: List<XiaomiProto.VibrationSegment>,
-        applyImmediately: Boolean = true,
-    ) = sendIfReady("Salvando vibração '$name' (id=$id) na pulseira...") {
-        sendEncryptedProto(XiaomiProto.buildAddVibrationPattern(id, name, categoryType, segments))
-        if (applyImmediately) {
-            bleHandler.postDelayed({
-                if (isAuthenticated) sendEncryptedProto(XiaomiProto.buildSetVibrationPreset(categoryType, id))
-            }, 350L)
-        }
-        bleHandler.postDelayed({
-            if (isAuthenticated) sendEncryptedProto(XiaomiProto.buildGetVibrationPatterns())
-        }, 800L)
-    }
-
-    fun testVibrationPattern(segments: List<XiaomiProto.VibrationSegment>) =
-        sendIfReady("Testando padrão de vibração na pulseira...") {
-            sendEncryptedProto(XiaomiProto.buildTestVibration(segments))
-        }
-
-    fun removeVibrationPattern(id: Int) = sendIfReady("Removendo padrão de vibração #$id...") {
-        sendEncryptedProto(XiaomiProto.buildRemoveVibrationPattern(id))
-        bleHandler.postDelayed({ if (isAuthenticated) sendEncryptedProto(XiaomiProto.buildGetVibrationPatterns()) }, 600L)
     }
 
     fun requestBasicFitness() = sendIfReady("Sincronizando passos/calorias/BPM...") {
@@ -1027,25 +983,6 @@ class Band9BleClient(
             is XiaomiProto.IncomingCommand.AlarmList -> {
                 log("Alarmes recebidos: ${cmd.alarms.size}/${cmd.maxAlarms}")
                 mainHandler.post { listener.onAlarmsUpdated(cmd.alarms, cmd.maxAlarms) }
-            }
-
-            is XiaomiProto.IncomingCommand.VibrationPatternsReply -> {
-                // Ignore empty echo after add/remove (Gadgetbridge quirk) so cached list isn't clobbered
-                if (cmd.state.mappings.isNotEmpty() || cmd.state.customPatterns.isNotEmpty()) {
-                    log("Vibrações: ${cmd.state.mappings.size} categorias, ${cmd.state.customPatterns.size} padrões.")
-                    mainHandler.post { listener.onVibrationsUpdated(cmd.state) }
-                }
-            }
-
-            is XiaomiProto.IncomingCommand.VibrationAck -> {
-                val msg = when (cmd.status) {
-                    0 -> "Vibração confirmada pela pulseira ✓"
-                    1 -> "Limite de padrões de vibração atingido na pulseira."
-                    2 -> "Padrão de vibração não encontrado na pulseira."
-                    else -> "Resposta vibração (sub=${cmd.subtype}, status=${cmd.status})"
-                }
-                log(msg)
-                mainHandler.post { listener.onVibrationAck(cmd.subtype, cmd.status) }
             }
 
             is XiaomiProto.IncomingCommand.WatchMediaInfoRequest -> {

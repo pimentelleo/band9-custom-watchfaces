@@ -425,16 +425,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="Hora" />
-
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/btnFindBand"
-                                style="@style/Widget.Band9.Button.Tonal"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_marginStart="8dp"
-                                android:layout_weight="1"
-                                android:text="Achar" />
+                                android:text="Sincronizar Hora" />
 
                             <com.google.android.material.button.MaterialButton
                                 android:id="@+id/btnRefreshBattery"
@@ -443,7 +434,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="8dp"
                                 android:layout_weight="1"
-                                android:text="Bateria" />
+                                android:text="Atualizar Bateria" />
                         </LinearLayout>
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
@@ -851,77 +842,6 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
-                            android:orientation="vertical" />
-                    </LinearLayout>
-                </com.google.android.material.card.MaterialCardView>
-
-                <!-- Padrões de Vibração Customizados -->
-                <com.google.android.material.card.MaterialCardView
-                    style="@style/Widget.Band9.Card"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:padding="16dp">
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal">
-
-                            <ImageView
-                                android:layout_width="16dp"
-                                android:layout_height="16dp"
-                                android:layout_marginEnd="6dp"
-                                android:contentDescription="@null"
-                                android:src="@drawable/ic_ui_vibrate"
-                                app:tint="@color/brand_brass" />
-
-                            <TextView
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:text="VIBRAÇÕES NA PULSEIRA"
-                                android:textAppearance="@style/TextAppearance.Band9.Kicker" />
-
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/btnAddVibration"
-                                style="@style/Widget.Band9.Button.Tonal"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:minHeight="36dp"
-                                android:text="+ Criar"
-                                android:textSize="12sp" />
-
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/btnRefreshVibrations"
-                                style="@style/Widget.Band9.Button.Outlined"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginStart="6dp"
-                                android:minHeight="36dp"
-                                android:text="Ler"
-                                android:textSize="12sp" />
-                        </LinearLayout>
-
-                        <TextView
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
-                            android:text="Crie ritmos no toque, teste no pulso e atribua por categoria (gravado na memória da Band)."
-                            android:textColor="@color/text_secondary"
-                            android:textSize="11.5sp" />
-
-                        <LinearLayout
-                            android:id="@+id/containerVibrations"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="10dp"
                             android:orientation="vertical" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
