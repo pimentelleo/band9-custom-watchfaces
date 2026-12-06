@@ -56,10 +56,20 @@ class Band9BleClient(
         fun onDeviceInfoUpdated(firmware: String, model: String, serial: String)
         fun onFitnessUpdated(data: XiaomiProto.BasicFitnessData)
         fun onAlarmsUpdated(alarms: List<XiaomiProto.BandAlarm>, maxAlarms: Int)
+        fun onDisplayItemsUpdated(items: List<XiaomiProto.BandAppItem>)
+        fun onWristScreenUpdated(config: XiaomiProto.WristScreenConfig)
+        fun onQuietModeUpdated(config: XiaomiProto.QuietModeConfig)
+        fun onCameraRemoteUpdated(enabled: Boolean)
+        fun onHeartRateConfigUpdated(config: XiaomiProto.HeartRateConfig)
+        fun onSpo2ConfigUpdated(config: XiaomiProto.Spo2Config)
+        fun onStressConfigUpdated(config: XiaomiProto.StressConfig)
+        fun onStandingReminderUpdated(config: XiaomiProto.StandingReminderConfig)
         fun onWatchfacesUpdated(items: List<XiaomiProto.InstalledWatchface>)
         fun onUploadProgress(percent: Int, detail: String)
         fun onUploadFinished(success: Boolean, message: String)
         fun onWatchFindPhone(start: Boolean)
+        fun onWatchSilentModeRequested()
+        fun onWatchSilentModeSet(muted: Boolean)
         fun onWatchMediaInfoRequested()
         fun onWatchMediaControl(command: Int, volume: Int?)
         fun onWatchCallAction(reject: Boolean)
@@ -537,6 +547,105 @@ class Band9BleClient(
         sendEncryptedProto(XiaomiProto.buildGetBasicFitnessData())
     }
 
+    fun requestBandSettings() = sendIfReady(null) {
+        sendEncryptedProto(XiaomiProto.buildGetDisplayItems())
+        sendEncryptedProto(XiaomiProto.buildGetWristScreen())
+        sendEncryptedProto(XiaomiProto.buildGetQuietMode())
+        sendEncryptedProto(XiaomiProto.buildGetCameraRemote())
+        sendEncryptedProto(XiaomiProto.buildGetHeartRateConfig())
+        sendEncryptedProto(XiaomiProto.buildGetSpo2Config())
+        sendEncryptedProto(XiaomiProto.buildGetStressConfig())
+        sendEncryptedProto(XiaomiProto.buildGetStandingReminderConfig())
+    }
+
+    fun setDisplayItems(items: List<XiaomiProto.BandAppItem>) =
+        sendIfReady("Atualizando menu de apps da pulseira (${items.size} itens)...") {
+            sendEncryptedProto(XiaomiProto.buildSetDisplayItems(items))
+            bleHandler.postDelayed({ if (isAuthenticated) sendEncryptedProto(XiaomiProto.buildGetDisplayItems()) }, 600L)
+        }
+
+    fun setWristScreen(cfg: XiaomiProto.WristScreenConfig) =
+        sendIfReady("Salvando configuração nativa 'Levantar pulso'...") {
+            sendEncryptedProto(XiaomiProto.buildSetWristScreen(cfg))
+            bleHandler.postDelayed({ if (isAuthenticated) sendEncryptedProto(XiaomiProto.buildGetWristScreen()) }, 500L)
+        }
+
+    fun setQuietMode(cfg: XiaomiProto.QuietModeConfig) =
+        sendIfReady("Salvando Não Perturbe nativo na pulseira...") {
+            sendEncryptedProto(XiaomiProto.buildSetQuietMode(cfg))
+            bleHandler.postDelayed({ if (isAuthenticated) sendEncryptedProto(XiaomiProto.buildGetQuietMode()) }, 500L)
+        }
+
+    fun setCameraRemote(enabled: Boolean) =
+        sendIfReady(if (enabled) "Ativando obturador remoto de câmera (HID)..." else "Desativando câmera remota (HID)...") {
+            sendEncryptedProto(XiaomiProto.buildSetCameraRemote(enabled))
+            bleHandler.postDelayed({ if (isAuthenticated) sendEncryptedProto(XiaomiProto.buildGetCameraRemote()) }, 500L)
+        }
+
+    fun sendPhoneSilentMode(muted: Boolean) = sendIfReady(null) {
+        sendEncryptedProto(XiaomiProto.buildSendPhoneSilentMode(muted))
+    }
+
+    fun setHeartRateConfig(cfg: XiaomiProto.HeartRateConfig) =
+        sendIfReady(if (cfg.autoEnabled) "Configurando FC automática (${if (cfg.frequencyMin == 0) "Inteligente" else "${cfg.frequencyMin} min"})..." else "Desligando FC automática (manual mantido)...") {
+            sendEncryptedProto(XiaomiProto.buildSetHeartRateConfig(cfg))
+            bleHandler.postDelayed({ if (isAuthenticated) sendEncryptedProto(XiaomiProto.buildGetHeartRateConfig()) }, 500L)
+        }
+
+    fun setSpo2Config(cfg: XiaomiProto.Spo2Config) =
+        sendIfReady("Configurando SpO2 contínuo...") {
+            sendEncryptedProto(XiaomiProto.buildSetSpo2Config(cfg))
+            bleHandler.postDelayed({ if (isAuthenticated) sendEncryptedProto(XiaomiProto.buildGetSpo2Config()) }, 500L)
+        }
+
+    fun setStressConfig(cfg: XiaomiProto.StressConfig) =
+        sendIfReady(if (cfg.enabled) "Ativando monitoramento de estresse..." else "Desligando monitoramento de estresse...") {
+            sendEncryptedProto(XiaomiProto.buildSetStressConfig(cfg))
+            bleHandler.postDelayed({ if (isAuthenticated) sendEncryptedProto(XiaomiProto.buildGetStressConfig()) }, 500L)
+        }
+
+    fun setStandingReminderConfig(cfg: XiaomiProto.StandingReminderConfig) =
+        sendIfReady(if (cfg.enabled) "Ativando alerta de sedentarismo..." else "Desligando alerta de sedentarismo...") {
+            sendEncryptedProto(XiaomiProto.buildSetStandingReminderConfig(cfg))
+            bleHandler.postDelayed({ if (isAuthenticated) sendEncryptedProto(XiaomiProto.buildGetStandingReminderConfig()) }, 500L)
+        }
+
+    fun applyBandMaxBatterySensors(
+        baseHr: XiaomiProto.HeartRateConfig?,
+        baseSpo2: XiaomiProto.Spo2Config?,
+        baseStress: XiaomiProto.StressConfig?,
+        baseStanding: XiaomiProto.StandingReminderConfig?,
+    ) = sendIfReady("Aplicando Economia Máxima de sensores na pulseira (medição manual preservada)...") {
+        sendEncryptedProto(
+            XiaomiProto.buildSetHeartRateConfig(
+                (baseHr ?: XiaomiProto.HeartRateConfig()).copy(autoEnabled = false, assistSleep = false)
+            )
+        )
+        sendEncryptedProto(
+            XiaomiProto.buildSetSpo2Config(
+                (baseSpo2 ?: XiaomiProto.Spo2Config()).copy(mode = XiaomiProto.SPO2_MODE_OFF)
+            )
+        )
+        sendEncryptedProto(
+            XiaomiProto.buildSetStressConfig(
+                (baseStress ?: XiaomiProto.StressConfig()).copy(enabled = false, relaxReminderEnabled = false)
+            )
+        )
+        sendEncryptedProto(
+            XiaomiProto.buildSetStandingReminderConfig(
+                (baseStanding ?: XiaomiProto.StandingReminderConfig()).copy(enabled = false)
+            )
+        )
+        bleHandler.postDelayed({
+            if (isAuthenticated) {
+                sendEncryptedProto(XiaomiProto.buildGetHeartRateConfig())
+                sendEncryptedProto(XiaomiProto.buildGetSpo2Config())
+                sendEncryptedProto(XiaomiProto.buildGetStressConfig())
+                sendEncryptedProto(XiaomiProto.buildGetStandingReminderConfig())
+            }
+        }, 700L)
+    }
+
     fun sendWeather(snapshot: XiaomiProto.WeatherSnapshot) =
         sendIfReady("Enviando clima (${snapshot.cityName}, ${snapshot.tempC}°C, ${snapshot.pubTimeIso})...") {
             sendEncryptedProto(XiaomiProto.buildWeatherConfigCelsius())
@@ -983,6 +1092,48 @@ class Band9BleClient(
             is XiaomiProto.IncomingCommand.AlarmList -> {
                 log("Alarmes recebidos: ${cmd.alarms.size}/${cmd.maxAlarms}")
                 mainHandler.post { listener.onAlarmsUpdated(cmd.alarms, cmd.maxAlarms) }
+            }
+
+            is XiaomiProto.IncomingCommand.DisplayItemsReply -> {
+                log("Menu da pulseira: ${cmd.items.size} apps.")
+                mainHandler.post { listener.onDisplayItemsUpdated(cmd.items) }
+            }
+
+            is XiaomiProto.IncomingCommand.WristScreenReply -> {
+                mainHandler.post { listener.onWristScreenUpdated(cmd.config) }
+            }
+
+            is XiaomiProto.IncomingCommand.QuietModeReply -> {
+                mainHandler.post { listener.onQuietModeUpdated(cmd.config) }
+            }
+
+            is XiaomiProto.IncomingCommand.CameraRemoteReply -> {
+                mainHandler.post { listener.onCameraRemoteUpdated(cmd.enabled) }
+            }
+
+            is XiaomiProto.IncomingCommand.WatchSilentModeRequest -> {
+                mainHandler.post { listener.onWatchSilentModeRequested() }
+            }
+
+            is XiaomiProto.IncomingCommand.WatchSilentModeSet -> {
+                log(if (cmd.muted) "Pulseira solicitou silenciar celular." else "Pulseira solicitou som normal no celular.")
+                mainHandler.post { listener.onWatchSilentModeSet(cmd.muted) }
+            }
+
+            is XiaomiProto.IncomingCommand.HeartRateConfigReply -> {
+                mainHandler.post { listener.onHeartRateConfigUpdated(cmd.config) }
+            }
+
+            is XiaomiProto.IncomingCommand.Spo2ConfigReply -> {
+                mainHandler.post { listener.onSpo2ConfigUpdated(cmd.config) }
+            }
+
+            is XiaomiProto.IncomingCommand.StressConfigReply -> {
+                mainHandler.post { listener.onStressConfigUpdated(cmd.config) }
+            }
+
+            is XiaomiProto.IncomingCommand.StandingReminderReply -> {
+                mainHandler.post { listener.onStandingReminderUpdated(cmd.config) }
             }
 
             is XiaomiProto.IncomingCommand.WatchMediaInfoRequest -> {

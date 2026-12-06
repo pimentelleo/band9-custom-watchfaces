@@ -37,8 +37,29 @@ object XiaomiProto {
     const val SYS_GET_DEVICE_STATUS = 1
     const val SYS_GET_DEVICE_INFO = 2
     const val SYS_SET_SYSTEM_TIME = 3
+    const val SYS_HID_GET = 7
+    const val SYS_HID_SET = 8
     const val SYS_FIND_PHONE = 17
+    const val SYS_QUIET_MODE_GET = 22
+    const val SYS_QUIET_MODE_SET = 23
+    const val SYS_WRIST_SCREEN_GET = 24
+    const val SYS_WRIST_SCREEN_SET = 25
+    const val SYS_DISPLAY_ITEMS_GET = 29
+    const val SYS_DISPLAY_ITEMS_SET = 30
+    const val SYS_SILENT_MODE_GET = 43
+    const val SYS_SILENT_MODE_SET_PHONE = 44
+    const val SYS_SILENT_MODE_SET_WATCH = 45
     const val SYS_REPORT_BATTERY_STATUS = 97
+
+    // TimingMode (wear_system.proto)
+    const val TIMING_ALL_DAY_ON = 0
+    const val TIMING_SCHEDULED = 1
+    const val TIMING_OFF = 2
+    const val TIMING_SMART_ON = 3
+
+    // WristScreen.Sensitivity
+    const val WRIST_SENS_STANDARD = 1
+    const val WRIST_SENS_HIGH = 2
 
     // WatchFace IDs
     const val WF_GET_INSTALLED_LIST = 0
@@ -55,8 +76,21 @@ object XiaomiProto {
     const val NOTIF_OPEN = 8
 
     // Fitness IDs
+    const val FITNESS_SPO2_GET = 8
+    const val FITNESS_SPO2_SET = 9
+    const val FITNESS_HR_GET = 10
+    const val FITNESS_HR_SET = 11
+    const val FITNESS_STANDING_GET = 12
+    const val FITNESS_STANDING_SET = 13
+    const val FITNESS_STRESS_GET = 14
+    const val FITNESS_STRESS_SET = 15
     const val FITNESS_GET_BASIC_DATA = 44
     const val FITNESS_REPORT_BASIC_DATA = 47
+
+    // SpO2 modes (wear_fitness.proto BloodOxygenMonitor.Mode)
+    const val SPO2_MODE_OFF = 0
+    const val SPO2_MODE_SLEEP = 1
+    const val SPO2_MODE_ALL_DAY = 2
 
     // Weather IDs
     const val WEATHER_LATEST = 0
@@ -303,6 +337,280 @@ object XiaomiProto {
     }
 
     // =========================================================================
+    // Builders — Native Band System Settings (App Menu, Wrist Screen, DND, Camera HID, Silent Mode)
+    // =========================================================================
+    data class BandAppItem(
+        val id: String,
+        val name: String,
+        val hidden: Boolean = false,
+        val persist: Boolean = false,
+        val canMore: Boolean = true,
+        val inMore: Boolean = false,
+    )
+
+    data class WristScreenConfig(
+        val timingMode: Int = TIMING_ALL_DAY_ON,
+        val startHour: Int = 7,
+        val startMin: Int = 0,
+        val endHour: Int = 22,
+        val endMin: Int = 0,
+        val sensitivity: Int = WRIST_SENS_STANDARD,
+    )
+
+    data class QuietModeConfig(
+        val timingMode: Int = TIMING_OFF,
+        val startHour: Int = 22,
+        val startMin: Int = 0,
+        val endHour: Int = 7,
+        val endMin: Int = 0,
+    )
+
+    fun buildGetDisplayItems(): ByteArray = Writer()
+        .writeVarint(1, TYPE_SYSTEM)
+        .writeVarint(2, SYS_DISPLAY_ITEMS_GET)
+        .toByteArray()
+
+    fun buildSetDisplayItems(items: List<BandAppItem>): ByteArray = Writer()
+        .writeVarint(1, TYPE_SYSTEM)
+        .writeVarint(2, SYS_DISPLAY_ITEMS_SET)
+        .writeMessage(4) { // System
+            writeMessage(10) { // app_list (App.List)
+                for (item in items) {
+                    writeMessage(1) { // App
+                        writeString(1, item.id)
+                        writeString(2, item.name)
+                        if (item.hidden && !item.persist) writeBool(3, true)
+                        if (item.persist) writeBool(4, true)
+                        writeBool(5, item.canMore)
+                        if (item.inMore && !item.hidden && !item.persist) writeBool(6, true)
+                    }
+                }
+            }
+        }
+        .toByteArray()
+
+    fun buildGetWristScreen(): ByteArray = Writer()
+        .writeVarint(1, TYPE_SYSTEM)
+        .writeVarint(2, SYS_WRIST_SCREEN_GET)
+        .toByteArray()
+
+    fun buildSetWristScreen(cfg: WristScreenConfig): ByteArray = Writer()
+        .writeVarint(1, TYPE_SYSTEM)
+        .writeVarint(2, SYS_WRIST_SCREEN_SET)
+        .writeMessage(4) { // System
+            writeMessage(7) { // wrist_screen (WristScreen)
+                writeVarint(1, cfg.timingMode)
+                writeMessage(2) { // start_time (Time)
+                    writeVarint(1, cfg.startHour.coerceIn(0, 23))
+                    writeVarint(2, cfg.startMin.coerceIn(0, 59))
+                }
+                writeMessage(3) { // end_time (Time)
+                    writeVarint(1, cfg.endHour.coerceIn(0, 23))
+                    writeVarint(2, cfg.endMin.coerceIn(0, 59))
+                }
+                if (cfg.sensitivity in WRIST_SENS_STANDARD..WRIST_SENS_HIGH) {
+                    writeVarint(4, cfg.sensitivity)
+                }
+            }
+        }
+        .toByteArray()
+
+    fun buildGetQuietMode(): ByteArray = Writer()
+        .writeVarint(1, TYPE_SYSTEM)
+        .writeVarint(2, SYS_QUIET_MODE_GET)
+        .toByteArray()
+
+    fun buildSetQuietMode(cfg: QuietModeConfig): ByteArray = Writer()
+        .writeVarint(1, TYPE_SYSTEM)
+        .writeVarint(2, SYS_QUIET_MODE_SET)
+        .writeMessage(4) { // System
+            writeMessage(11) { // timing_setting (TimingSetting)
+                writeVarint(1, cfg.timingMode)
+                writeMessage(2) { // start_time (Time)
+                    writeVarint(1, cfg.startHour.coerceIn(0, 23))
+                    writeVarint(2, cfg.startMin.coerceIn(0, 59))
+                }
+                writeMessage(3) { // end_time (Time)
+                    writeVarint(1, cfg.endHour.coerceIn(0, 23))
+                    writeVarint(2, cfg.endMin.coerceIn(0, 59))
+                }
+            }
+        }
+        .toByteArray()
+
+    fun buildGetCameraRemote(): ByteArray = Writer()
+        .writeVarint(1, TYPE_SYSTEM)
+        .writeVarint(2, SYS_HID_GET)
+        .toByteArray()
+
+    fun buildSetCameraRemote(enabled: Boolean): ByteArray = Writer()
+        .writeVarint(1, TYPE_SYSTEM)
+        .writeVarint(2, SYS_HID_SET)
+        .writeMessage(4) { // System
+            writeMessage(15) { // hid_status (HidStatus)
+                writeBool(1, enabled)
+            }
+        }
+        .toByteArray()
+
+    fun buildSendPhoneSilentMode(muted: Boolean): ByteArray = Writer()
+        .writeVarint(1, TYPE_SYSTEM)
+        .writeVarint(2, SYS_SILENT_MODE_SET_PHONE)
+        .writeMessage(4) { // System
+            writeMessage(37) { // phone_setting (PhoneSetting)
+                writeMessage(1) { // mute_mode (MuteMode)
+                    writeBool(1, muted)
+                }
+            }
+        }
+        .toByteArray()
+
+    // =========================================================================
+    // Builders — Native Band Health Sensors (type=8, wear_fitness.proto)
+    // =========================================================================
+    data class HeartRateConfig(
+        val autoEnabled: Boolean = false,
+        val frequencyMin: Int = 30, // 0 = smart, 1 / 10 / 30 min
+        val warningHighEnabled: Boolean = false,
+        val warningHighBpm: Int = 150,
+        val assistSleep: Boolean = false,
+        val supportIntelligent: Boolean = true,
+        val warningLowEnabled: Boolean = false,
+        val warningLowBpm: Int = 45,
+        val sleepBreatheQuality: Int = 2, // OptionalSwitcher: 0=no_feature, 1=ON, 2=OFF
+        val abnormalCardiac: Int = 0,
+        val sleepBreatheRate: Int = 0,
+    )
+
+    data class Spo2Config(
+        val supportAllDay: Boolean = true,
+        val mode: Int = SPO2_MODE_OFF, // 0=OFF, 1=SLEEP_ON, 2=ALL_DAY_ON
+        val frequency: Int = 0,
+        val warningEnabled: Boolean = false,
+        val warningThreshold: Int = 85,
+    )
+
+    data class StressConfig(
+        val enabled: Boolean = false,
+        val relaxReminderEnabled: Boolean = false,
+        val relaxReminderValue: Int = 0,
+    )
+
+    data class StandingReminderConfig(
+        val enabled: Boolean = false,
+        val startHour: Int = 8,
+        val startMin: Int = 0,
+        val endHour: Int = 22,
+        val endMin: Int = 0,
+        val lunchDnd: Boolean = false,
+        val lunchStartHour: Int = 12,
+        val lunchStartMin: Int = 0,
+        val lunchEndHour: Int = 14,
+        val lunchEndMin: Int = 0,
+    )
+
+    fun buildGetHeartRateConfig(): ByteArray = Writer()
+        .writeVarint(1, TYPE_FITNESS)
+        .writeVarint(2, FITNESS_HR_GET)
+        .toByteArray()
+
+    fun buildSetHeartRateConfig(cfg: HeartRateConfig): ByteArray = Writer()
+        .writeVarint(1, TYPE_FITNESS)
+        .writeVarint(2, FITNESS_HR_SET)
+        .writeMessage(10) { // Fitness
+            writeMessage(8) { // heart_rate_monitor (HeartRateMonitor)
+                writeVarint(1, if (cfg.autoEnabled) 0 else 1) // Mode: 0=AUTO, 1=OFF
+                writeVarint(2, if (cfg.autoEnabled) cfg.frequencyMin.coerceAtLeast(0) else 0)
+                writeBool(3, cfg.warningHighEnabled)
+                writeVarint(4, cfg.warningHighBpm.coerceIn(0, 220))
+                writeMessage(5) { // assit_sleep
+                    writeBool(1, cfg.assistSleep)
+                }
+                writeBool(7, cfg.supportIntelligent)
+                writeMessage(8) { // warning_low
+                    writeBool(1, cfg.warningLowEnabled)
+                    writeVarint(2, cfg.warningLowBpm.coerceIn(0, 120))
+                }
+                if (cfg.sleepBreatheQuality != 0) writeVarint(9, cfg.sleepBreatheQuality)
+                if (cfg.abnormalCardiac != 0) writeVarint(10, cfg.abnormalCardiac)
+                if (cfg.sleepBreatheRate != 0) writeVarint(11, cfg.sleepBreatheRate)
+            }
+        }
+        .toByteArray()
+
+    fun buildGetSpo2Config(): ByteArray = Writer()
+        .writeVarint(1, TYPE_FITNESS)
+        .writeVarint(2, FITNESS_SPO2_GET)
+        .toByteArray()
+
+    fun buildSetSpo2Config(cfg: Spo2Config): ByteArray = Writer()
+        .writeVarint(1, TYPE_FITNESS)
+        .writeVarint(2, FITNESS_SPO2_SET)
+        .writeMessage(10) { // Fitness
+            writeMessage(7) { // blood_oxygen_monitor (BloodOxygenMonitor)
+                writeBool(1, cfg.supportAllDay)
+                writeVarint(2, cfg.mode.coerceIn(0, 2))
+                if (cfg.frequency > 0) writeVarint(3, cfg.frequency)
+                writeMessage(4) { // warning_non_sleep
+                    writeBool(1, cfg.warningEnabled)
+                    writeVarint(2, cfg.warningThreshold.coerceIn(0, 100))
+                }
+            }
+        }
+        .toByteArray()
+
+    fun buildGetStressConfig(): ByteArray = Writer()
+        .writeVarint(1, TYPE_FITNESS)
+        .writeVarint(2, FITNESS_STRESS_GET)
+        .toByteArray()
+
+    fun buildSetStressConfig(cfg: StressConfig): ByteArray = Writer()
+        .writeVarint(1, TYPE_FITNESS)
+        .writeVarint(2, FITNESS_STRESS_SET)
+        .writeMessage(10) { // Fitness
+            writeMessage(10) { // pressure_monitor (PressureMonitor)
+                writeBool(1, cfg.enabled)
+                writeMessage(2) { // warning_non_sleep
+                    writeBool(1, cfg.relaxReminderEnabled)
+                    writeVarint(2, cfg.relaxReminderValue)
+                }
+            }
+        }
+        .toByteArray()
+
+    fun buildGetStandingReminderConfig(): ByteArray = Writer()
+        .writeVarint(1, TYPE_FITNESS)
+        .writeVarint(2, FITNESS_STANDING_GET)
+        .toByteArray()
+
+    fun buildSetStandingReminderConfig(cfg: StandingReminderConfig): ByteArray = Writer()
+        .writeVarint(1, TYPE_FITNESS)
+        .writeVarint(2, FITNESS_STANDING_SET)
+        .writeMessage(10) { // Fitness
+            writeMessage(9) { // sedentary_reminder (SedentaryReminder)
+                writeBool(1, cfg.enabled)
+                writeMessage(2) { // start_time
+                    writeVarint(1, cfg.startHour.coerceIn(0, 23))
+                    writeVarint(2, cfg.startMin.coerceIn(0, 59))
+                }
+                writeMessage(3) { // end_time
+                    writeVarint(1, cfg.endHour.coerceIn(0, 23))
+                    writeVarint(2, cfg.endMin.coerceIn(0, 59))
+                }
+                writeBool(4, cfg.lunchDnd)
+                writeMessage(6) { // launch_break_start_time
+                    writeVarint(1, cfg.lunchStartHour.coerceIn(0, 23))
+                    writeVarint(2, cfg.lunchStartMin.coerceIn(0, 59))
+                }
+                writeMessage(7) { // launch_break_end_time
+                    writeVarint(1, cfg.lunchEndHour.coerceIn(0, 23))
+                    writeVarint(2, cfg.lunchEndMin.coerceIn(0, 59))
+                }
+            }
+        }
+        .toByteArray()
+
+    // =========================================================================
     // Builders — Notifications & Calls (type=7)
     // =========================================================================
     private fun formatNotificationTimestamp(whenMs: Long): String {
@@ -326,9 +634,9 @@ object XiaomiProto {
                 writeMessage(1) { // NotifyData
                     writeString(1, packageName)
                     writeString(2, appName.ifBlank { packageName })
-                    writeString(3, title.take(120))
+                    writeString(3, XiaomiEmojiMapper.convert(title).take(120))
                     writeString(4, "")
-                    writeString(5, text.take(400))
+                    writeString(5, XiaomiEmojiMapper.convert(text).take(400))
                     writeString(6, formatNotificationTimestamp(whenMs))
                     writeVarint(7, uid)
                     if (!key.isNullOrEmpty()) {
@@ -788,6 +1096,16 @@ object XiaomiProto {
         data class BatteryStatus(val percent: Int, val chargeStatus: Int) : IncomingCommand()
         data class DeviceInfo(val serial: String, val firmware: String, val model: String) : IncomingCommand()
         data class FindPhone(val start: Boolean) : IncomingCommand()
+        data class DisplayItemsReply(val items: List<BandAppItem>) : IncomingCommand()
+        data class WristScreenReply(val config: WristScreenConfig) : IncomingCommand()
+        data class QuietModeReply(val config: QuietModeConfig) : IncomingCommand()
+        data class CameraRemoteReply(val enabled: Boolean) : IncomingCommand()
+        data object WatchSilentModeRequest : IncomingCommand()
+        data class WatchSilentModeSet(val muted: Boolean) : IncomingCommand()
+        data class HeartRateConfigReply(val config: HeartRateConfig) : IncomingCommand()
+        data class Spo2ConfigReply(val config: Spo2Config) : IncomingCommand()
+        data class StressConfigReply(val config: StressConfig) : IncomingCommand()
+        data class StandingReminderReply(val config: StandingReminderConfig) : IncomingCommand()
         data class WatchfaceList(val items: List<InstalledWatchface>) : IncomingCommand()
         data class WatchfacePrepareReply(val status: Int, val id: String?, val expectedSliceLen: Int?) : IncomingCommand()
         data class WatchfaceInstallResult(val id: String, val code: Int) : IncomingCommand()
@@ -852,6 +1170,7 @@ object XiaomiProto {
             }
 
             TYPE_SYSTEM -> {
+                if (subtype == SYS_SILENT_MODE_GET) return IncomingCommand.WatchSilentModeRequest
                 val sysBytes = top.firstBytes(4) ?: return IncomingCommand.Unknown(type, subtype, topErr)
                 val sys = parseFields(sysBytes)
                 when (subtype) {
@@ -881,6 +1200,66 @@ object XiaomiProto {
                     SYS_FIND_PHONE -> {
                         val mode = sys.firstVarint(5, 0)
                         return IncomingCommand.FindPhone(start = mode == 0)
+                    }
+                    SYS_DISPLAY_ITEMS_GET -> {
+                        val listBytes = sys.firstBytes(10) ?: return IncomingCommand.DisplayItemsReply(emptyList())
+                        val items = parseFields(listBytes)
+                            .filter { it.number == 1 && it.bytes != null }
+                            .map { f ->
+                                val af = parseFields(f.bytes!!)
+                                BandAppItem(
+                                    id = af.firstString(1),
+                                    name = af.firstString(2),
+                                    hidden = af.firstVarint(3, 0) != 0,
+                                    persist = af.firstVarint(4, 0) != 0,
+                                    canMore = af.firstVarint(5, 1) != 0,
+                                    inMore = af.firstVarint(6, 0) != 0,
+                                )
+                            }
+                        return IncomingCommand.DisplayItemsReply(items)
+                    }
+                    SYS_WRIST_SCREEN_GET -> {
+                        val wsBytes = sys.firstBytes(7) ?: return IncomingCommand.Unknown(type, subtype, topErr)
+                        val ws = parseFields(wsBytes)
+                        val st = ws.firstBytes(2)?.let { parseFields(it) }
+                        val en = ws.firstBytes(3)?.let { parseFields(it) }
+                        return IncomingCommand.WristScreenReply(
+                            WristScreenConfig(
+                                timingMode = ws.firstVarint(1, TIMING_ALL_DAY_ON),
+                                startHour = st?.firstVarint(1, 7) ?: 7,
+                                startMin = st?.firstVarint(2, 0) ?: 0,
+                                endHour = en?.firstVarint(1, 22) ?: 22,
+                                endMin = en?.firstVarint(2, 0) ?: 0,
+                                sensitivity = ws.firstVarint(4, WRIST_SENS_STANDARD),
+                            )
+                        )
+                    }
+                    SYS_QUIET_MODE_GET -> {
+                        val qmBytes = sys.firstBytes(11) ?: return IncomingCommand.Unknown(type, subtype, topErr)
+                        val qm = parseFields(qmBytes)
+                        val st = qm.firstBytes(2)?.let { parseFields(it) }
+                        val en = qm.firstBytes(3)?.let { parseFields(it) }
+                        return IncomingCommand.QuietModeReply(
+                            QuietModeConfig(
+                                timingMode = qm.firstVarint(1, TIMING_OFF),
+                                startHour = st?.firstVarint(1, 22) ?: 22,
+                                startMin = st?.firstVarint(2, 0) ?: 0,
+                                endHour = en?.firstVarint(1, 7) ?: 7,
+                                endMin = en?.firstVarint(2, 0) ?: 0,
+                            )
+                        )
+                    }
+                    SYS_HID_GET -> {
+                        val hidBytes = sys.firstBytes(15) ?: return IncomingCommand.Unknown(type, subtype, topErr)
+                        val en = parseFields(hidBytes).firstVarint(1, 0) != 0
+                        return IncomingCommand.CameraRemoteReply(en)
+                    }
+                    SYS_SILENT_MODE_GET -> return IncomingCommand.WatchSilentModeRequest
+                    SYS_SILENT_MODE_SET_WATCH -> {
+                        val ps = sys.firstBytes(37)?.let { parseFields(it) }
+                        val mm = ps?.firstBytes(1)?.let { parseFields(it) }
+                        val muted = (mm?.firstVarint(1, 0) ?: 0) != 0
+                        return IncomingCommand.WatchSilentModeSet(muted)
                     }
                 }
             }
@@ -1003,20 +1382,92 @@ object XiaomiProto {
             }
 
             TYPE_FITNESS -> {
-                if (subtype == FITNESS_GET_BASIC_DATA || subtype == FITNESS_REPORT_BASIC_DATA) {
-                    val fBytes = top.firstBytes(10) ?: return IncomingCommand.Unknown(type, subtype, topErr)
-                    val bdBytes = parseFields(fBytes).firstBytes(39) ?: return IncomingCommand.Unknown(type, subtype, topErr)
-                    val bd = parseFields(bdBytes)
-                    return IncomingCommand.FitnessBasic(
-                        BasicFitnessData(
-                            steps = bd.firstVarint(1, 0),
-                            calories = bd.firstVarint(2, 0),
-                            distanceMeters = bd.firstVarint(3, 0),
-                            heartRate = bd.firstVarint(4, 0),
-                            intensity = bd.firstVarint(5, 0),
-                            validStand = bd.firstVarint(6, 0),
+                val fBytes = top.firstBytes(10) ?: return IncomingCommand.Unknown(type, subtype, topErr)
+                val f = parseFields(fBytes)
+                when (subtype) {
+                    FITNESS_GET_BASIC_DATA, FITNESS_REPORT_BASIC_DATA -> {
+                        val bdBytes = f.firstBytes(39) ?: return IncomingCommand.Unknown(type, subtype, topErr)
+                        val bd = parseFields(bdBytes)
+                        return IncomingCommand.FitnessBasic(
+                            BasicFitnessData(
+                                steps = bd.firstVarint(1, 0),
+                                calories = bd.firstVarint(2, 0),
+                                distanceMeters = bd.firstVarint(3, 0),
+                                heartRate = bd.firstVarint(4, 0),
+                                intensity = bd.firstVarint(5, 0),
+                                validStand = bd.firstVarint(6, 0),
+                            )
                         )
-                    )
+                    }
+                    FITNESS_HR_GET -> {
+                        val hrBytes = f.firstBytes(8) ?: return IncomingCommand.Unknown(type, subtype, topErr)
+                        val hr = parseFields(hrBytes)
+                        val sleep = hr.firstBytes(5)?.let { parseFields(it) }
+                        val low = hr.firstBytes(8)?.let { parseFields(it) }
+                        return IncomingCommand.HeartRateConfigReply(
+                            HeartRateConfig(
+                                autoEnabled = hr.firstVarint(1, 1) == 0,
+                                frequencyMin = hr.firstVarint(2, 0),
+                                warningHighEnabled = hr.firstVarint(3, 0) != 0,
+                                warningHighBpm = hr.firstVarint(4, 150),
+                                assistSleep = (sleep?.firstVarint(1, 0) ?: 0) != 0,
+                                supportIntelligent = hr.firstVarint(7, 1) != 0,
+                                warningLowEnabled = (low?.firstVarint(1, 0) ?: 0) != 0,
+                                warningLowBpm = low?.firstVarint(2, 45) ?: 45,
+                                sleepBreatheQuality = hr.firstVarint(9, 0),
+                                abnormalCardiac = hr.firstVarint(10, 0),
+                                sleepBreatheRate = hr.firstVarint(11, 0),
+                            )
+                        )
+                    }
+                    FITNESS_SPO2_GET -> {
+                        val spBytes = f.firstBytes(7) ?: return IncomingCommand.Unknown(type, subtype, topErr)
+                        val sp = parseFields(spBytes)
+                        val warn = sp.firstBytes(4)?.let { parseFields(it) }
+                        return IncomingCommand.Spo2ConfigReply(
+                            Spo2Config(
+                                supportAllDay = sp.firstVarint(1, 1) != 0,
+                                mode = sp.firstVarint(2, SPO2_MODE_OFF),
+                                frequency = sp.firstVarint(3, 0),
+                                warningEnabled = (warn?.firstVarint(1, 0) ?: 0) != 0,
+                                warningThreshold = warn?.firstVarint(2, 85) ?: 85,
+                            )
+                        )
+                    }
+                    FITNESS_STRESS_GET -> {
+                        val stBytes = f.firstBytes(10) ?: return IncomingCommand.Unknown(type, subtype, topErr)
+                        val st = parseFields(stBytes)
+                        val warn = st.firstBytes(2)?.let { parseFields(it) }
+                        return IncomingCommand.StressConfigReply(
+                            StressConfig(
+                                enabled = st.firstVarint(1, 0) != 0,
+                                relaxReminderEnabled = (warn?.firstVarint(1, 0) ?: 0) != 0,
+                                relaxReminderValue = warn?.firstVarint(2, 0) ?: 0,
+                            )
+                        )
+                    }
+                    FITNESS_STANDING_GET -> {
+                        val srBytes = f.firstBytes(9) ?: return IncomingCommand.Unknown(type, subtype, topErr)
+                        val sr = parseFields(srBytes)
+                        val s = sr.firstBytes(2)?.let { parseFields(it) }
+                        val e = sr.firstBytes(3)?.let { parseFields(it) }
+                        val ls = sr.firstBytes(6)?.let { parseFields(it) }
+                        val le = sr.firstBytes(7)?.let { parseFields(it) }
+                        return IncomingCommand.StandingReminderReply(
+                            StandingReminderConfig(
+                                enabled = sr.firstVarint(1, 0) != 0,
+                                startHour = s?.firstVarint(1, 8) ?: 8,
+                                startMin = s?.firstVarint(2, 0) ?: 0,
+                                endHour = e?.firstVarint(1, 22) ?: 22,
+                                endMin = e?.firstVarint(2, 0) ?: 0,
+                                lunchDnd = sr.firstVarint(4, 0) != 0,
+                                lunchStartHour = ls?.firstVarint(1, 12) ?: 12,
+                                lunchStartMin = ls?.firstVarint(2, 0) ?: 0,
+                                lunchEndHour = le?.firstVarint(1, 14) ?: 14,
+                                lunchEndMin = le?.firstVarint(2, 0) ?: 0,
+                            )
+                        )
+                    }
                 }
             }
 

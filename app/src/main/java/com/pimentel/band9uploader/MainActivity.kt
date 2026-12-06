@@ -113,6 +113,22 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
     private lateinit var btnAddAlarm: MaterialButton
     private lateinit var btnRefreshAlarms: MaterialButton
     private lateinit var containerAlarms: LinearLayout
+    private lateinit var btnRefreshBandSettings: MaterialButton
+    private lateinit var tvBandMenuSummary: TextView
+    private lateinit var btnEditBandMenu: MaterialButton
+    private lateinit var tvBandWristSummary: TextView
+    private lateinit var btnEditBandWrist: MaterialButton
+    private lateinit var tvBandDndSummary: TextView
+    private lateinit var btnEditBandDnd: MaterialButton
+    private lateinit var swBandCameraRemote: MaterialSwitch
+    private lateinit var tvBandHrSummary: TextView
+    private lateinit var btnEditBandHr: MaterialButton
+    private lateinit var tvBandSpo2Summary: TextView
+    private lateinit var btnEditBandSpo2: MaterialButton
+    private lateinit var swBandStress: MaterialSwitch
+    private lateinit var swBandStanding: MaterialSwitch
+    private lateinit var btnBandMaxBattery: MaterialButton
+    private var hydratingBandSwitches = false
 
     // Tab 2 — Watchfaces
     private lateinit var btnOpenStudio: MaterialButton
@@ -353,6 +369,21 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         btnAddAlarm = findViewById(R.id.btnAddAlarm)
         btnRefreshAlarms = findViewById(R.id.btnRefreshAlarms)
         containerAlarms = findViewById(R.id.containerAlarms)
+        btnRefreshBandSettings = findViewById(R.id.btnRefreshBandSettings)
+        tvBandMenuSummary = findViewById(R.id.tvBandMenuSummary)
+        btnEditBandMenu = findViewById(R.id.btnEditBandMenu)
+        tvBandWristSummary = findViewById(R.id.tvBandWristSummary)
+        btnEditBandWrist = findViewById(R.id.btnEditBandWrist)
+        tvBandDndSummary = findViewById(R.id.tvBandDndSummary)
+        btnEditBandDnd = findViewById(R.id.btnEditBandDnd)
+        swBandCameraRemote = findViewById(R.id.swBandCameraRemote)
+        tvBandHrSummary = findViewById(R.id.tvBandHrSummary)
+        btnEditBandHr = findViewById(R.id.btnEditBandHr)
+        tvBandSpo2Summary = findViewById(R.id.tvBandSpo2Summary)
+        btnEditBandSpo2 = findViewById(R.id.btnEditBandSpo2)
+        swBandStress = findViewById(R.id.swBandStress)
+        swBandStanding = findViewById(R.id.swBandStanding)
+        btnBandMaxBattery = findViewById(R.id.btnBandMaxBattery)
 
         btnOpenStudio = findViewById(R.id.btnOpenStudio)
         btnPickBin = findViewById(R.id.btnPickBin)
@@ -557,6 +588,83 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
 
         btnAddAlarm.setOnClickListener { showAddAlarmDialog() }
         btnRefreshAlarms.setOnClickListener { service?.bleClient?.requestAlarms() }
+
+        // Native Band Settings & Sensors
+        btnRefreshBandSettings.setOnClickListener {
+            service?.bleClient?.requestBandSettings()
+            toast("Lendo configurações nativas da pulseira...")
+        }
+        btnEditBandMenu.setOnClickListener {
+            val svc = service ?: return@setOnClickListener
+            val items = svc.displayItems
+            if (items.isEmpty()) {
+                svc.bleClient.requestBandSettings()
+                toast("Carregando lista de apps da pulseira... tente novamente em 1 segundo.")
+                return@setOnClickListener
+            }
+            com.pimentel.band9uploader.features.BandSettingsDialogs.showDisplayItemsEditor(this, items) { updated ->
+                svc.bleClient.setDisplayItems(updated)
+                toast("Menu da pulseira atualizado ✓")
+            }
+        }
+        btnEditBandWrist.setOnClickListener {
+            val svc = service ?: return@setOnClickListener
+            val cur = svc.wristScreenConfig ?: XiaomiProto.WristScreenConfig()
+            com.pimentel.band9uploader.features.BandSettingsDialogs.showWristScreenDialog(this, cur) { updated ->
+                svc.bleClient.setWristScreen(updated)
+                toast("Levantar pulso salvo na pulseira ✓")
+            }
+        }
+        btnEditBandDnd.setOnClickListener {
+            val svc = service ?: return@setOnClickListener
+            val cur = svc.quietModeConfig ?: XiaomiProto.QuietModeConfig()
+            com.pimentel.band9uploader.features.BandSettingsDialogs.showQuietModeDialog(this, cur) { updated ->
+                svc.bleClient.setQuietMode(updated)
+                toast("Não Perturbe salvo na pulseira ✓")
+            }
+        }
+        swBandCameraRemote.setOnCheckedChangeListener { _, checked ->
+            if (hydratingBandSwitches) return@setOnCheckedChangeListener
+            service?.bleClient?.setCameraRemote(checked)
+        }
+        btnEditBandHr.setOnClickListener {
+            val svc = service ?: return@setOnClickListener
+            val cur = svc.heartRateConfig ?: XiaomiProto.HeartRateConfig()
+            com.pimentel.band9uploader.features.BandSettingsDialogs.showHeartRatePicker(this, cur) { updated ->
+                svc.bleClient.setHeartRateConfig(updated)
+                toast("Monitoramento de FC atualizado ✓")
+            }
+        }
+        btnEditBandSpo2.setOnClickListener {
+            val svc = service ?: return@setOnClickListener
+            val cur = svc.spo2Config ?: XiaomiProto.Spo2Config()
+            com.pimentel.band9uploader.features.BandSettingsDialogs.showSpo2Picker(this, cur) { updated ->
+                svc.bleClient.setSpo2Config(updated)
+                toast("Monitoramento de SpO2 atualizado ✓")
+            }
+        }
+        swBandStress.setOnCheckedChangeListener { _, checked ->
+            if (hydratingBandSwitches) return@setOnCheckedChangeListener
+            val svc = service ?: return@setOnCheckedChangeListener
+            val cur = svc.stressConfig ?: XiaomiProto.StressConfig()
+            svc.bleClient.setStressConfig(cur.copy(enabled = checked))
+        }
+        swBandStanding.setOnCheckedChangeListener { _, checked ->
+            if (hydratingBandSwitches) return@setOnCheckedChangeListener
+            val svc = service ?: return@setOnCheckedChangeListener
+            val cur = svc.standingReminderConfig ?: XiaomiProto.StandingReminderConfig()
+            svc.bleClient.setStandingReminderConfig(cur.copy(enabled = checked))
+        }
+        btnBandMaxBattery.setOnClickListener {
+            val svc = service ?: return@setOnClickListener
+            svc.bleClient.applyBandMaxBatterySensors(
+                baseHr = svc.heartRateConfig,
+                baseSpo2 = svc.spo2Config,
+                baseStress = svc.stressConfig,
+                baseStanding = svc.standingReminderConfig,
+            )
+            toast("Sensores contínuos desligados — medição manual preservada ✓")
+        }
 
         // Tab 2 — Watchfaces
         btnOpenStudio.setOnClickListener {
@@ -1088,6 +1196,16 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         btnRefreshFaces.isEnabled = ready
         btnAddAlarm.isEnabled = ready
         btnRefreshAlarms.isEnabled = ready
+        btnRefreshBandSettings.isEnabled = ready
+        btnEditBandMenu.isEnabled = ready
+        btnEditBandWrist.isEnabled = ready
+        btnEditBandDnd.isEnabled = ready
+        swBandCameraRemote.isEnabled = ready
+        btnEditBandHr.isEnabled = ready
+        btnEditBandSpo2.isEnabled = ready
+        swBandStress.isEnabled = ready
+        swBandStanding.isEnabled = ready
+        btnBandMaxBattery.isEnabled = ready
 
         // Hydrate live or completed watchface upload progress so UI never gets stuck on "Aguardando..."
         if (s != null) {
@@ -1116,6 +1234,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         updateWeatherLabel()
         updateCalendarLabel()
         renderAlarms(s?.installedAlarms.orEmpty())
+        renderBandNativeSettings(s)
         renderWatchfaces(s?.installedWatchfaces.orEmpty())
     }
 
@@ -1152,6 +1271,31 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
                 service?.bleClient?.deleteAlarm(a.id)
             }
             containerAlarms.addView(row)
+        }
+    }
+
+    private fun renderBandNativeSettings(s: Band9CompanionService?) {
+        val items = s?.displayItems.orEmpty()
+        tvBandMenuSummary.text = if (items.isEmpty()) {
+            "Conecte e toque em Ler para carregar a lista."
+        } else {
+            val mainCount = items.count { !it.hidden && !it.inMore }
+            val moreCount = items.count { !it.hidden && it.inMore }
+            val hiddenCount = items.count { it.hidden }
+            "$mainCount principais · $moreCount em Mais · $hiddenCount ocultos"
+        }
+        tvBandWristSummary.text = com.pimentel.band9uploader.features.BandSettingsDialogs.formatWristSummary(s?.wristScreenConfig)
+        tvBandDndSummary.text = com.pimentel.band9uploader.features.BandSettingsDialogs.formatQuietSummary(s?.quietModeConfig)
+        tvBandHrSummary.text = com.pimentel.band9uploader.features.BandSettingsDialogs.formatHrSummary(s?.heartRateConfig)
+        tvBandSpo2Summary.text = com.pimentel.band9uploader.features.BandSettingsDialogs.formatSpo2Summary(s?.spo2Config)
+
+        hydratingBandSwitches = true
+        try {
+            s?.cameraRemoteEnabled?.let { swBandCameraRemote.isChecked = it }
+            s?.stressConfig?.let { swBandStress.isChecked = it.enabled }
+            s?.standingReminderConfig?.let { swBandStanding.isChecked = it.enabled }
+        } finally {
+            hydratingBandSwitches = false
         }
     }
 

@@ -321,6 +321,108 @@ class ProtocolUnitTest {
         assertTrue(com.pimentel.band9uploader.features.NotificationKeywords.isBlocked("Grupo Familia", "Bom dia", "WhatsApp", normKw))
         assertTrue(!com.pimentel.band9uploader.features.NotificationKeywords.isBlocked("João", "Chegando em 5 min", "WhatsApp", normKw))
 
+        // 8c. Native Xiaomi Emoji mapper + native Band 9 Active settings/sensors round-trip tests
+        assertEquals("Oi \uA009 \uA004 \uA04D \uA064", com.pimentel.band9uploader.protocol.XiaomiEmojiMapper.convert("Oi 👍 😂 ❤️ 🚀"))
+        assertEquals("Plain ASCII 123", com.pimentel.band9uploader.protocol.XiaomiEmojiMapper.convert("Plain ASCII 123"))
+
+        // Display Items (App Menu) encode + decode
+        val menuItems = listOf(
+            XiaomiProto.BandAppItem("weather", "Clima", hidden = false, persist = false, canMore = true, inMore = false),
+            XiaomiProto.BandAppItem("heart_rate", "FC", hidden = false, persist = false, canMore = true, inMore = true),
+            XiaomiProto.BandAppItem("setting", "Config.", hidden = false, persist = true, canMore = false, inMore = false),
+        )
+        val setMenuBytes = XiaomiProto.buildSetDisplayItems(menuItems)
+        val setMenuTop = XiaomiProto.parseFields(setMenuBytes)
+        assertEquals(XiaomiProto.SYS_DISPLAY_ITEMS_SET, setMenuTop.first { it.number == 2 }.varint.toInt())
+        val menuGetResp = XiaomiProto.Writer()
+            .writeVarint(1, XiaomiProto.TYPE_SYSTEM)
+            .writeVarint(2, XiaomiProto.SYS_DISPLAY_ITEMS_GET)
+            .writeBytes(4, setMenuTop.first { it.number == 4 }.bytes!!)
+            .toByteArray()
+        val parsedMenu = XiaomiProto.parseWearPacket(menuGetResp) as XiaomiProto.IncomingCommand.DisplayItemsReply
+        assertEquals(3, parsedMenu.items.size)
+        assertTrue(parsedMenu.items[1].inMore)
+        assertTrue(parsedMenu.items[2].persist)
+
+        // WristScreen (independent raise-to-wake) encode + decode
+        val wsCfg = XiaomiProto.WristScreenConfig(
+            timingMode = XiaomiProto.TIMING_SCHEDULED,
+            startHour = 7, startMin = 30, endHour = 22, endMin = 15,
+            sensitivity = XiaomiProto.WRIST_SENS_HIGH,
+        )
+        val wsSetBytes = XiaomiProto.buildSetWristScreen(wsCfg)
+        val wsGetResp = XiaomiProto.Writer()
+            .writeVarint(1, XiaomiProto.TYPE_SYSTEM)
+            .writeVarint(2, XiaomiProto.SYS_WRIST_SCREEN_GET)
+            .writeBytes(4, XiaomiProto.parseFields(wsSetBytes).first { it.number == 4 }.bytes!!)
+            .toByteArray()
+        val parsedWs = (XiaomiProto.parseWearPacket(wsGetResp) as XiaomiProto.IncomingCommand.WristScreenReply).config
+        assertEquals(XiaomiProto.TIMING_SCHEDULED, parsedWs.timingMode)
+        assertEquals(7, parsedWs.startHour)
+        assertEquals(30, parsedWs.startMin)
+        assertEquals(22, parsedWs.endHour)
+        assertEquals(15, parsedWs.endMin)
+        assertEquals(XiaomiProto.WRIST_SENS_HIGH, parsedWs.sensitivity)
+
+        // QuietMode (DND) & Camera Remote HID & SilentMode
+        val qmSet = XiaomiProto.buildSetQuietMode(XiaomiProto.QuietModeConfig(XiaomiProto.TIMING_SMART_ON, 23, 0, 7, 0))
+        val qmResp = XiaomiProto.Writer()
+            .writeVarint(1, XiaomiProto.TYPE_SYSTEM)
+            .writeVarint(2, XiaomiProto.SYS_QUIET_MODE_GET)
+            .writeBytes(4, XiaomiProto.parseFields(qmSet).first { it.number == 4 }.bytes!!)
+            .toByteArray()
+        assertEquals(XiaomiProto.TIMING_SMART_ON, (XiaomiProto.parseWearPacket(qmResp) as XiaomiProto.IncomingCommand.QuietModeReply).config.timingMode)
+
+        val camSet = XiaomiProto.buildSetCameraRemote(true)
+        val camResp = XiaomiProto.Writer()
+            .writeVarint(1, XiaomiProto.TYPE_SYSTEM)
+            .writeVarint(2, XiaomiProto.SYS_HID_GET)
+            .writeBytes(4, XiaomiProto.parseFields(camSet).first { it.number == 4 }.bytes!!)
+            .toByteArray()
+        assertTrue((XiaomiProto.parseWearPacket(camResp) as XiaomiProto.IncomingCommand.CameraRemoteReply).enabled)
+
+        // Heart Rate, SpO2, Stress & Standing sensors encode + decode
+        val hrCfg = XiaomiProto.HeartRateConfig(autoEnabled = false, frequencyMin = 0, warningHighEnabled = true, warningHighBpm = 160)
+        val hrSet = XiaomiProto.buildSetHeartRateConfig(hrCfg)
+        val hrResp = XiaomiProto.Writer()
+            .writeVarint(1, XiaomiProto.TYPE_FITNESS)
+            .writeVarint(2, XiaomiProto.FITNESS_HR_GET)
+            .writeBytes(10, XiaomiProto.parseFields(hrSet).first { it.number == 10 }.bytes!!)
+            .toByteArray()
+        val parsedHr = (XiaomiProto.parseWearPacket(hrResp) as XiaomiProto.IncomingCommand.HeartRateConfigReply).config
+        assertTrue(!parsedHr.autoEnabled)
+        assertTrue(parsedHr.warningHighEnabled)
+        assertEquals(160, parsedHr.warningHighBpm)
+
+        val spo2Set = XiaomiProto.buildSetSpo2Config(XiaomiProto.Spo2Config(supportAllDay = true, mode = XiaomiProto.SPO2_MODE_SLEEP, warningEnabled = true, warningThreshold = 88))
+        val spo2Resp = XiaomiProto.Writer()
+            .writeVarint(1, XiaomiProto.TYPE_FITNESS)
+            .writeVarint(2, XiaomiProto.FITNESS_SPO2_GET)
+            .writeBytes(10, XiaomiProto.parseFields(spo2Set).first { it.number == 10 }.bytes!!)
+            .toByteArray()
+        val parsedSpo2 = (XiaomiProto.parseWearPacket(spo2Resp) as XiaomiProto.IncomingCommand.Spo2ConfigReply).config
+        assertEquals(XiaomiProto.SPO2_MODE_SLEEP, parsedSpo2.mode)
+        assertEquals(88, parsedSpo2.warningThreshold)
+
+        val stressSet = XiaomiProto.buildSetStressConfig(XiaomiProto.StressConfig(enabled = true, relaxReminderEnabled = true))
+        val stressResp = XiaomiProto.Writer()
+            .writeVarint(1, XiaomiProto.TYPE_FITNESS)
+            .writeVarint(2, XiaomiProto.FITNESS_STRESS_GET)
+            .writeBytes(10, XiaomiProto.parseFields(stressSet).first { it.number == 10 }.bytes!!)
+            .toByteArray()
+        assertTrue((XiaomiProto.parseWearPacket(stressResp) as XiaomiProto.IncomingCommand.StressConfigReply).config.enabled)
+
+        val standSet = XiaomiProto.buildSetStandingReminderConfig(XiaomiProto.StandingReminderConfig(enabled = true, startHour = 9, endHour = 19))
+        val standResp = XiaomiProto.Writer()
+            .writeVarint(1, XiaomiProto.TYPE_FITNESS)
+            .writeVarint(2, XiaomiProto.FITNESS_STANDING_GET)
+            .writeBytes(10, XiaomiProto.parseFields(standSet).first { it.number == 10 }.bytes!!)
+            .toByteArray()
+        val parsedStand = (XiaomiProto.parseWearPacket(standResp) as XiaomiProto.IncomingCommand.StandingReminderReply).config
+        assertTrue(parsedStand.enabled)
+        assertEquals(9, parsedStand.startHour)
+        assertEquals(19, parsedStand.endHour)
+
         // 9. All 33 Watchface Studio themes have >=4 palettes & valid customAnimRects (0 or 5 in-bounds entries)
         val themes = com.pimentel.band9uploader.n69.WatchfaceThemes.ThemeStyle.values()
         assertEquals(33, themes.size)

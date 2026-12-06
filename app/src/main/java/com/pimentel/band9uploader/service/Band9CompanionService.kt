@@ -134,6 +134,22 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
         private set
     var maxAlarms: Int = 10
         private set
+    var displayItems: List<XiaomiProto.BandAppItem> = emptyList()
+        private set
+    var wristScreenConfig: XiaomiProto.WristScreenConfig? = null
+        private set
+    var quietModeConfig: XiaomiProto.QuietModeConfig? = null
+        private set
+    var cameraRemoteEnabled: Boolean? = null
+        private set
+    var heartRateConfig: XiaomiProto.HeartRateConfig? = null
+        private set
+    var spo2Config: XiaomiProto.Spo2Config? = null
+        private set
+    var stressConfig: XiaomiProto.StressConfig? = null
+        private set
+    var standingReminderConfig: XiaomiProto.StandingReminderConfig? = null
+        private set
     var installedWatchfaces: List<XiaomiProto.InstalledWatchface> = emptyList()
         private set
     var lastMedia: MediaBridge.MediaSnapshot? = null
@@ -569,6 +585,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
             bleClient.requestBatteryAndInfo()
             bleClient.requestBasicFitness()
             bleClient.requestAlarms()
+            bleClient.requestBandSettings()
             bleClient.requestWatchfaceList()
             if (prefs.musicEnabled) mediaBridge.emitCurrent(force = true)
             if (prefs.weatherEnabled && (prefs.hasWeatherCity() || prefs.weatherAutoLocation)) {
@@ -619,6 +636,46 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
         notifyUiState()
     }
 
+    override fun onDisplayItemsUpdated(items: List<XiaomiProto.BandAppItem>) {
+        displayItems = items
+        notifyUiState()
+    }
+
+    override fun onWristScreenUpdated(config: XiaomiProto.WristScreenConfig) {
+        wristScreenConfig = config
+        notifyUiState()
+    }
+
+    override fun onQuietModeUpdated(config: XiaomiProto.QuietModeConfig) {
+        quietModeConfig = config
+        notifyUiState()
+    }
+
+    override fun onCameraRemoteUpdated(enabled: Boolean) {
+        cameraRemoteEnabled = enabled
+        notifyUiState()
+    }
+
+    override fun onHeartRateConfigUpdated(config: XiaomiProto.HeartRateConfig) {
+        heartRateConfig = config
+        notifyUiState()
+    }
+
+    override fun onSpo2ConfigUpdated(config: XiaomiProto.Spo2Config) {
+        spo2Config = config
+        notifyUiState()
+    }
+
+    override fun onStressConfigUpdated(config: XiaomiProto.StressConfig) {
+        stressConfig = config
+        notifyUiState()
+    }
+
+    override fun onStandingReminderUpdated(config: XiaomiProto.StandingReminderConfig) {
+        standingReminderConfig = config
+        notifyUiState()
+    }
+
     override fun onWatchfacesUpdated(items: List<XiaomiProto.InstalledWatchface>) {
         installedWatchfaces = items
         notifyUiState()
@@ -653,6 +710,33 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
         } else {
             phoneFinder.stop()
             cancelFindNotification()
+        }
+    }
+
+    override fun onWatchSilentModeRequested() {
+        val am = getSystemService(android.media.AudioManager::class.java) ?: return
+        val muted = am.ringerMode != android.media.AudioManager.RINGER_MODE_NORMAL
+        bleClient.sendPhoneSilentMode(muted)
+    }
+
+    override fun onWatchSilentModeSet(muted: Boolean) {
+        val am = getSystemService(android.media.AudioManager::class.java) ?: return
+        val nm = getSystemService(NotificationManager::class.java)
+        try {
+            if (muted) {
+                val target = if (nm?.isNotificationPolicyAccessGranted == true) {
+                    android.media.AudioManager.RINGER_MODE_SILENT
+                } else {
+                    android.media.AudioManager.RINGER_MODE_VIBRATE
+                }
+                am.ringerMode = target
+            } else {
+                am.ringerMode = android.media.AudioManager.RINGER_MODE_NORMAL
+            }
+            bleClient.sendPhoneSilentMode(am.ringerMode != android.media.AudioManager.RINGER_MODE_NORMAL)
+        } catch (e: SecurityException) {
+            onLog("Sem permissão de Não Perturbe do Android para silenciar celular.")
+            bleClient.sendPhoneSilentMode(am.ringerMode != android.media.AudioManager.RINGER_MODE_NORMAL)
         }
     }
 
