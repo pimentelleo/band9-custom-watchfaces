@@ -47,46 +47,154 @@ object WatchfaceThemes {
         val liveBarInk: Int = ink, // RGB565 ink passed to Dial15LiveHook (0x5ea8)
     )
 
+    enum class WdayMode(val wireCode: Int) {
+        OFF(0),
+        CASIO_RULER(1),
+        PTBR_SPRITE(2),
+    }
+
+    enum class BarMode(val wireCode: Int, val shortLabel: String) {
+        OFF(0, ""),
+        SEC60(1, "60S"),
+        STEPS_GOAL(2, "PASSOS"),
+        BATTERY(3, "BAT"),
+    }
+
     enum class LayoutMode(
         val label: String,
+        val timeW: Int,
+        val timeH: Int,
         val timeX: IntArray,
         val timeY: IntArray,
         val showColon: Boolean,
         val colonX: Int,
         val colonY0: Int,
         val colonY1: Int,
-        val stepsY: Int,
-        val dateY: Int,
-        val wdayY: Int,
-        val barY: Int,
+        val colonW: Int = 6,
+        val colonH: Int = 8,
+        val dateX: IntArray = intArrayOf(14, 24, 40, 50),
+        val dateYArr: IntArray = intArrayOf(293, 293, 293, 293),
+        val dateY: Int = 293,
+        val battX: IntArray = intArrayOf(89, 99, 109),
+        val battY: Int = 293,
+        val battIconX: Int = 134,
+        val battIconY: Int = 293,
+        val hideBattNum: Boolean = false,
+        val stepsX: Int = 13,
+        val stepsY: Int = 16,
+        val stepsLblX: Int = 18,
+        val stepsLblY: Int = 46,
+        val kcalX: Int = 112,
+        val kcalY: Int = 16,
+        val kcalLblX: Int = 118,
+        val kcalLblY: Int = 46,
+        val wdayX: Int = 14,
+        val wdayY: Int = 144,
+        val wdaySpriteX: Int = 16,
+        val wdaySpriteY: Int = 136,
+        val secX: Int = 134,
+        val secY: Int = 134,
+        val ind24X: Int = 102,
+        val ind24Y: Int = 144,
+        val barX: Int = 19,
+        val barY: Int = 168,
+        val barW: Int = 7,
+        val barH: Int = 11,
+        val barDx: Int = 9,
+        val barDy: Int = 0,
+        val barCount: Int = 15,
+        val warnX: Int = 134,
+        val warnY: Int = 309,
+        val warnW: Int = 24,
+        val warnH: Int = 3,
     ) {
         CLASSIC_SPLIT(
             label = "Clássico",
+            timeW = 32, timeH = 76,
             timeX = intArrayOf(12, 47, 93, 128),
             timeY = intArrayOf(204, 204, 204, 204),
             showColon = true, colonX = 83, colonY0 = 223, colonY1 = 251,
-            stepsY = 16, dateY = 293, wdayY = 144, barY = 168,
+            dateYArr = intArrayOf(293, 293, 293, 293), dateY = 293,
+            battY = 293, battIconY = 293,
+            stepsY = 16, stepsLblY = 46, kcalY = 16, kcalLblY = 46,
+            wdayY = 144, wdaySpriteX = 16, wdaySpriteY = 136, secY = 134, ind24Y = 144,
+            barY = 166, warnY = 309,
         ),
         STACKED_BIG(
-            label = "Hora Empilhada",
-            timeX = intArrayOf(50, 90, 50, 90),
-            timeY = intArrayOf(40, 40, 122, 122),
+            label = "Hora XXL",
+            timeW = 48, timeH = 82,
+            timeX = intArrayOf(34, 90, 34, 90),
+            timeY = intArrayOf(36, 36, 118, 118),
             showColon = false, colonX = 0, colonY0 = 0, colonY1 = 0,
-            stepsY = 265, dateY = 12, wdayY = 235, barY = 246,
+            dateYArr = intArrayOf(10, 10, 10, 10), dateY = 10,
+            battY = 10, battIconY = 10,
+            stepsY = 262, stepsLblY = 292, kcalY = 262, kcalLblY = 292,
+            wdayY = 234, wdaySpriteX = 16, wdaySpriteY = 220, secY = 224, ind24Y = 234,
+            barY = 240, barH = 9, warnY = 25,
         ),
         TACHOMETER_TOP(
             label = "Painel Topo",
+            timeW = 32, timeH = 76,
             timeX = intArrayOf(12, 47, 93, 128),
             timeY = intArrayOf(74, 74, 74, 74),
             showColon = true, colonX = 83, colonY0 = 93, colonY1 = 121,
-            stepsY = 214, dateY = 294, wdayY = 47, barY = 18,
+            dateYArr = intArrayOf(294, 294, 294, 294), dateY = 294,
+            battY = 294, battIconY = 294,
+            stepsY = 214, stepsLblY = 244, kcalY = 214, kcalLblY = 244,
+            wdayY = 47, wdaySpriteX = 16, wdaySpriteY = 38, secY = 37, ind24Y = 47,
+            barY = 16, warnY = 310,
         ),
         CHARACTER_STAGE(
-            label = "Palco Personagem",
-            timeX = intArrayOf(12, 47, 93, 128),
-            timeY = intArrayOf(28, 28, 28, 28),
-            showColon = true, colonX = 83, colonY0 = 47, colonY1 = 75,
-            stepsY = 265, dateY = 10, wdayY = 235, barY = 246,
+            label = "Palco Arte",
+            timeW = 28, timeH = 60,
+            timeX = intArrayOf(16, 48, 96, 128),
+            timeY = intArrayOf(30, 30, 30, 30),
+            showColon = true, colonX = 84, colonY0 = 45, colonY1 = 66, colonW = 5, colonH = 6,
+            dateYArr = intArrayOf(10, 10, 10, 10), dateY = 10,
+            battY = 10, battIconY = 10,
+            stepsY = 258, stepsLblY = 288, kcalY = 258, kcalLblY = 288,
+            wdayY = 235, wdaySpriteX = 16, wdaySpriteY = 223, secY = 225, ind24Y = 235,
+            barY = 242, barH = 8, warnY = 25,
+        ),
+        ASYMMETRIC_EDITORIAL(
+            label = "Editorial 1Hz",
+            timeW = 48, timeH = 82,
+            timeX = intArrayOf(10, 62, 10, 62),
+            timeY = intArrayOf(44, 44, 142, 142),
+            showColon = false, colonX = 0, colonY0 = 0, colonY1 = 0,
+            dateX = intArrayOf(133, 145, 133, 145),
+            dateYArr = intArrayOf(56, 56, 78, 78),
+            dateY = 56,
+            battX = intArrayOf(124, 134, 144),
+            battY = 134,
+            battIconX = 132,
+            battIconY = 110,
+            stepsX = 14, stepsY = 250, stepsLblX = 18, stepsLblY = 282,
+            kcalX = 14, kcalY = 250, kcalLblX = 18, kcalLblY = 282,
+            wdayX = 125, wdayY = 26, wdaySpriteX = 125, wdaySpriteY = 26,
+            secX = 132, secY = 26, ind24X = 132, ind24Y = 26,
+            barX = 135, barY = 276, barW = 18, barH = 7, barDx = 0, barDy = -11, barCount = 10,
+            warnX = 132, warnY = 126, warnW = 24, warnH = 3,
+        ),
+        PHOTO_CLEAN(
+            label = "Foto Limpa 1Hz",
+            timeW = 28, timeH = 60,
+            timeX = intArrayOf(16, 48, 96, 128),
+            timeY = intArrayOf(214, 214, 214, 214),
+            showColon = true, colonX = 84, colonY0 = 229, colonY1 = 250, colonW = 5, colonH = 6,
+            dateX = intArrayOf(58, 68, 84, 94),
+            dateYArr = intArrayOf(286, 286, 286, 286),
+            dateY = 286,
+            battX = intArrayOf(89, 99, 109),
+            battY = 286,
+            battIconX = 134,
+            battIconY = 286,
+            hideBattNum = true,
+            stepsX = 13, stepsY = 16, stepsLblX = 18, stepsLblY = 46,
+            kcalX = 112, kcalY = 16, kcalLblX = 118, kcalLblY = 46,
+            wdayX = 12, wdayY = 286, wdaySpriteX = 12, wdaySpriteY = 286,
+            barX = 19, barY = 200, barW = 7, barH = 6, barDx = 9, barDy = 0, barCount = 15,
+            warnX = 134, warnY = 302, warnW = 24, warnH = 3,
         ),
     }
 
@@ -1087,7 +1195,7 @@ object WatchfaceThemes {
             defaultTitle = "LINHA 09",
             defaultSubtitle = "EXPRESS · CENTRAL",
             digitStyle = DigitStyle.BAUHAUS_SANS,
-            layoutMode = LayoutMode.TACHOMETER_TOP,
+            layoutMode = LayoutMode.ASYMMETRIC_EDITORIAL,
             animMode = 0,
             supportsGhosts = false,
             palettes = listOf(
@@ -1603,7 +1711,7 @@ object WatchfaceThemes {
             defaultTitle = "FJORD-09",
             defaultSubtitle = "OSLO · STUDIO",
             digitStyle = DigitStyle.BAUHAUS_SANS,
-            layoutMode = LayoutMode.CLASSIC_SPLIT,
+            layoutMode = LayoutMode.ASYMMETRIC_EDITORIAL,
             animMode = 0,
             supportsGhosts = false,
             palettes = listOf(
@@ -1645,5 +1753,132 @@ object WatchfaceThemes {
                 ),
             ),
         ),
+
+        CHRONO_ATELIER(
+            displayName = "Chrono Atelier",
+            defaultTitle = "ATELIER",
+            defaultSubtitle = "CALIBRE · 1HZ",
+            digitStyle = DigitStyle.BAUHAUS_SANS,
+            layoutMode = LayoutMode.ASYMMETRIC_EDITORIAL,
+            animMode = 0,
+            supportsGhosts = false,
+            palettes = listOf(
+                ColorPalette(
+                    id = "at_obsidian", displayName = "Obsidian Mint",
+                    bgOuter = 0xFF0A0D12.toInt(), panelBase = 0xFF11161D.toInt(), panelAlt = 0xFF19212B.toInt(),
+                    panelBorder = 0xFF2A3644.toInt(), ghost = 0xFF1F2A36.toInt(), rule = 0xFF334155.toInt(),
+                    dropShadow = 0xFF0A0D12.toInt(), ink = 0xFFF1F5F9.toInt(), inkCore = 0xFFFFFFFF.toInt(),
+                    accentPrimary = 0xFF34D399.toInt(), accentSecondary = 0xFFD4AF37.toInt(),
+                    bannerBg = 0xFF0E1319.toInt(), bannerText = 0xFFE2E8F0.toInt(),
+                    liveBarInk = 0xFF34D399.toInt(),
+                ),
+                ColorPalette(
+                    id = "at_brass", displayName = "Titânio Latão",
+                    bgOuter = 0xFF0E0D0B.toInt(), panelBase = 0xFF171512.toInt(), panelAlt = 0xFF24201B.toInt(),
+                    panelBorder = 0xFF4A4030.toInt(), ghost = 0xFF2D271E.toInt(), rule = 0xFF6B5B42.toInt(),
+                    dropShadow = 0xFF0E0D0B.toInt(), ink = 0xFFF5F0E6.toInt(), inkCore = 0xFFFFFFFF.toInt(),
+                    accentPrimary = 0xFFD4AF37.toInt(), accentSecondary = 0xFF94A3B8.toInt(),
+                    bannerBg = 0xFF14120F.toInt(), bannerText = 0xFFF5E6C8.toInt(),
+                    liveBarInk = 0xFFD4AF37.toInt(),
+                ),
+                ColorPalette(
+                    id = "at_copper", displayName = "Grafite Cobre",
+                    bgOuter = 0xFF0C0E10.toInt(), panelBase = 0xFF15181C.toInt(), panelAlt = 0xFF1F242A.toInt(),
+                    panelBorder = 0xFF3A414A.toInt(), ghost = 0xFF272C33.toInt(), rule = 0xFF525B66.toInt(),
+                    dropShadow = 0xFF0C0E10.toInt(), ink = 0xFFF8FAFC.toInt(), inkCore = 0xFFFFFFFF.toInt(),
+                    accentPrimary = 0xFFE07A5F.toInt(), accentSecondary = 0xFF81B29A.toInt(),
+                    bannerBg = 0xFF111417.toInt(), bannerText = 0xFFF1F5F9.toInt(),
+                    liveBarInk = 0xFFE07A5F.toInt(),
+                ),
+                ColorPalette(
+                    id = "at_ivory", displayName = "Marfim Suíço",
+                    bgOuter = 0xFFD5D2CA.toInt(), panelBase = 0xFFF4F1EA.toInt(), panelAlt = 0xFFE8E4DA.toInt(),
+                    panelBorder = 0xFF22262B.toInt(), ghost = 0xFFDCD8CE.toInt(), rule = 0xFF8E8A80.toInt(),
+                    dropShadow = 0xFFF4F1EA.toInt(), ink = 0xFF15181C.toInt(), inkCore = 0xFF15181C.toInt(),
+                    accentPrimary = 0xFF0F766E.toInt(), accentSecondary = 0xFFB45309.toInt(),
+                    bannerBg = 0xFFE8E4DA.toInt(), bannerText = 0xFF15181C.toInt(),
+                    liveBarInk = 0xFF0F766E.toInt(),
+                ),
+            ),
+        ),
+
+        ULTRA_ECO_1HZ(
+            displayName = "Ultra Eco 1Hz",
+            defaultTitle = "ECO · 1HZ",
+            defaultSubtitle = "MAX AUTONOMIA",
+            digitStyle = DigitStyle.BAUHAUS_SANS,
+            layoutMode = LayoutMode.STACKED_BIG,
+            animMode = 0,
+            supportsGhosts = false,
+            palettes = listOf(
+                ColorPalette(
+                    id = "eco_oled", displayName = "Preto Puro",
+                    bgOuter = 0xFF000000.toInt(), panelBase = 0xFF000000.toInt(), panelAlt = 0xFF0B0D10.toInt(),
+                    panelBorder = 0xFF1E242B.toInt(), ghost = 0xFF161B22.toInt(), rule = 0xFF2D3640.toInt(),
+                    dropShadow = 0xFF000000.toInt(), ink = 0xFFFFFFFF.toInt(), inkCore = 0xFFFFFFFF.toInt(),
+                    accentPrimary = 0xFF34D399.toInt(), accentSecondary = 0xFF94A3B8.toInt(),
+                    bannerBg = 0xFF000000.toInt(), bannerText = 0xFF94A3B8.toInt(),
+                    liveBarInk = 0xFF34D399.toInt(),
+                ),
+                ColorPalette(
+                    id = "eco_mint", displayName = "Menta Suave",
+                    bgOuter = 0xFF000000.toInt(), panelBase = 0xFF030806.toInt(), panelAlt = 0xFF091410.toInt(),
+                    panelBorder = 0xFF163329.toInt(), ghost = 0xFF10261F.toInt(), rule = 0xFF1E4739.toInt(),
+                    dropShadow = 0xFF000000.toInt(), ink = 0xFFA7F3D0.toInt(), inkCore = 0xFFECFDF5.toInt(),
+                    accentPrimary = 0xFF10B981.toInt(), accentSecondary = 0xFF6EE7B7.toInt(),
+                    bannerBg = 0xFF030806.toInt(), bannerText = 0xFF6EE7B7.toInt(),
+                    liveBarInk = 0xFF10B981.toInt(),
+                ),
+                ColorPalette(
+                    id = "eco_amber", displayName = "Âmbar Noturno",
+                    bgOuter = 0xFF000000.toInt(), panelBase = 0xFF080502.toInt(), panelAlt = 0xFF140D05.toInt(),
+                    panelBorder = 0xFF33200A.toInt(), ghost = 0xFF241707.toInt(), rule = 0xFF4D3110.toInt(),
+                    dropShadow = 0xFF000000.toInt(), ink = 0xFFFDE68A.toInt(), inkCore = 0xFFFEF3C7.toInt(),
+                    accentPrimary = 0xFFF59E0B.toInt(), accentSecondary = 0xFFD97706.toInt(),
+                    bannerBg = 0xFF080502.toInt(), bannerText = 0xFFF59E0B.toInt(),
+                    liveBarInk = 0xFFF59E0B.toInt(),
+                ),
+                ColorPalette(
+                    id = "eco_paper", displayName = "Papel Branco",
+                    bgOuter = 0xFFE5E7EB.toInt(), panelBase = 0xFFF8FAFC.toInt(), panelAlt = 0xFFE2E8F0.toInt(),
+                    panelBorder = 0xFF1E293B.toInt(), ghost = 0xFFCBD5E1.toInt(), rule = 0xFF64748B.toInt(),
+                    dropShadow = 0xFFF8FAFC.toInt(), ink = 0xFF0F172A.toInt(), inkCore = 0xFF0F172A.toInt(),
+                    accentPrimary = 0xFF0F766E.toInt(), accentSecondary = 0xFF475569.toInt(),
+                    bannerBg = 0xFFF8FAFC.toInt(), bannerText = 0xFF334155.toInt(),
+                    liveBarInk = 0xFF0F766E.toInt(),
+                ),
+            ),
+        );
+
+        /** Authentic Casio D S T Q Q S S + 60s chrono themes vs modern PT-BR DOM..SÁB + Step/Battery bar themes. */
+        val isCasioChronoStyle: Boolean
+            get() = this == RETRO_LCD || this == GSHOCK_TACTICAL || this == CRT_TERMINAL ||
+                this == VFD_NIXIE || this == APOLLO_DSKY || this == RAILWAY_CHRONO ||
+                this == RACING_DASH || this == AVIATION_COCKPIT || this == CYBER_HUD
+
+        val defaultWdayMode: WdayMode
+            get() = if (isCasioChronoStyle) WdayMode.CASIO_RULER else WdayMode.PTBR_SPRITE
+
+        val defaultBarMode: BarMode
+            get() = when {
+                isCasioChronoStyle -> BarMode.SEC60
+                this == NORDIC_MINIMAL || this == EINK_PAPER || this == UKIYOE_ZEN ||
+                    this == CHRONO_ATELIER || this == ULTRA_ECO_1HZ -> BarMode.BATTERY
+                else -> BarMode.STEPS_GOAL
+            }
+
+        /** Clean minimalist & editorial themes hide steps/kcal clutter by default (zero LVGL allocation!). */
+        val defaultHideStepsKcal: Boolean
+            get() = this == NORDIC_MINIMAL || this == EINK_PAPER || this == UKIYOE_ZEN ||
+                this == CHRONO_ATELIER || this == ULTRA_ECO_1HZ
+
+        /** Hide ugly leading zeros (85% & 8420) everywhere except classic ghosted 7-seg Casio/Apollo panels. */
+        val defaultHideLeadingZeros: Boolean
+            get() = this != RETRO_LCD && this != APOLLO_DSKY
+
+        /** Smooth 255-color LinearGradient / RadialGradient backgrounds enabled on rich art themes. */
+        val usesSmoothGradient: Boolean
+            get() = this == SYNTHWAVE_80S || this == UKIYOE_ZEN || this == ORBITAL_HUD ||
+                this == PIXEL_AQUARIUM || this == VAPORWAVE_95
     }
 }

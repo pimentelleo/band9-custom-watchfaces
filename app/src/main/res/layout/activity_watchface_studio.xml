@@ -45,7 +45,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:letterSpacing="0.08"
-                android:text="31 TEMAS · 126 PALETAS · ENGINE ARM PRÓPRIA"
+                android:text="33 TEMAS · 134 PALETAS · ENGINE ARM v2"
                 android:textColor="@color/brand_mint"
                 android:textSize="9.5sp"
                 android:textStyle="bold" />
@@ -168,7 +168,7 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="TEMA (31 ESTILOS)"
+                            android:text="TEMA (33 ESTILOS)"
                             android:textAppearance="@style/TextAppearance.Band9.Kicker" />
 
                         <TextView
@@ -235,7 +235,16 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:checked="true"
-                        android:text="Widgets Live ARM (segundos, barra 0..60 e dia; desligue p/ modo 1Hz)"
+                        android:text="Cronógrafo 60s + Segundos (desligue p/ modo 1 Hz + DOM..SÁB)"
+                        android:textColor="@color/text_primary" />
+
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/swStudioStepsKcal"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:checked="true"
+                        android:text="Exibir passos e calorias (ocultar libera RAM e visual limpo)"
                         android:textColor="@color/text_primary" />
 
                     <com.google.android.material.materialswitch.MaterialSwitch

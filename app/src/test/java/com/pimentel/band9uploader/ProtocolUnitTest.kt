@@ -370,9 +370,9 @@ class ProtocolUnitTest {
         assertEquals(1, parsedVib.state.customPatterns.size)
         assertEquals("Duplo Curto", parsedVib.state.customPatterns[0].name)
 
-        // 9. All 31 Watchface Studio themes have >=4 palettes & valid customAnimRects (0 or 5 in-bounds entries)
+        // 9. All 33 Watchface Studio themes have >=4 palettes & valid customAnimRects (0 or 5 in-bounds entries)
         val themes = com.pimentel.band9uploader.n69.WatchfaceThemes.ThemeStyle.values()
-        assertEquals(31, themes.size)
+        assertEquals(33, themes.size)
         for (t in themes) {
             assertTrue("${t.name} must have >=4 palettes", t.palettes.size >= 4)
             assertTrue(
@@ -449,8 +449,8 @@ class ProtocolUnitTest {
             )
         )
         assertEquals(0xFD45, bb.getShort(0x1000 + 0x6750).toInt() and 0xFFFF)
-        assertEquals(40, bb.getShort(0x1000 + 0x6754).toInt() and 0xFFFF) // STACKED_BIG time_y[0]
-        assertEquals(122, bb.getShort(0x1000 + 0x6758).toInt() and 0xFFFF) // STACKED_BIG time_y[2]
+        assertEquals(36, bb.getShort(0x1000 + 0x6754).toInt() and 0xFFFF) // STACKED_BIG XXL time_y[0]
+        assertEquals(118, bb.getShort(0x1000 + 0x6758).toInt() and 0xFFFF) // STACKED_BIG XXL time_y[2]
         assertEquals(1, fakeBin[0x1000 + 0x676E].toInt() and 0xFF) // anim_mode=1
 
         // Carousel identity sync: "dial_15\0" -> "dial_91\0", localized title slots, header 0x74 & N69 filename!
@@ -464,13 +464,13 @@ class ProtocolUnitTest {
     }
 
     @Test
-    fun watchfaceStudioCatalogHasThirtyOneThemesAndUniquePalettes() {
+    fun watchfaceStudioCatalogHasThirtyThreeThemesAndUniquePalettes() {
         val themes = com.pimentel.band9uploader.n69.WatchfaceThemes.ThemeStyle.entries
-        assertEquals(31, themes.size)
+        assertEquals(33, themes.size)
         assertTrue("Expected >= 18 distinct digit styles", themes.map { it.digitStyle }.toSet().size >= 18)
 
         val allPalettes = themes.flatMap { it.palettes }
-        assertTrue("Expected >= 126 palettes across 31 themes", allPalettes.size >= 126)
+        assertTrue("Expected >= 134 palettes across 33 themes", allPalettes.size >= 134)
         assertEquals(allPalettes.size, allPalettes.map { it.id }.toSet().size)
         for (pal in allPalettes) {
             val rgb565 = com.pimentel.band9uploader.n69.Dial15LiveHook.argbToRgb565(pal.liveBarInk)

@@ -20,18 +20,23 @@ from unicorn.arm_const import (
     UC_ARM_REG_SP, UC_ARM_REG_LR, UC_ARM_REG_PC,
 )
 
-# Exact 45 sprites in g_imgs.dsc order
-SPRITE_SPECS = [
-    ("wf_bg",        172, 320),
-    ("wf_preview",   124, 222),
-    *[(f"wf_time_{d}",   32, 76) for d in range(10)],
-    *[(f"wf_steps_{d}",  12, 28) for d in range(10)],
-    *[(f"wf_date_{d}",   10, 14) for d in range(10)],
-    *[(f"wf_batt_{lvl}", 24, 14) for lvl in range(11)],
-    ("wf_lbl_steps",  50,  20),
-    ("wf_lbl_kcal",   36,  20),
-]
-assert len(SPRITE_SPECS) == 45
+# Exact 52 sprites in g_imgs.dsc order (v2: +7 PT-BR weekday sprites DOM..SAB)
+def make_sprite_specs(time_w: int = 32, time_h: int = 76):
+    specs = [
+        ("wf_bg",        172, 320),
+        ("wf_preview",   124, 222),
+        *[(f"wf_time_{d}",   time_w, time_h) for d in range(10)],
+        *[(f"wf_steps_{d}",  12, 28) for d in range(10)],
+        *[(f"wf_date_{d}",   10, 14) for d in range(10)],
+        *[(f"wf_batt_{lvl}", 24, 14) for lvl in range(11)],
+        ("wf_lbl_steps",  50,  20),
+        ("wf_lbl_kcal",   36,  20),
+        *[(f"wf_wday_{d}",   38, 14) for d in range(7)],
+    ]
+    assert len(specs) == 52
+    return specs
+
+SPRITE_SPECS = make_sprite_specs(32, 76)
 
 
 def crc16_xmodem(data: bytes) -> int:
@@ -224,22 +229,30 @@ def patch_engine_app_so(
     sprites: list[tuple[str, int, int, bytes]],
     face_id: int = 42,
     title: str = "Clean Engine",
-    flags: int = 0x03,
+    flags: int = 0x19,        # COLON | DATE_DMY | HIDE_LEAD_ZEROS
+    wday_mode: int = 1,       # 0=off, 1=casio_ruler, 2=ptbr_sprite
+    bar_mode: int = 1,        # 0=off, 1=sec60, 2=steps_goal, 3=battery
     anim_mode: int = 2,
+    bar_vertical: bool = False,
 ) -> bytes:
     buf = bytearray(app_template)
-    # Locate WFB9 config block
-    cfg_off = buf.index(struct.pack('<I', 0x39424657))
+    # Locate WFB9 v2 config block (164 bytes = 0xA4)
+    cfg_off = buf.index(struct.pack('<II', 0x39424657, 2))
     ams = f"dial_{face_id:02d}".encode('ascii')
     buf[cfg_off + 0x08:cfg_off + 0x18] = ams.ljust(16, b'\x00')
     buf[cfg_off + 0x18:cfg_off + 0x38] = title.encode('ascii')[:31].ljust(32, b'\x00')
-    # Patch non-default RGB565 colors (0xF800 red ink, 0x07E0 green anim) to prove zero constant-folding!
-    struct.pack_into('<HH', buf, cfg_off + 0x38, 0xF800, 0x07E0)
-    buf[cfg_off + 0x55] = flags & 0xFF
-    buf[cfg_off + 0x56] = anim_mode & 0xFF
+    # Patch non-default RGB565 colors: ink=0xF800, anim=0x07E0, warn=0xFD20, steps_goal=8000
+    struct.pack_into('<HHHH', buf, cfg_off + 0x38, 0xF800, 0x07E0, 0xFD20, 8000)
+    if bar_vertical:
+        struct.pack_into('<H', buf, cfg_off + 0x62, 276)                 # bar_y
+        struct.pack_into('<BBBbbB', buf, cfg_off + 0x7F, 136, 18, 6, 0, -9, 10)  # vertical 10-block bar
+    buf[cfg_off + 0x8B] = flags & 0xFF
+    buf[cfg_off + 0x8C] = wday_mode & 0xFF
+    buf[cfg_off + 0x8D] = bar_mode & 0xFF
+    buf[cfg_off + 0x8E] = anim_mode & 0xFF
 
-    # Locate IDB9 lv_img_dsc_t table and patch exact header + data_size for all 45 sprites
-    idb_off = buf.index(struct.pack('<II', 0x39424449, 45))
+    # Locate IDB9 lv_img_dsc_t table and patch exact header + data_size for all 52 sprites
+    idb_off = buf.index(struct.pack('<II', 0x39424449, 52))
     dsc_base = idb_off + 8
     for i, (name, w, h, blob) in enumerate(sprites):
         hdr = 25 | (w << 10) | (h << 21)
@@ -362,7 +375,16 @@ def load_elf_phdr_only(mu: Uc, elf: bytes, load_base: int, external_syms: dict[s
     return exported
 
 
-def run_strict_simulation(n69_bin: bytes, label: str, expect_period: int, expect_face_id: int = 42, expect_title: str = "Clean Engine"):
+def run_strict_simulation(
+    n69_bin: bytes,
+    label: str,
+    expect_period: int,
+    expect_face_id: int = 42,
+    expect_title: str = "Clean Engine",
+    expect_time_size: tuple[int, int] | None = None,
+    expect_vitality_updates: bool = True,
+    expect_style_colors: tuple[int, ...] = (0, 0x07E0, 0xF800, 0xFD20),
+):
     print(f"\n================ SIMULATING: {label} ================")
     # Unpack directly from N69 container (verifies container header, offsets, CRCs & footer!)
     magic, pay_start, foot_sz = struct.unpack_from('<III', n69_bin, 0)
@@ -474,7 +496,7 @@ def run_strict_simulation(n69_bin: bytes, label: str, expect_period: int, expect
 
     # Load resource.so FIRST, then app.so linking against resource.so + fw_syms!
     res_syms = load_elf_phdr_only(mu, res_so, RES_BASE, {})
-    assert len(res_syms) == 90, f"Expected 90 exported symbols in resource.so, got {len(res_syms)}"
+    assert len(res_syms) == 104, f"Expected 104 exported symbols in resource.so, got {len(res_syms)}"
     all_ext = {**fw_syms, **res_syms}
     app_syms = load_elf_phdr_only(mu, app_so, APP_BASE, all_ext)
     assert "dlmodule_init" in app_syms and "dlmodule_cleanup" in app_syms
@@ -639,16 +661,20 @@ def run_strict_simulation(n69_bin: bytes, label: str, expect_period: int, expect
     app_struct = HEAP_BASE + 0x800
     mu.mem_write(app_struct, b'\x00' * 0x20)
     call_arm(on_prepare, (app_struct,))
-    assert len(state["allocs"]) == 1 and len(state["styles"]) == 3
+    assert len(state["allocs"]) == 1 and len(state["styles"]) == 4
     style_colors = sorted(v.get("bg_color", -1) for v in state["styles"].values())
-    assert 0 in style_colors and 0xF800 in style_colors and 0x07E0 in style_colors, \
-        f"Patched ink/anim RGB565 colors were NOT applied! Got style colors: {[hex(c) for c in style_colors]}"
+    for col in expect_style_colors:
+        assert col in style_colors, f"Expected style color 0x{col:04x} missing! Got {[hex(c) for c in style_colors]}"
 
     # 3. APP_OnCreate
     root_ret = call_arm(on_create, (app_struct,))
     root_stored = struct.unpack('<I', mu.mem_read(app_struct + 0x14, 4))[0]
     assert root_ret == root_stored and root_ret != 0
     assert state["root_event_filter"] == 5
+    if expect_time_size is not None:
+        sized = [o.get("size") for o in state["objs"].values() if o.get("kind") == "img"]
+        assert sized.count(expect_time_size) == 4, \
+            f"Expected 4 dynamically sized time digits of {expect_time_size}, got {sized}"
 
     # 4. APP_OnStart
     call_arm(on_start, (app_struct,))
@@ -679,17 +705,18 @@ def run_strict_simulation(n69_bin: bytes, label: str, expect_period: int, expect
     print(f"  Midnight rollover LVGL calls: {state['lvgl_calls']}")
     assert state["lvgl_calls"] >= 8  # H1, H2, M1, M2, D0..D3 updated!
 
-    # 6. Event-driven battery & vitality + duplicate suppression
+    # 6. Event-driven battery (including <=20% low-battery transition!) & vitality + duplicate suppression
     evt_addr = HEAP_BASE + 0x900
     batt_payload = HEAP_BASE + 0x940
-    mu.mem_write(batt_payload, bytes([0, 0, 0, 0, 42]))
-    mu.mem_write(evt_addr, struct.pack('<4I', 0, 0x0203, 5, batt_payload))
-    state["lvgl_calls"] = 0
-    call_arm(on_event, (evt_addr,))
-    assert state["lvgl_calls"] > 0
-    state["lvgl_calls"] = 0
-    call_arm(on_event, (evt_addr,))  # Duplicate batt=42 -> MUST BE 0!
-    assert state["lvgl_calls"] == 0, "Duplicate battery event was not dirty-tracked!"
+    for batt_val in (42, 15, 60):
+        mu.mem_write(batt_payload, bytes([0, 0, 0, 0, batt_val]))
+        mu.mem_write(evt_addr, struct.pack('<4I', 0, 0x0203, 5, batt_payload))
+        state["lvgl_calls"] = 0
+        call_arm(on_event, (evt_addr,))
+        assert state["lvgl_calls"] > 0, f"Battery update to {batt_val}% produced 0 LVGL calls!"
+        state["lvgl_calls"] = 0
+        call_arm(on_event, (evt_addr,))  # Duplicate -> MUST BE 0!
+        assert state["lvgl_calls"] == 0, f"Duplicate battery={batt_val}% event was not dirty-tracked!"
 
     struct.pack_into('<I', vit_buf, 0x13c, 12345)
     struct.pack_into('<H', vit_buf, 0x148, 678)
@@ -697,7 +724,10 @@ def run_strict_simulation(n69_bin: bytes, label: str, expect_period: int, expect
     mu.mem_write(evt_addr, struct.pack('<4I', 0, 0x1036, 0x200, state["vitality_addr"]))
     state["lvgl_calls"] = 0
     call_arm(on_event, (evt_addr,))
-    assert state["lvgl_calls"] > 0
+    if expect_vitality_updates:
+        assert state["lvgl_calls"] > 0
+    else:
+        assert state["lvgl_calls"] == 0, f"Hidden steps/kcal should produce 0 LVGL calls, got {state['lvgl_calls']}"
     state["lvgl_calls"] = 0
     call_arm(on_event, (evt_addr,))  # Duplicate vitality -> MUST BE 0!
     assert state["lvgl_calls"] == 0, "Duplicate vitality event was not dirty-tracked!"
@@ -741,26 +771,36 @@ def main():
     eng = pathlib.Path(r'C:\Users\pimen\projetos\band9-active-face-uploader\firmware_engine')
     app_tpl = (eng / 'band9_engine_app.so').read_bytes()
 
-    sprites = [(nm, w, h, make_dummy_cf25(w, h)) for nm, w, h in SPRITE_SPECS]
-    res_so = build_clean_resource_so(sprites)
-    print(f"Clean-room resource.so size: {len(res_so)} bytes ({len(sprites)} sprites)")
+    # Standard 32x76 sprites
+    sprites_std = [(nm, w, h, make_dummy_cf25(w, h)) for nm, w, h in make_sprite_specs(32, 76)]
+    res_std = build_clean_resource_so(sprites_std)
+    print(f"Clean-room resource.so v2 size: {len(res_std)} bytes ({len(sprites_std)} sprites)")
 
-    # Test 1: Live Chrono + Colon + 5-rect Animation (500ms adaptive timer)
-    app1 = patch_engine_app_so(app_tpl, sprites, face_id=42, title="Clean Engine", flags=0x03, anim_mode=2)
-    bin1 = build_n69_container(app1, res_so, face_id=42)
-    run_strict_simulation(bin1, "LIVE CHRONO + ANIM (500ms)", expect_period=500)
+    # Test 1: Classic Casio Ruler + 60s Chrono + Colon + 5-rect Anim (500ms)
+    app1 = patch_engine_app_so(app_tpl, sprites_std, face_id=42, title="Casio Live", flags=0x09, wday_mode=1, bar_mode=1, anim_mode=2)
+    bin1 = build_n69_container(app1, res_std, face_id=42)
+    run_strict_simulation(bin1, "CASIO RULER + 60s CHRONO + ANIM (500ms)", expect_period=500, expect_title="Casio Live", expect_time_size=(32, 76))
 
-    # Test 2: Ultra-Low-Power Static Mode (no chrono, no colon, no anim -> 1000ms adaptive timer, 0 calls/sec!)
-    app2 = patch_engine_app_so(app_tpl, sprites, face_id=42, title="Clean Engine", flags=0x18, anim_mode=0)
-    bin2 = build_n69_container(app2, res_so, face_id=42)
-    run_strict_simulation(bin2, "STATIC ULTRA-EFFICIENCY + DMY + HIDE-LZ (1000ms)", expect_period=1000)
+    # Test 2: XXL 48x82 Digits + PT-BR Weekday Sprite + Step Goal Bar (1000ms 1Hz!)
+    sprites_xxl = [(nm, w, h, make_dummy_cf25(w, h)) for nm, w, h in make_sprite_specs(48, 82)]
+    res_xxl = build_clean_resource_so(sprites_xxl)
+    app2 = patch_engine_app_so(app_tpl, sprites_xxl, face_id=42, title="XXL Steps 1Hz", flags=0x18, wday_mode=2, bar_mode=2, anim_mode=0)
+    bin2 = build_n69_container(app2, res_xxl, face_id=42)
+    run_strict_simulation(bin2, "XXL 48x82 + PT-BR WDAY + STEP BAR (1000ms 1Hz)", expect_period=1000, expect_title="XXL Steps 1Hz", expect_time_size=(48, 82))
 
-    # Test 3: Pocket Bot blink mode (anim_mode=1)
-    app3 = patch_engine_app_so(app_tpl, sprites, face_id=42, title="Clean Engine", flags=0x03, anim_mode=1)
-    bin3 = build_n69_container(app3, res_so, face_id=42)
-    run_strict_simulation(bin3, "POCKET BOT ANIM (500ms)", expect_period=500)
+    # Test 3: Asymmetric Vertical Battery Bar + <=20% Warn + Hidden Steps/Kcal (1000ms 1Hz, 0 vitality LVGL calls!)
+    app3 = patch_engine_app_so(app_tpl, sprites_xxl, face_id=42, title="Atelier Eco", flags=0x1E, wday_mode=2, bar_mode=3, anim_mode=0, bar_vertical=True)
+    bin3 = build_n69_container(app3, res_xxl, face_id=42)
+    run_strict_simulation(bin3, "ASYMMETRIC VERTICAL BATT BAR + HIDE STEPS/KCAL (1000ms 1Hz)", expect_period=1000, expect_title="Atelier Eco", expect_time_size=(48, 82), expect_vitality_updates=False)
 
-    print("\nALL CLEAN-ROOM ENGINE VERIFICATIONS PASSED 100%!")
+    # Test 4: Compact 28x60 Digits + Pocket Bot Anim + PT-BR Weekday (500ms)
+    sprites_cmp = [(nm, w, h, make_dummy_cf25(w, h)) for nm, w, h in make_sprite_specs(28, 60)]
+    res_cmp = build_clean_resource_so(sprites_cmp)
+    app4 = patch_engine_app_so(app_tpl, sprites_cmp, face_id=42, title="Pocket Compact", flags=0x19, wday_mode=2, bar_mode=2, anim_mode=1)
+    bin4 = build_n69_container(app4, res_cmp, face_id=42)
+    run_strict_simulation(bin4, "COMPACT 28x60 + POCKET BOT + PT-BR WDAY (500ms)", expect_period=500, expect_title="Pocket Compact", expect_time_size=(28, 60))
+
+    print("\nALL CLEAN-ROOM ENGINE v2 VERIFICATIONS PASSED 100%!")
 
 
 if __name__ == "__main__":

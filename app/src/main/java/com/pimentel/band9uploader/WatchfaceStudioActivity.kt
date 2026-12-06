@@ -77,6 +77,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
     private lateinit var chipGroupPresets: ChipGroup
     private lateinit var swStudioLiveArm: MaterialSwitch
     private lateinit var swStudioAnim: MaterialSwitch
+    private lateinit var swStudioStepsKcal: MaterialSwitch
     private lateinit var swStudioGhosts: MaterialSwitch
     private lateinit var btnStudioPhoto: MaterialButton
     private lateinit var btnStudioSaveFav: MaterialButton
@@ -200,6 +201,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         chipGroupPresets = findViewById(R.id.chipGroupPresets)
         swStudioLiveArm = findViewById(R.id.swStudioLiveArm)
         swStudioAnim = findViewById(R.id.swStudioAnim)
+        swStudioStepsKcal = findViewById(R.id.swStudioStepsKcal)
         swStudioGhosts = findViewById(R.id.swStudioGhosts)
         btnStudioPhoto = findViewById(R.id.btnStudioPhoto)
         btnStudioSaveFav = findViewById(R.id.btnStudioSaveFav)
@@ -238,6 +240,8 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         selectedPalette = theme.palettes.first()
         tvStudioLayoutTag.text = "Layout: ${theme.layoutMode.label}"
         swStudioGhosts.isEnabled = theme.supportsGhosts
+        swStudioStepsKcal.isChecked = !theme.defaultHideStepsKcal
+        swStudioLiveArm.visibility = if (theme.isCasioChronoStyle) View.VISIBLE else View.GONE
         swStudioAnim.visibility = if (theme.animMode != 0) View.VISIBLE else View.GONE
         if (theme.animMode != 0) {
             swStudioAnim.text = theme.animLabel.ifBlank {
@@ -273,12 +277,16 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
     private fun setupListeners() {
         swStudioLiveArm.setOnCheckedChangeListener { _, _ -> renderLivePreview() }
         swStudioAnim.setOnCheckedChangeListener { _, _ -> renderLivePreview() }
+        swStudioStepsKcal.setOnCheckedChangeListener { _, _ -> renderLivePreview() }
         swStudioGhosts.setOnCheckedChangeListener { _, _ -> renderLivePreview() }
         btnStudioPhoto.setOnClickListener { pickPhotoLauncher.launch("image/*") }
         btnStudioSaveFav.setOnClickListener { saveCurrentAsFavorite() }
         btnStudioClearPhoto.setOnClickListener {
             customPhoto = null
             btnStudioClearPhoto.visibility = View.GONE
+            tvStudioLayoutTag.text = "Layout: ${selectedTheme.layoutMode.label}"
+            swStudioStepsKcal.isEnabled = true
+            swStudioLiveArm.visibility = if (selectedTheme.isCasioChronoStyle) View.VISIBLE else View.GONE
             renderLivePreview()
         }
 
@@ -313,6 +321,9 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
                 ?: error("Imagem inválida.")
             customPhoto = bmp
             btnStudioClearPhoto.visibility = View.VISIBLE
+            tvStudioLayoutTag.text = "Layout: ${WatchfaceThemes.LayoutMode.PHOTO_CLEAN.label}"
+            swStudioStepsKcal.isEnabled = false
+            swStudioLiveArm.visibility = View.GONE
             renderLivePreview()
         } catch (e: Exception) {
             toast("Erro ao carregar foto: ${e.message}")
@@ -320,7 +331,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
     }
 
     private fun updateEngineBadge() {
-        badgeStudioBase.text = "✓ Engine ARM"
+        badgeStudioBase.text = "✓ Engine ARM v2"
         badgeStudioBase.setTextColor(0xFF4ADE80.toInt())
         badgeStudioBase.background = GradientDrawable().apply {
             cornerRadius = 24f
@@ -355,6 +366,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         showGhosts = swStudioGhosts.isChecked,
         liveArmMode = swStudioLiveArm.isChecked && customPhoto == null,
         enableAnimation = swStudioAnim.isChecked && customPhoto == null,
+        showStepsKcal = swStudioStepsKcal.isChecked && customPhoto == null,
         customPhoto = customPhoto,
     )
 
@@ -444,6 +456,8 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         selectedPalette = pal
         tvStudioLayoutTag.text = "Layout: ${theme.layoutMode.label}"
         swStudioGhosts.isEnabled = theme.supportsGhosts
+        swStudioStepsKcal.isChecked = !theme.defaultHideStepsKcal
+        swStudioLiveArm.visibility = if (theme.isCasioChronoStyle) View.VISIBLE else View.GONE
         swStudioAnim.visibility = if (theme.animMode != 0) View.VISIBLE else View.GONE
         if (theme.animMode != 0) {
             swStudioAnim.text = theme.animLabel.ifBlank {
@@ -504,11 +518,10 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
                     pack = pack,
                     faceId = faceId,
                     displayTitle = faceName,
-                    enableLiveChrono = cfg.liveArmMode && cfg.customPhoto == null,
                     dateDmy = true,
                 )
                 runOnUiThread {
-                    tvStudioStatus.text = "Compilado (${binBytes.size} B, ID=$faceId, Engine ARM própria). Enviando via BLE..."
+                    tvStudioStatus.text = "Compilado (${binBytes.size} B, ID=$faceId, Engine ARM v2). Enviando via BLE..."
                     svc.bleClient.startWatchfaceUpload(faceId.toString(), binBytes)
                 }
             } catch (e: Exception) {
@@ -538,7 +551,6 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
                     pack = pack,
                     faceId = faceId,
                     displayTitle = displayTitle,
-                    enableLiveChrono = cfg.liveArmMode && cfg.customPhoto == null,
                     dateDmy = true,
                 )
                 runOnUiThread {

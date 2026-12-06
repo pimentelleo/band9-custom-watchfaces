@@ -24,15 +24,19 @@ object N69CleanRoomBuilder {
 
     const val ENGINE_ASSET_NAME = "band9_engine_app.so"
 
-    private const val MAGIC_WFB9 = 0x39424657 // "WFB9"
-    private const val MAGIC_IDB9 = 0x39424449 // "IDB9"
-    private const val MAGIC_N69  = 0x1234ABCD
+    private const val MAGIC_WFB9   = 0x39424657 // "WFB9"
+    private const val ENGINE_VER   = 2
+    private const val MAGIC_IDB9   = 0x39424449 // "IDB9"
+    private const val MAGIC_N69    = 0x1234ABCD
 
     private const val FLAG_COLON           = 1 shl 0
-    private const val FLAG_LIVE_CHRONO     = 1 shl 1
-    private const val FLAG_HIDE_STEPS_KCAL = 1 shl 2
+    private const val FLAG_HIDE_STEPS      = 1 shl 1
+    private const val FLAG_HIDE_KCAL       = 1 shl 2
     private const val FLAG_DATE_DMY        = 1 shl 3
     private const val FLAG_HIDE_LEAD_ZEROS = 1 shl 4
+    private const val FLAG_HIDE_DATE       = 1 shl 5
+    private const val FLAG_HIDE_BATT_NUM   = 1 shl 6
+    private const val FLAG_HIDE_BATT_ICON  = 1 shl 7
 
     data class SpriteSpec(
         val engineName: String,
@@ -49,17 +53,20 @@ object N69CleanRoomBuilder {
         val cf25Blob: ByteArray,
     )
 
-    /** Exact 45-sprite order matching `g_imgs.dsc[]` in `firmware_engine/band9_engine.c`. */
-    val SPRITE_SPECS: List<SpriteSpec> = buildList {
+    /** Exact 52-sprite order matching `g_imgs.dsc[]` in `firmware_engine/band9_engine.c` v2. */
+    fun spriteSpecs(timeW: Int = 32, timeH: Int = 76): List<SpriteSpec> = buildList {
         add(SpriteSpec("wf_bg",      "dl15_bg",      172, 320, 255))
         add(SpriteSpec("wf_preview", "dl15_preview", 124, 222, 255))
-        for (d in 0..9) add(SpriteSpec("wf_time_$d",  "dl15_time_$d",  32, 76, 64))
+        for (d in 0..9) add(SpriteSpec("wf_time_$d",  "dl15_time_$d",  timeW, timeH, 64))
         for (d in 0..9) add(SpriteSpec("wf_steps_$d", "dl15_steps_$d", 12, 28, 48))
         for (d in 0..9) add(SpriteSpec("wf_date_$d",  "dl15_date_$d",  10, 14, 32))
         for (lvl in 0..10) add(SpriteSpec("wf_batt_$lvl", "dl15_battery_icon_$lvl", 24, 14, 32))
         add(SpriteSpec("wf_lbl_steps", "dl15_steps_en", 50, 20, 48))
         add(SpriteSpec("wf_lbl_kcal",  "dl15_kcal_en",  36, 20, 48))
+        for (day in 0..6) add(SpriteSpec("wf_wday_$day", "wf_wday_$day", 38, 14, 32))
     }
+
+    val SPRITE_SPECS: List<SpriteSpec> = spriteSpecs(32, 76)
 
     private val POCKET_BOT_RECTS = listOf(
         Dial15LiveHook.AnimRect(42,  136, 20, 18, true),
@@ -78,21 +85,20 @@ object N69CleanRoomBuilder {
     )
 
     /**
-     * Loads `assets/band9_engine_app.so` and builds a complete, ready-to-upload N69 `.bin`
-     * from the Watchface Studio's rendered bitmaps.
+     * Loads `assets/band9_engine_app.so` (Engine v2) and builds a complete, ready-to-upload N69 `.bin`
+     * from the Watchface Studio's rendered bitmaps and theme configuration.
      */
     fun buildFromStudioPack(
         context: Context,
         pack: RetroLcdGenerator.GeneratedPack,
         faceId: Int,
         displayTitle: String,
-        enableLiveChrono: Boolean,
         dateDmy: Boolean = true,
-        hideStepsKcal: Boolean = false,
-        hideLeadingZeros: Boolean = false,
+        stepsGoal: Int = 8000,
     ): ByteArray {
         val engineTemplate = context.assets.open(ENGINE_ASSET_NAME).use { it.readBytes() }
-        val encoded = SPRITE_SPECS.map { spec ->
+        val specs = spriteSpecs(pack.layoutMode.timeW, pack.layoutMode.timeH)
+        val encoded = specs.map { spec ->
             val rawBmp = pack.frames[spec.studioFrameKey]
                 ?: error("Sprite ausente no pack do Studio: ${spec.studioFrameKey}")
             val bmp = if (rawBmp.width == spec.width && rawBmp.height == spec.height) {
@@ -116,18 +122,24 @@ object N69CleanRoomBuilder {
             displayTitle = displayTitle,
             inkArgb = pack.liveInkArgb,
             animArgb = pack.animArgb,
+            warnArgb = pack.warnArgb,
             layout = pack.layoutMode,
-            enableLiveChrono = enableLiveChrono,
+            wdayMode = pack.wdayMode,
+            barMode = pack.barMode,
             animMode = pack.activeAnimMode,
             customAnimRects = pack.customAnimRects,
+            blinkColon = pack.blinkColon,
             dateDmy = dateDmy,
-            hideStepsKcal = hideStepsKcal,
-            hideLeadingZeros = hideLeadingZeros,
+            hideSteps = pack.hideSteps,
+            hideKcal = pack.hideKcal,
+            hideLeadingZeros = pack.hideLeadingZeros,
+            hideBattNum = pack.hideBattNum,
+            stepsGoal = stepsGoal,
         )
     }
 
     /**
-     * Pure JVM-testable clean-room N69 `.bin` builder (zero Android framework dependencies).
+     * Pure JVM-testable clean-room N69 `.bin` builder (Engine v2, zero Android framework dependencies).
      */
     fun buildFromEncodedSprites(
         engineTemplate: ByteArray,
@@ -136,17 +148,25 @@ object N69CleanRoomBuilder {
         displayTitle: String,
         inkArgb: Int,
         animArgb: Int = inkArgb,
+        warnArgb: Int = 0xFFEF4444.toInt(),
         layout: WatchfaceThemes.LayoutMode = WatchfaceThemes.LayoutMode.CLASSIC_SPLIT,
-        enableLiveChrono: Boolean = true,
+        wdayMode: WatchfaceThemes.WdayMode = WatchfaceThemes.WdayMode.CASIO_RULER,
+        barMode: WatchfaceThemes.BarMode = WatchfaceThemes.BarMode.SEC60,
         animMode: Int = 0,
         customAnimRects: List<Dial15LiveHook.AnimRect>? = null,
+        blinkColon: Boolean = layout.showColon && barMode == WatchfaceThemes.BarMode.SEC60,
         dateDmy: Boolean = true,
-        hideStepsKcal: Boolean = false,
-        hideLeadingZeros: Boolean = false,
+        hideSteps: Boolean = false,
+        hideKcal: Boolean = false,
+        hideDate: Boolean = false,
+        hideLeadingZeros: Boolean = true,
+        hideBattNum: Boolean = layout.hideBattNum,
+        hideBattIcon: Boolean = false,
+        stepsGoal: Int = 8000,
         versionStamp: String = defaultVersionStamp(),
     ): ByteArray {
-        require(sprites.size == SPRITE_SPECS.size) {
-            "Esperados ${SPRITE_SPECS.size} sprites, recebidos ${sprites.size}."
+        require(sprites.size == 52) {
+            "Esperados 52 sprites para Engine v2, recebidos ${sprites.size}."
         }
         val safeFaceId = faceId.coerceIn(10, 99)
         val cleanTitle = displayTitle.trim()
@@ -161,21 +181,29 @@ object N69CleanRoomBuilder {
             title = cleanTitle,
             inkArgb = inkArgb,
             animArgb = animArgb,
+            warnArgb = warnArgb,
             layout = layout,
-            enableLiveChrono = enableLiveChrono,
+            wdayMode = wdayMode,
+            barMode = barMode,
             animMode = animMode,
             customAnimRects = customAnimRects,
+            blinkColon = blinkColon,
             dateDmy = dateDmy,
-            hideStepsKcal = hideStepsKcal,
+            hideSteps = hideSteps,
+            hideKcal = hideKcal,
+            hideDate = hideDate,
             hideLeadingZeros = hideLeadingZeros,
+            hideBattNum = hideBattNum,
+            hideBattIcon = hideBattIcon,
+            stepsGoal = stepsGoal,
         )
         val resSo = buildCleanResourceSo(sprites)
         return buildN69Container(appSo, resSo, safeFaceId, versionStamp)
     }
 
     /**
-     * Patches the `WFB9` configuration block and `IDB9` LVGL descriptor sizes inside
-     * a copy of our compiled `band9_engine_app.so`.
+     * Patches the `WFB9` v2 configuration block (164 bytes) and `IDB9` 52-entry LVGL descriptor
+     * table inside a copy of our compiled `band9_engine_app.so`.
      */
     internal fun patchEngineAppSo(
         template: ByteArray,
@@ -184,21 +212,29 @@ object N69CleanRoomBuilder {
         title: String,
         inkArgb: Int,
         animArgb: Int,
+        warnArgb: Int,
         layout: WatchfaceThemes.LayoutMode,
-        enableLiveChrono: Boolean,
+        wdayMode: WatchfaceThemes.WdayMode,
+        barMode: WatchfaceThemes.BarMode,
         animMode: Int,
         customAnimRects: List<Dial15LiveHook.AnimRect>?,
+        blinkColon: Boolean,
         dateDmy: Boolean,
-        hideStepsKcal: Boolean,
+        hideSteps: Boolean,
+        hideKcal: Boolean,
+        hideDate: Boolean,
         hideLeadingZeros: Boolean,
+        hideBattNum: Boolean,
+        hideBattIcon: Boolean,
+        stepsGoal: Int,
     ): ByteArray {
         val out = template.copyOf()
         val bb = ByteBuffer.wrap(out).order(ByteOrder.LITTLE_ENDIAN)
 
-        // 1. Locate & patch WFB9 wf_engine_cfg_t (108 bytes, 4-byte aligned)
-        val cfgOff = findAlignedU32(out, MAGIC_WFB9)
-        require(cfgOff >= 0 && cfgOff + 0x6C <= out.size) {
-            "Bloco de configuração WFB9 não encontrado em band9_engine_app.so."
+        // 1. Locate & patch WFB9 v2 wf_engine_cfg_t (0xA4 = 164 bytes, strictly 4-byte aligned)
+        val cfgOff = findAlignedU32Pair(out, MAGIC_WFB9, ENGINE_VER)
+        require(cfgOff >= 0 && cfgOff + 0xA4 <= out.size) {
+            "Bloco de configuração WFB9 v2 não encontrado em band9_engine_app.so."
         }
 
         val amsBytes = String.format(Locale.ROOT, "dial_%02d", faceId).toByteArray(Charsets.US_ASCII)
@@ -211,25 +247,66 @@ object N69CleanRoomBuilder {
 
         bb.putShort(cfgOff + 0x38, Dial15LiveHook.argbToRgb565(inkArgb).toShort())
         bb.putShort(cfgOff + 0x3A, Dial15LiveHook.argbToRgb565(animArgb).toShort())
-        for (i in 0 until 4) bb.putShort(cfgOff + 0x3C + i * 2, layout.timeY[i].toShort())
-        bb.putShort(cfgOff + 0x44, layout.colonY0.toShort())
-        bb.putShort(cfgOff + 0x46, layout.colonY1.toShort())
-        bb.putShort(cfgOff + 0x48, layout.stepsY.toShort())
-        bb.putShort(cfgOff + 0x4A, layout.dateY.toShort())
-        bb.putShort(cfgOff + 0x4C, layout.wdayY.toShort())
-        bb.putShort(cfgOff + 0x4E, layout.barY.toShort())
-        for (i in 0 until 4) out[cfgOff + 0x50 + i] = (layout.timeX[i] and 0xFF).toByte()
-        out[cfgOff + 0x54] = (layout.colonX and 0xFF).toByte()
+        bb.putShort(cfgOff + 0x3C, Dial15LiveHook.argbToRgb565(warnArgb).toShort())
+        bb.putShort(cfgOff + 0x3E, stepsGoal.coerceIn(500, 60000).toShort())
+
+        for (i in 0 until 4) bb.putShort(cfgOff + 0x40 + i * 2, layout.timeY[i].toShort())
+        for (i in 0 until 4) bb.putShort(cfgOff + 0x48 + i * 2, layout.dateYArr[i].toShort())
+        bb.putShort(cfgOff + 0x50, layout.battY.toShort())
+        bb.putShort(cfgOff + 0x52, layout.battIconY.toShort())
+        bb.putShort(cfgOff + 0x54, layout.stepsY.toShort())
+        bb.putShort(cfgOff + 0x56, layout.stepsLblY.toShort())
+        bb.putShort(cfgOff + 0x58, layout.kcalY.toShort())
+        bb.putShort(cfgOff + 0x5A, layout.kcalLblY.toShort())
+        val activeWdayY = if (wdayMode == WatchfaceThemes.WdayMode.PTBR_SPRITE) layout.wdaySpriteY else layout.wdayY
+        bb.putShort(cfgOff + 0x5C, activeWdayY.toShort())
+        bb.putShort(cfgOff + 0x5E, layout.secY.toShort())
+        bb.putShort(cfgOff + 0x60, layout.ind24Y.toShort())
+        bb.putShort(cfgOff + 0x62, layout.barY.toShort())
+        bb.putShort(cfgOff + 0x64, layout.colonY0.toShort())
+        bb.putShort(cfgOff + 0x66, layout.colonY1.toShort())
+        bb.putShort(cfgOff + 0x68, layout.warnY.toShort())
+        bb.putShort(cfgOff + 0x6A, 0)
+
+        for (i in 0 until 4) out[cfgOff + 0x6C + i] = (layout.timeX[i] and 0xFF).toByte()
+        for (i in 0 until 4) out[cfgOff + 0x70 + i] = (layout.dateX[i] and 0xFF).toByte()
+        for (i in 0 until 3) out[cfgOff + 0x74 + i] = (layout.battX[i] and 0xFF).toByte()
+        out[cfgOff + 0x77] = (layout.battIconX and 0xFF).toByte()
+        out[cfgOff + 0x78] = (layout.stepsX and 0xFF).toByte()
+        out[cfgOff + 0x79] = (layout.stepsLblX and 0xFF).toByte()
+        out[cfgOff + 0x7A] = (layout.kcalX and 0xFF).toByte()
+        out[cfgOff + 0x7B] = (layout.kcalLblX and 0xFF).toByte()
+        val activeWdayX = if (wdayMode == WatchfaceThemes.WdayMode.PTBR_SPRITE) layout.wdaySpriteX else layout.wdayX
+        out[cfgOff + 0x7C] = (activeWdayX and 0xFF).toByte()
+        out[cfgOff + 0x7D] = (layout.secX and 0xFF).toByte()
+        out[cfgOff + 0x7E] = (layout.ind24X and 0xFF).toByte()
+        out[cfgOff + 0x7F] = (layout.barX and 0xFF).toByte()
+        out[cfgOff + 0x80] = (layout.barW and 0xFF).toByte()
+        out[cfgOff + 0x81] = (layout.barH and 0xFF).toByte()
+        out[cfgOff + 0x82] = layout.barDx.toByte()
+        out[cfgOff + 0x83] = layout.barDy.toByte()
+        out[cfgOff + 0x84] = (layout.barCount.coerceIn(0, 15) and 0xFF).toByte()
+        out[cfgOff + 0x85] = (layout.colonX and 0xFF).toByte()
+        out[cfgOff + 0x86] = (layout.colonW and 0xFF).toByte()
+        out[cfgOff + 0x87] = (layout.colonH and 0xFF).toByte()
+        out[cfgOff + 0x88] = (layout.warnX and 0xFF).toByte()
+        out[cfgOff + 0x89] = (layout.warnW and 0xFF).toByte()
+        out[cfgOff + 0x8A] = (layout.warnH and 0xFF).toByte()
 
         var flags = 0
-        if (layout.showColon && enableLiveChrono) flags = flags or FLAG_COLON
-        if (enableLiveChrono) flags = flags or FLAG_LIVE_CHRONO
-        if (hideStepsKcal) flags = flags or FLAG_HIDE_STEPS_KCAL
+        if (blinkColon && layout.showColon) flags = flags or FLAG_COLON
+        if (hideSteps) flags = flags or FLAG_HIDE_STEPS
+        if (hideKcal) flags = flags or FLAG_HIDE_KCAL
         if (dateDmy) flags = flags or FLAG_DATE_DMY
         if (hideLeadingZeros) flags = flags or FLAG_HIDE_LEAD_ZEROS
-        out[cfgOff + 0x55] = (flags and 0xFF).toByte()
-        out[cfgOff + 0x56] = (animMode and 0xFF).toByte()
-        out[cfgOff + 0x57] = 0
+        if (hideDate) flags = flags or FLAG_HIDE_DATE
+        if (hideBattNum) flags = flags or FLAG_HIDE_BATT_NUM
+        if (hideBattIcon) flags = flags or FLAG_HIDE_BATT_ICON
+        out[cfgOff + 0x8B] = (flags and 0xFF).toByte()
+        out[cfgOff + 0x8C] = (wdayMode.wireCode and 0xFF).toByte()
+        out[cfgOff + 0x8D] = (barMode.wireCode and 0xFF).toByte()
+        out[cfgOff + 0x8E] = (animMode and 0xFF).toByte()
+        out[cfgOff + 0x8F] = 0
 
         val rects = when {
             animMode == 1 -> POCKET_BOT_RECTS
@@ -243,13 +320,13 @@ object N69CleanRoomBuilder {
             val w = r.w.coerceIn(1, 172)
             val hFlags = (r.h.coerceIn(1, 127) and 0x7F) or (if (r.useAnimColor) 0x80 else 0)
             val packed = x or (y shl 8) or (w shl 16) or (hFlags shl 24)
-            bb.putInt(cfgOff + 0x58 + i * 4, packed)
+            bb.putInt(cfgOff + 0x90 + i * 4, packed)
         }
 
-        // 2. Locate & patch IDB9 lv_img_dsc_t table (45 x 12 bytes)
+        // 2. Locate & patch IDB9 lv_img_dsc_t table (52 x 12 bytes, with dynamic w x h per sprite!)
         val idbOff = findAlignedU32Pair(out, MAGIC_IDB9, sprites.size)
         require(idbOff >= 0 && idbOff + 8 + sprites.size * 12 <= out.size) {
-            "Tabela de descritores IDB9 não encontrada em band9_engine_app.so."
+            "Tabela de descritores IDB9 (52 sprites) não encontrada em band9_engine_app.so."
         }
         val dscBase = idbOff + 8
         for (i in sprites.indices) {

@@ -26,8 +26,8 @@ class N69CleanRoomBuilderTest {
         return f.readBytes()
     }
 
-    private fun makeEncodedSprites(): List<N69CleanRoomBuilder.EncodedSprite> =
-        N69CleanRoomBuilder.SPRITE_SPECS.mapIndexed { idx, spec ->
+    private fun makeEncodedSprites(timeW: Int = 32, timeH: Int = 76): List<N69CleanRoomBuilder.EncodedSprite> =
+        N69CleanRoomBuilder.spriteSpecs(timeW, timeH).mapIndexed { idx, spec ->
             val pixels = IntArray(spec.width * spec.height) { p ->
                 if ((p + idx) % 5 == 0) 0 else (0xFF000000.toInt() or ((idx * 37) and 0xFF shl 16) or ((p * 13) and 0xFF shl 8) or 0xAA)
             }
@@ -38,27 +38,26 @@ class N69CleanRoomBuilderTest {
     @Test
     fun cleanRoomContainerAndBothElfsMeetExactBand9HardwareAbi() {
         val engineTemplate = loadEngineAsset()
-        val sprites = makeEncodedSprites()
-        val customRects = listOf(
-            Dial15LiveHook.AnimRect(10, 20, 8, 6, false),
-            Dial15LiveHook.AnimRect(30, 40, 10, 8, true),
-            Dial15LiveHook.AnimRect(50, 60, 12, 10, false),
-            Dial15LiveHook.AnimRect(70, 80, 14, 12, true),
-            Dial15LiveHook.AnimRect(90, 100, 16, 14, false),
-        )
+        val layout = WatchfaceThemes.LayoutMode.ASYMMETRIC_EDITORIAL
+        val sprites = makeEncodedSprites(layout.timeW, layout.timeH)
 
         val bin = N69CleanRoomBuilder.buildFromEncodedSprites(
             engineTemplate = engineTemplate,
             sprites = sprites,
             faceId = 87,
-            displayTitle = "Chrono Clean",
+            displayTitle = "Chrono Atelier",
             inkArgb = 0xFFFF0000.toInt(),
             animArgb = 0xFF00FF00.toInt(),
-            layout = WatchfaceThemes.LayoutMode.STACKED_BIG,
-            enableLiveChrono = true,
-            animMode = 2,
-            customAnimRects = customRects,
+            warnArgb = 0xFFFFA500.toInt(),
+            layout = layout,
+            wdayMode = WatchfaceThemes.WdayMode.PTBR_SPRITE,
+            barMode = WatchfaceThemes.BarMode.BATTERY,
+            animMode = 0,
+            blinkColon = false,
             dateDmy = true,
+            hideSteps = true,
+            hideKcal = true,
+            hideLeadingZeros = true,
             versionStamp = "ver-2026/04/16 12:00:00",
         )
 
@@ -96,27 +95,37 @@ class N69CleanRoomBuilderTest {
         )
         assertTrue(String(bin, footOff + 4, 23, Charsets.US_ASCII).startsWith("ver-2026/04/16"))
 
-        // 2. Verify app.so ELF32 header, PHDR alignments, patched WFB9 & IDB9 blocks
+        // 2. Verify app.so ELF32 header, PHDR alignments, patched WFB9 v2 & IDB9 (52 sprites) blocks
         verifyElf32Abi(appSo, expectedPhdrCount = 3)
         val appBb = ByteBuffer.wrap(appSo).order(ByteOrder.LITTLE_ENDIAN)
         val cfgOff = findU32(appSo, 0x39424657)
-        assertTrue("WFB9 config block must exist", cfgOff >= 0)
+        assertTrue("WFB9 v2 config block must exist", cfgOff >= 0)
+        assertEquals(2, appBb.getInt(cfgOff + 0x04))
         assertEquals("dial_87", readCString(appSo, cfgOff + 0x08))
-        assertEquals("Chrono Clean", readCString(appSo, cfgOff + 0x18))
+        assertEquals("Chrono Atelier", readCString(appSo, cfgOff + 0x18))
         assertEquals(0xF800.toShort(), appBb.getShort(cfgOff + 0x38))
         assertEquals(0x07E0.toShort(), appBb.getShort(cfgOff + 0x3A))
-        assertEquals(2, appSo[cfgOff + 0x56].toInt() and 0xFF)
-        // STACKED_BIG has showColon=false -> bit0=0, liveChrono bit1=1, dateDmy bit3=1 -> 0x0A
-        assertEquals(0x0A, appSo[cfgOff + 0x55].toInt() and 0xFF)
+        assertEquals(Dial15LiveHook.argbToRgb565(0xFFFFA500.toInt()).toShort(), appBb.getShort(cfgOff + 0x3C))
+        // Vertical bar dx=0, dy=-11, count=10
+        assertEquals(0, appSo[cfgOff + 0x82].toInt())
+        assertEquals(-11, appSo[cfgOff + 0x83].toInt())
+        assertEquals(10, appSo[cfgOff + 0x84].toInt() and 0xFF)
+        // Flags: HIDE_STEPS(2) | HIDE_KCAL(4) | DATE_DMY(8) | HIDE_LEAD_ZEROS(16) = 0x1E
+        assertEquals(0x1E, appSo[cfgOff + 0x8B].toInt() and 0xFF)
+        assertEquals(2, appSo[cfgOff + 0x8C].toInt() and 0xFF) // PTBR_SPRITE
+        assertEquals(3, appSo[cfgOff + 0x8D].toInt() and 0xFF) // BATTERY
+        assertEquals(0, appSo[cfgOff + 0x8E].toInt() and 0xFF) // anim=0
 
         val idbOff = findU32(appSo, 0x39424449)
         assertTrue("IDB9 table must exist", idbOff >= 0)
-        assertEquals(45, appBb.getInt(idbOff + 4))
+        assertEquals(52, appBb.getInt(idbOff + 4))
         for (i in sprites.indices) {
+            val expectedHdr = 25 or (sprites[i].width shl 10) or (sprites[i].height shl 21)
+            assertEquals(expectedHdr, appBb.getInt(idbOff + 8 + i * 12))
             assertEquals(sprites[i].cf25Blob.size, appBb.getInt(idbOff + 8 + i * 12 + 4))
         }
 
-        // 3. Verify resource.so ELF32 header, PHDRs, and SysV DT_HASH lookup for ALL 90 symbols
+        // 3. Verify resource.so ELF32 header, PHDRs, and SysV DT_HASH lookup for ALL 104 symbols
         verifyElf32Abi(resSo, expectedPhdrCount = 3)
         verifyResourceSysVHash(resSo, sprites)
 
@@ -132,24 +141,34 @@ class N69CleanRoomBuilderTest {
     }
 
     @Test
-    fun staticModeDisablesChronoAndAnimFlagsFor1000msTimer() {
+    fun staticPhotoCleanModePacksCompactDigitsAndZeroStepsClutter() {
         val engineTemplate = loadEngineAsset()
-        val sprites = makeEncodedSprites()
+        val layout = WatchfaceThemes.LayoutMode.PHOTO_CLEAN
+        val sprites = makeEncodedSprites(layout.timeW, layout.timeH)
         val bin = N69CleanRoomBuilder.buildFromEncodedSprites(
             engineTemplate = engineTemplate,
             sprites = sprites,
             faceId = 91,
-            displayTitle = "Minimal Static",
+            displayTitle = "Foto Limpa",
             inkArgb = 0xFFFFFFFF.toInt(),
-            enableLiveChrono = false,
+            layout = layout,
+            wdayMode = WatchfaceThemes.WdayMode.PTBR_SPRITE,
+            barMode = WatchfaceThemes.BarMode.OFF,
             animMode = 0,
-            dateDmy = false,
+            blinkColon = false,
+            dateDmy = true,
+            hideSteps = true,
+            hideKcal = true,
+            hideLeadingZeros = true,
+            hideBattNum = true,
         )
         val bb = ByteBuffer.wrap(bin).order(ByteOrder.LITTLE_ENDIAN)
         val appSo = bin.copyOfRange(bb.getInt(0x104), bb.getInt(0x104) + bb.getInt(0x108))
         val cfgOff = findU32(appSo, 0x39424657)
-        assertEquals(0, appSo[cfgOff + 0x55].toInt() and 0xFF) // colon=0, chrono=0, dmy=0
-        assertEquals(0, appSo[cfgOff + 0x56].toInt() and 0xFF) // anim_mode=0
+        // Flags: HIDE_STEPS(2) | HIDE_KCAL(4) | DATE_DMY(8) | HIDE_LEAD_ZEROS(16) | HIDE_BATT_NUM(64) = 0x5E
+        assertEquals(0x5E, appSo[cfgOff + 0x8B].toInt() and 0xFF)
+        assertEquals(2, appSo[cfgOff + 0x8C].toInt() and 0xFF)
+        assertEquals(0, appSo[cfgOff + 0x8D].toInt() and 0xFF)
     }
 
     private fun verifyElf32Abi(elf: ByteArray, expectedPhdrCount: Int) {

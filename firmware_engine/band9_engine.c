@@ -172,6 +172,13 @@ extern const uint8_t wf_batt_9_map[];
 extern const uint8_t wf_batt_10_map[];
 extern const uint8_t wf_lbl_steps_map[];
 extern const uint8_t wf_lbl_kcal_map[];
+extern const uint8_t wf_wday_0_map[];
+extern const uint8_t wf_wday_1_map[];
+extern const uint8_t wf_wday_2_map[];
+extern const uint8_t wf_wday_3_map[];
+extern const uint8_t wf_wday_4_map[];
+extern const uint8_t wf_wday_5_map[];
+extern const uint8_t wf_wday_6_map[];
 
 #define LV_IMG_HDR(w, h) (25U | ((uint32_t)(w) << 10) | ((uint32_t)(h) << 21))
 
@@ -184,23 +191,18 @@ enum {
     IMG_BATT_0    = 32,  /* 32..42 */
     IMG_LBL_STEPS = 43,
     IMG_LBL_KCAL  = 44,
-    IMG_COUNT     = 45
+    IMG_WDAY_0    = 45,  /* 45..51 (DOM..SAB) */
+    IMG_COUNT     = 52
 };
 
-/*
- * Magic-prefixed contiguous LVGL image descriptor block in .data.rel.ro.
- * Android's N69CleanRoomBuilder locates "IDB9" and updates each entry's
- * header & data_size to match the freshly quantized cf=25 maps in resource.so,
- * while the ELF R_ARM_ABS32 relocations at +8 resolve directly into resource.so.
- */
 typedef struct {
     uint32_t     magic;            /* 0x39424449 = "IDB9" */
-    uint32_t     count;            /* 45 */
+    uint32_t     count;            /* 52 */
     lv_img_dsc_t dsc[IMG_COUNT];
 } wf_img_table_t;
 
 __attribute__((aligned(4), used, visibility("hidden")))
-static const wf_img_table_t g_imgs = {
+const wf_img_table_t g_imgs = {
     .magic = 0x39424449U,
     .count = IMG_COUNT,
     .dsc = {
@@ -249,18 +251,44 @@ static const wf_img_table_t g_imgs = {
         { LV_IMG_HDR(24,  14),  0U, wf_batt_10_map },
         { LV_IMG_HDR(50,  20),  0U, wf_lbl_steps_map },
         { LV_IMG_HDR(36,  20),  0U, wf_lbl_kcal_map },
+        { LV_IMG_HDR(38,  14),  0U, wf_wday_0_map },
+        { LV_IMG_HDR(38,  14),  0U, wf_wday_1_map },
+        { LV_IMG_HDR(38,  14),  0U, wf_wday_2_map },
+        { LV_IMG_HDR(38,  14),  0U, wf_wday_3_map },
+        { LV_IMG_HDR(38,  14),  0U, wf_wday_4_map },
+        { LV_IMG_HDR(38,  14),  0U, wf_wday_5_map },
+        { LV_IMG_HDR(38,  14),  0U, wf_wday_6_map },
     }
 };
 
+/* Prevent compile-time constant folding of patched g_imgs descriptor headers */
+static inline const wf_img_table_t *get_imgs(void) {
+    const wf_img_table_t *p = &g_imgs;
+    __asm__("" : "+r"(p));
+    return p;
+}
+
 /* ============================================================================
- * Patchable Watchface Configuration Block (108 bytes, strictly 4-byte aligned)
+ * Patchable Watchface Configuration Block v2 (164 bytes, 4-byte aligned)
  * ============================================================================ */
 
 #define WF_FLAG_COLON             (1U << 0)
-#define WF_FLAG_LIVE_CHRONO       (1U << 1)
-#define WF_FLAG_HIDE_STEPS_KCAL   (1U << 2)
+#define WF_FLAG_HIDE_STEPS        (1U << 1)
+#define WF_FLAG_HIDE_KCAL         (1U << 2)
 #define WF_FLAG_DATE_DMY          (1U << 3)
 #define WF_FLAG_HIDE_LEAD_ZEROS   (1U << 4)
+#define WF_FLAG_HIDE_DATE         (1U << 5)
+#define WF_FLAG_HIDE_BATT_NUM     (1U << 6)
+#define WF_FLAG_HIDE_BATT_ICON    (1U << 7)
+
+#define WF_WDAY_OFF               0U
+#define WF_WDAY_CASIO_RULER       1U
+#define WF_WDAY_PTBR_SPRITE       2U
+
+#define WF_BAR_OFF                0U
+#define WF_BAR_SEC60              1U
+#define WF_BAR_STEPS_GOAL         2U
+#define WF_BAR_BATTERY            3U
 
 #define PACK_RECT(x, y, w, h, anim) \
     ((uint32_t)(x) | ((uint32_t)(y) << 8) | ((uint32_t)(w) << 16) | \
@@ -268,47 +296,117 @@ static const wf_img_table_t g_imgs = {
 
 typedef struct {
     uint32_t magic;          /* +0x00: 0x39424657 ("WFB9") */
-    uint32_t version;        /* +0x04: 1 */
-    char     ams_name[16];   /* +0x08: "dial_15\0" (patched to "dial_%02d") */
+    uint32_t version;        /* +0x04: 2 */
+    char     ams_name[16];   /* +0x08: "dial_15\0" */
     char     title[32];      /* +0x18: Carousel title (ASCII, NUL-terminated) */
-    uint16_t ink_rgb565;     /* +0x38: Active live bars / colon / weekday color */
+    uint16_t ink_rgb565;     /* +0x38: Primary live bar / colon / weekday color */
     uint16_t anim_rgb565;    /* +0x3a: Secondary animation color */
-    uint16_t time_y[4];      /* +0x3c..0x43: H1, H2, M1, M2 Y */
-    uint16_t colon_y0;       /* +0x44 */
-    uint16_t colon_y1;       /* +0x46 */
-    uint16_t steps_y;        /* +0x48 */
-    uint16_t date_y;         /* +0x4a */
-    uint16_t wday_y;         /* +0x4c */
-    uint16_t bar_y;          /* +0x4e */
-    uint8_t  time_x[4];      /* +0x50..0x53: H1, H2, M1, M2 X */
-    uint8_t  colon_x;        /* +0x54 */
-    uint8_t  flags;          /* +0x55: WF_FLAG_* bitmask */
-    uint8_t  anim_mode;      /* +0x56: 0=off, 1=blink_bot, 2=5rect_alternating */
-    uint8_t  reserved;       /* +0x57 */
-    uint32_t anim_rects[5];  /* +0x58..0x6b: 5 x packed {x, y, w, h | (anim<<7)} */
+    uint16_t warn_rgb565;    /* +0x3c: Low-battery (<=20%) warning color */
+    uint16_t steps_goal;     /* +0x3e: Daily step goal for WF_BAR_STEPS_GOAL */
+    uint16_t time_y[4];      /* +0x40..0x47: H1, H2, M1, M2 Y */
+    uint16_t date_y[4];      /* +0x48..0x4f: D0, D1, D2, D3 Y (supports stacked DD/MM!) */
+    uint16_t batt_y;         /* +0x50: Battery % digits Y */
+    uint16_t batt_icon_y;    /* +0x52: Battery icon sprite Y */
+    uint16_t steps_y;        /* +0x54: Steps 5 digits Y */
+    uint16_t steps_lbl_y;    /* +0x56: STEPS label sprite Y */
+    uint16_t kcal_y;         /* +0x58: Kcal 4 digits Y */
+    uint16_t kcal_lbl_y;     /* +0x5a: KCAL label sprite Y */
+    uint16_t wday_y;         /* +0x5c: Weekday underline OR PT-BR sprite Y */
+    uint16_t sec_y;          /* +0x5e: Live :SS digits Y (Casio ruler mode) */
+    uint16_t ind24_y;        /* +0x60: 24H indicator bar Y (Casio ruler mode) */
+    uint16_t bar_y;          /* +0x62: Progress bar origin Y */
+    uint16_t colon_y0;       /* +0x64: Top colon dot Y */
+    uint16_t colon_y1;       /* +0x66: Bottom colon dot Y */
+    uint16_t warn_y;         /* +0x68: Dedicated low-battery warning strip Y */
+    uint16_t reserved_u16;   /* +0x6a: Padding */
+    uint8_t  time_x[4];      /* +0x6c..0x6f: H1, H2, M1, M2 X */
+    uint8_t  date_x[4];      /* +0x70..0x73: D0, D1, D2, D3 X */
+    uint8_t  batt_x[3];      /* +0x74..0x76: B100, B10, B1 X */
+    uint8_t  batt_icon_x;    /* +0x77: Battery icon sprite X */
+    uint8_t  steps_x;        /* +0x78: Steps 5 digits origin X (pitch 12) */
+    uint8_t  steps_lbl_x;    /* +0x79: STEPS label X */
+    uint8_t  kcal_x;         /* +0x7a: Kcal 4 digits origin X (pitch 12) */
+    uint8_t  kcal_lbl_x;     /* +0x7b: KCAL label X */
+    uint8_t  wday_x;         /* +0x7c: Weekday origin X */
+    uint8_t  sec_x;          /* +0x7d: Live :SS origin X */
+    uint8_t  ind24_x;        /* +0x7e: 24H indicator bar X */
+    uint8_t  bar_x;          /* +0x7f: Progress bar origin X */
+    uint8_t  bar_w;          /* +0x80: Bar segment width */
+    uint8_t  bar_h;          /* +0x81: Bar segment height */
+    int8_t   bar_dx;         /* +0x82: Bar X step per segment */
+    int8_t   bar_dy;         /* +0x83: Bar Y step per segment (negative = vertical up!) */
+    uint8_t  bar_count;      /* +0x84: Number of bar segments (1..15) */
+    uint8_t  colon_x;        /* +0x85: Colon X */
+    uint8_t  colon_w;        /* +0x86: Colon dot width */
+    uint8_t  colon_h;        /* +0x87: Colon dot height */
+    uint8_t  warn_x;         /* +0x88: Low-battery strip X */
+    uint8_t  warn_w;         /* +0x89: Low-battery strip width (0 = disabled) */
+    uint8_t  warn_h;         /* +0x8a: Low-battery strip height */
+    uint8_t  flags;          /* +0x8b: WF_FLAG_* bitmask */
+    uint8_t  wday_mode;      /* +0x8c: WF_WDAY_* */
+    uint8_t  bar_mode;       /* +0x8d: WF_BAR_* */
+    uint8_t  anim_mode;      /* +0x8e: 0=off, 1=blink_bot, 2=5rect_alternating */
+    uint8_t  reserved_u8;    /* +0x8f */
+    uint32_t anim_rects[5];  /* +0x90..0xa3: 5 x packed {x, y, w, h | (anim<<7)} */
 } wf_engine_cfg_t;
+
+_Static_assert(sizeof(wf_engine_cfg_t) == 0xA4U, "wf_engine_cfg_t size mismatch");
 
 __attribute__((aligned(4), used, visibility("hidden")))
 const wf_engine_cfg_t g_cfg = {
-    .magic       = 0x39424657U,
-    .version     = 1U,
-    .ams_name    = "dial_15",
-    .title       = "Band9 Studio",
-    .ink_rgb565  = 0x18E2U,
-    .anim_rgb565 = 0xC77BU,
-    .time_y      = { 204U, 204U, 204U, 204U },
-    .colon_y0    = 223U,
-    .colon_y1    = 251U,
-    .steps_y     = 16U,
-    .date_y      = 293U,
-    .wday_y      = 144U,
-    .bar_y       = 168U,
-    .time_x      = { 12U, 47U, 93U, 128U },
-    .colon_x     = 83U,
-    .flags       = WF_FLAG_COLON | WF_FLAG_LIVE_CHRONO,
-    .anim_mode   = 0U,
-    .reserved    = 0U,
-    .anim_rects  = {
+    .magic        = 0x39424657U,
+    .version      = 2U,
+    .ams_name     = "dial_15",
+    .title        = "Band9 Studio",
+    .ink_rgb565   = 0x18E2U,
+    .anim_rgb565  = 0xC77BU,
+    .warn_rgb565  = 0xF800U,
+    .steps_goal   = 8000U,
+    .time_y       = { 204U, 204U, 204U, 204U },
+    .date_y       = { 293U, 293U, 293U, 293U },
+    .batt_y       = 293U,
+    .batt_icon_y  = 293U,
+    .steps_y      = 16U,
+    .steps_lbl_y  = 46U,
+    .kcal_y       = 16U,
+    .kcal_lbl_y   = 46U,
+    .wday_y       = 144U,
+    .sec_y        = 134U,
+    .ind24_y      = 144U,
+    .bar_y        = 168U,
+    .colon_y0     = 223U,
+    .colon_y1     = 251U,
+    .warn_y       = 309U,
+    .reserved_u16 = 0U,
+    .time_x       = { 12U, 47U, 93U, 128U },
+    .date_x       = { 14U, 24U, 40U, 50U },
+    .batt_x       = { 89U, 99U, 109U },
+    .batt_icon_x  = 134U,
+    .steps_x      = 13U,
+    .steps_lbl_x  = 18U,
+    .kcal_x       = 112U,
+    .kcal_lbl_x   = 118U,
+    .wday_x       = 14U,
+    .sec_x        = 134U,
+    .ind24_x      = 102U,
+    .bar_x        = 19U,
+    .bar_w        = 7U,
+    .bar_h        = 11U,
+    .bar_dx       = 9,
+    .bar_dy       = 0,
+    .bar_count    = 15U,
+    .colon_x      = 83U,
+    .colon_w      = 6U,
+    .colon_h      = 8U,
+    .warn_x       = 134U,
+    .warn_w       = 24U,
+    .warn_h       = 3U,
+    .flags        = WF_FLAG_COLON | WF_FLAG_DATE_DMY,
+    .wday_mode    = WF_WDAY_CASIO_RULER,
+    .bar_mode     = WF_BAR_SEC60,
+    .anim_mode    = 0U,
+    .reserved_u8  = 0U,
+    .anim_rects   = {
         PACK_RECT(42,  136, 20, 18, 1),
         PACK_RECT(110, 136, 20, 18, 1),
         PACK_RECT(44,  144, 16,  4, 0),
@@ -339,9 +437,12 @@ typedef struct {
     void *kcal_img[4];     /* K1000..K1 */
     void *lbl_steps;
     void *lbl_kcal;
-    void *sec_bars[15];
-    void *sec_img[2];
-    void *wday_bars[7];
+    void *bars[15];        /* Unified progress bar segments (60s, steps, or battery) */
+    void *bar_warn[3];     /* Low-battery <=20% red/amber overlay on bars[0..2] */
+    void *warn_strip;      /* Dedicated low-battery warning strip under battery icon */
+    void *sec_img[2];      /* Casio :SS digits */
+    void *wday_bars[7];    /* Casio D S T Q Q S S underline rects */
+    void *wday_img;        /* Single PT-BR themed weekday sprite (DOM..SAB) */
     void *colon[2];
     void *ind_24h;
     void *anim[5];
@@ -358,6 +459,7 @@ typedef struct {
     int32_t  last_wday;
     int32_t  last_is24h;
     int32_t  last_lit_bars;
+    int32_t  last_bar_warn;
     int32_t  last_colon_on;
     int32_t  last_batt;
     int32_t  last_batt_lvl;
@@ -371,6 +473,7 @@ static wf_ctx_t     *g_ctx = NULL;
 static wf_lv_style_t g_style_bg;
 static wf_lv_style_t g_style_ink;
 static wf_lv_style_t g_style_anim;
+static wf_lv_style_t g_style_warn;
 static uint32_t      g_styles_ready = 0U;
 
 /* ============================================================================
@@ -387,6 +490,13 @@ static void set_visible(void *obj, uint32_t visible) {
     } else {
         F(lv_obj_add_flag)(obj, 1U);
     }
+}
+
+static uint32_t needs_fast_timer(const wf_engine_cfg_t *cfg) {
+    return (cfg->anim_mode != 0U ||
+            cfg->bar_mode == WF_BAR_SEC60 ||
+            cfg->wday_mode == WF_WDAY_CASIO_RULER ||
+            (cfg->flags & WF_FLAG_COLON) != 0U) ? 1U : 0U;
 }
 
 static void init_styles(void) {
@@ -415,6 +525,12 @@ static void init_styles(void) {
     F(lv_style_set_bg_opa)(&g_style_anim, 255U);
     F(lv_style_set_border_width)(&g_style_anim, 0);
 
+    F(lv_style_init)(&g_style_warn);
+    F(lv_style_set_radius)(&g_style_warn, 0);
+    F(lv_style_set_bg_color)(&g_style_warn, cfg->warn_rgb565);
+    F(lv_style_set_bg_opa)(&g_style_warn, 255U);
+    F(lv_style_set_border_width)(&g_style_warn, 0);
+
     g_styles_ready = 1U;
 }
 
@@ -423,14 +539,20 @@ static void deinit_styles(void) {
     F(lv_style_reset)(&g_style_bg);
     F(lv_style_reset)(&g_style_ink);
     F(lv_style_reset)(&g_style_anim);
+    F(lv_style_reset)(&g_style_warn);
     g_styles_ready = 0U;
 }
 
-static void *create_img(void *parent, uint32_t dsc_idx, int32_t x, int32_t y, int32_t w, int32_t h) {
+/* Auto-sizes LVGL image widget directly from patched lv_img_dsc_t header! */
+static void *create_img(void *parent, uint32_t dsc_idx, int32_t x, int32_t y) {
+    const lv_img_dsc_t *dsc = &get_imgs()->dsc[dsc_idx];
+    uint32_t hdr = dsc->header;
+    int32_t w = (int32_t)((hdr >> 10) & 0x7FFU);
+    int32_t h = (int32_t)((hdr >> 21) & 0x7FFU);
     void *o = F(lv_img_create)(parent);
     if (!o) return NULL;
     F(lv_img_set_src_cache_flag)(o, 1U);
-    F(lv_img_set_src)(o, &g_imgs.dsc[dsc_idx]);
+    F(lv_img_set_src)(o, dsc);
     F(lv_obj_set_pos)(o, x, y);
     F(lv_obj_set_size)(o, w, h);
     F(lv_img_set_antialias)(o, 1U);
@@ -457,12 +579,56 @@ static void init_dirty_cache(wf_ctx_t *ctx) {
     ctx->last_wday      = -1;
     ctx->last_is24h     = -1;
     ctx->last_lit_bars  = -1;
+    ctx->last_bar_warn  = -1;
     ctx->last_colon_on  = -1;
     ctx->last_batt      = -1;
     ctx->last_batt_lvl  = -1;
     ctx->last_steps     = -1;
     ctx->last_kcal      = -1;
     ctx->last_anim_mask = 0xFFFFFFFFU;
+}
+
+static void update_bar_segments(int32_t lit, uint32_t use_warn) {
+    wf_ctx_t *ctx = g_ctx;
+    const wf_engine_cfg_t *cfg = get_cfg();
+    int32_t n = (int32_t)cfg->bar_count;
+    if (n > 15) n = 15;
+    if (lit < 0) lit = 0;
+    if (lit > n) lit = n;
+    if (lit == ctx->last_lit_bars && (int32_t)use_warn == ctx->last_bar_warn) return;
+
+    int32_t prev_lit  = ctx->last_lit_bars;
+    int32_t prev_warn = ctx->last_bar_warn;
+    ctx->last_lit_bars = lit;
+    ctx->last_bar_warn = (int32_t)use_warn;
+
+    if (prev_lit < 0 || prev_warn != (int32_t)use_warn) {
+        for (int i = 0; i < n; i++) {
+            uint32_t on = (i < lit) ? 1U : 0U;
+            if (i < 3 && ctx->bar_warn[i]) {
+                set_visible(ctx->bars[i], (on && !use_warn) ? 1U : 0U);
+                set_visible(ctx->bar_warn[i], (on && use_warn) ? 1U : 0U);
+            } else {
+                set_visible(ctx->bars[i], on);
+            }
+        }
+    } else if (lit > prev_lit) {
+        for (int i = prev_lit; i < lit; i++) {
+            if (i < 3 && ctx->bar_warn[i] && use_warn) {
+                set_visible(ctx->bar_warn[i], 1U);
+            } else {
+                set_visible(ctx->bars[i], 1U);
+            }
+        }
+    } else {
+        for (int i = lit; i < prev_lit; i++) {
+            if (i < 3 && ctx->bar_warn[i] && use_warn) {
+                set_visible(ctx->bar_warn[i], 0U);
+            } else {
+                set_visible(ctx->bars[i], 0U);
+            }
+        }
+    }
 }
 
 /* ============================================================================
@@ -476,31 +642,48 @@ static void update_battery(uint32_t batt) {
     if ((int32_t)batt == ctx->last_batt) return;
     ctx->last_batt = (int32_t)batt;
 
+    const wf_engine_cfg_t *cfg = get_cfg();
+    const wf_img_table_t *imgs = get_imgs();
+    uint32_t low_batt = (batt <= 20U) ? 1U : 0U;
+
     uint32_t lvl = (batt == 0U) ? 0U : ((batt + 9U) / 10U);
     if (lvl > 10U) lvl = 10U;
     if ((int32_t)lvl != ctx->last_batt_lvl) {
         ctx->last_batt_lvl = (int32_t)lvl;
-        if (ctx->batt_icon) F(lv_img_set_src)(ctx->batt_icon, &g_imgs.dsc[IMG_BATT_0 + lvl]);
+        if (ctx->batt_icon) F(lv_img_set_src)(ctx->batt_icon, &imgs->dsc[IMG_BATT_0 + lvl]);
     }
 
-    uint32_t d0 = batt / 100U;
-    uint32_t rem = batt - d0 * 100U;
-    uint32_t d1 = rem / 10U;
-    uint32_t d2 = rem - d1 * 10U;
-    uint32_t hide_lz = (get_cfg()->flags & WF_FLAG_HIDE_LEAD_ZEROS) != 0U;
+    if (ctx->warn_strip) {
+        set_visible(ctx->warn_strip, low_batt);
+    }
 
-    if (ctx->batt_img[0]) {
-        uint32_t show0 = (!hide_lz) || (batt >= 100U);
-        set_visible(ctx->batt_img[0], show0);
-        if (show0) F(lv_img_set_src)(ctx->batt_img[0], &g_imgs.dsc[IMG_DATE_0 + d0]);
+    if (cfg->bar_mode == WF_BAR_BATTERY && cfg->bar_count > 0U) {
+        int32_t n = (int32_t)cfg->bar_count;
+        if (n > 15) n = 15;
+        int32_t lit = (batt == 0U) ? 0 : (int32_t)((batt * (uint32_t)n + 99U) / 100U);
+        update_bar_segments(lit, low_batt);
     }
-    if (ctx->batt_img[1]) {
-        uint32_t show1 = (!hide_lz) || (batt >= 10U);
-        set_visible(ctx->batt_img[1], show1);
-        if (show1) F(lv_img_set_src)(ctx->batt_img[1], &g_imgs.dsc[IMG_DATE_0 + d1]);
-    }
-    if (ctx->batt_img[2]) {
-        F(lv_img_set_src)(ctx->batt_img[2], &g_imgs.dsc[IMG_DATE_0 + d2]);
+
+    if ((cfg->flags & WF_FLAG_HIDE_BATT_NUM) == 0U) {
+        uint32_t d0 = batt / 100U;
+        uint32_t rem = batt - d0 * 100U;
+        uint32_t d1 = rem / 10U;
+        uint32_t d2 = rem - d1 * 10U;
+        uint32_t hide_lz = (cfg->flags & WF_FLAG_HIDE_LEAD_ZEROS) != 0U;
+
+        if (ctx->batt_img[0]) {
+            uint32_t show0 = (!hide_lz) || (batt >= 100U);
+            set_visible(ctx->batt_img[0], show0);
+            if (show0) F(lv_img_set_src)(ctx->batt_img[0], &imgs->dsc[IMG_DATE_0 + d0]);
+        }
+        if (ctx->batt_img[1]) {
+            uint32_t show1 = (!hide_lz) || (batt >= 10U);
+            set_visible(ctx->batt_img[1], show1);
+            if (show1) F(lv_img_set_src)(ctx->batt_img[1], &imgs->dsc[IMG_DATE_0 + d1]);
+        }
+        if (ctx->batt_img[2]) {
+            F(lv_img_set_src)(ctx->batt_img[2], &imgs->dsc[IMG_DATE_0 + d2]);
+        }
     }
 }
 
@@ -508,50 +691,65 @@ static void update_vitality(const uint8_t *vit) {
     wf_ctx_t *ctx = g_ctx;
     if (!ctx || !vit) return;
     const wf_engine_cfg_t *cfg = get_cfg();
-    if (cfg->flags & WF_FLAG_HIDE_STEPS_KCAL) return;
-
+    const wf_img_table_t *imgs = get_imgs();
     uint32_t hide_lz = (cfg->flags & WF_FLAG_HIDE_LEAD_ZEROS) != 0U;
 
     /* Steps: uint32_t at offset +0x13c (4-byte aligned), clamped to 99999 */
-    uint32_t steps = *(const uint32_t *)(vit + 0x13cU);
-    if (steps > 99999U) steps = 99999U;
-    if ((int32_t)steps != ctx->last_steps) {
-        ctx->last_steps = (int32_t)steps;
-        uint32_t v = steps;
-        uint32_t digs[5];
-        for (int i = 4; i >= 0; i--) {
-            uint32_t q = v / 10U;
-            digs[i] = v - q * 10U;
-            v = q;
-        }
-        uint32_t started = hide_lz ? 0U : 1U;
-        for (int i = 0; i < 5; i++) {
-            if (digs[i] != 0U || i == 4) started = 1U;
-            if (ctx->steps_img[i]) {
-                set_visible(ctx->steps_img[i], started);
-                if (started) F(lv_img_set_src)(ctx->steps_img[i], &g_imgs.dsc[IMG_STEPS_0 + digs[i]]);
+    if ((cfg->flags & WF_FLAG_HIDE_STEPS) == 0U || cfg->bar_mode == WF_BAR_STEPS_GOAL) {
+        uint32_t steps = *(const uint32_t *)(vit + 0x13cU);
+        if (steps > 99999U) steps = 99999U;
+        if ((int32_t)steps != ctx->last_steps) {
+            ctx->last_steps = (int32_t)steps;
+
+            if (cfg->bar_mode == WF_BAR_STEPS_GOAL && cfg->bar_count > 0U) {
+                uint32_t goal = (cfg->steps_goal >= 100U) ? (uint32_t)cfg->steps_goal : 8000U;
+                int32_t n = (int32_t)cfg->bar_count;
+                if (n > 15) n = 15;
+                int32_t lit = (steps >= goal) ? n : (int32_t)((steps * (uint32_t)n) / goal);
+                if (steps > 0U && lit == 0) lit = 1;
+                update_bar_segments(lit, 0U);
+            }
+
+            if ((cfg->flags & WF_FLAG_HIDE_STEPS) == 0U) {
+                uint32_t v = steps;
+                uint32_t digs[5];
+                for (int i = 4; i >= 0; i--) {
+                    uint32_t q = v / 10U;
+                    digs[i] = v - q * 10U;
+                    v = q;
+                }
+                uint32_t started = hide_lz ? 0U : 1U;
+                for (int i = 0; i < 5; i++) {
+                    if (digs[i] != 0U || i == 4) started = 1U;
+                    if (ctx->steps_img[i]) {
+                        set_visible(ctx->steps_img[i], started);
+                        if (started) F(lv_img_set_src)(ctx->steps_img[i], &imgs->dsc[IMG_STEPS_0 + digs[i]]);
+                    }
+                }
             }
         }
     }
 
     /* Kcal: uint16_t at offset +0x148 (2-byte aligned), clamped to 9999 */
-    uint32_t kcal = (uint32_t)(*(const uint16_t *)(vit + 0x148U));
-    if (kcal > 9999U) kcal = 9999U;
-    if ((int32_t)kcal != ctx->last_kcal) {
-        ctx->last_kcal = (int32_t)kcal;
-        uint32_t v = kcal;
-        uint32_t digs[4];
-        for (int i = 3; i >= 0; i--) {
-            uint32_t q = v / 10U;
-            digs[i] = v - q * 10U;
-            v = q;
-        }
-        uint32_t started = hide_lz ? 0U : 1U;
-        for (int i = 0; i < 4; i++) {
-            if (digs[i] != 0U || i == 3) started = 1U;
-            if (ctx->kcal_img[i]) {
-                set_visible(ctx->kcal_img[i], started);
-                if (started) F(lv_img_set_src)(ctx->kcal_img[i], &g_imgs.dsc[IMG_STEPS_0 + digs[i]]);
+    if ((cfg->flags & WF_FLAG_HIDE_KCAL) == 0U) {
+        uint32_t kcal = (uint32_t)(*(const uint16_t *)(vit + 0x148U));
+        if (kcal > 9999U) kcal = 9999U;
+        if ((int32_t)kcal != ctx->last_kcal) {
+            ctx->last_kcal = (int32_t)kcal;
+            uint32_t v = kcal;
+            uint32_t digs[4];
+            for (int i = 3; i >= 0; i--) {
+                uint32_t q = v / 10U;
+                digs[i] = v - q * 10U;
+                v = q;
+            }
+            uint32_t started = hide_lz ? 0U : 1U;
+            for (int i = 0; i < 4; i++) {
+                if (digs[i] != 0U || i == 3) started = 1U;
+                if (ctx->kcal_img[i]) {
+                    set_visible(ctx->kcal_img[i], started);
+                    if (started) F(lv_img_set_src)(ctx->kcal_img[i], &imgs->dsc[IMG_STEPS_0 + digs[i]]);
+                }
             }
         }
     }
@@ -561,6 +759,8 @@ static void update_time_tick(void) {
     wf_ctx_t *ctx = g_ctx;
     if (!ctx) return;
     const wf_engine_cfg_t *cfg = get_cfg();
+    const wf_img_table_t *imgs = get_imgs();
+    uint32_t fast = needs_fast_timer(cfg);
 
     F(ADL_GetRtcTime)(&g_rtc);
 
@@ -568,8 +768,18 @@ static void update_time_tick(void) {
     uint32_t min  = ((uint32_t)g_rtc.min  <= 59U) ? (uint32_t)g_rtc.min  : 0U;
     uint32_t hour = ((uint32_t)g_rtc.hour <= 23U) ? (uint32_t)g_rtc.hour : 0U;
 
-    /* Fast path: nothing changed since last tick -> 0 LVGL calls */
-    if ((int32_t)sec == ctx->last_sec &&
+    /* Ultra-efficient 1 Hz static fast-path: 0 LVGL calls for 59 out of 60 seconds! */
+    if (!fast &&
+        (int32_t)min == ctx->last_min &&
+        (int32_t)hour == ctx->last_raw_hour &&
+        (int32_t)g_rtc.mday == ctx->last_mday &&
+        ctx->last_disp_h >= 0) {
+        return;
+    }
+
+    /* Fast-timer same-second fast-path: 0 LVGL calls on duplicate 500ms tick */
+    if (fast &&
+        (int32_t)sec == ctx->last_sec &&
         (int32_t)min == ctx->last_min &&
         (int32_t)hour == ctx->last_raw_hour &&
         (int32_t)g_rtc.mday == ctx->last_mday &&
@@ -589,7 +799,7 @@ static void update_time_tick(void) {
         if ((int32_t)is24h != ctx->last_is24h) {
             ctx->last_is24h = (int32_t)is24h;
             set_visible(ctx->ind_24h, is24h);
-            ctx->last_disp_h = -1; /* force hour refresh if 12/24h toggled */
+            ctx->last_disp_h = -1;
         }
 
         uint32_t disp_h = is24h ? hour : F(USER_24To12Hour)(hour);
@@ -598,67 +808,70 @@ static void update_time_tick(void) {
             ctx->last_disp_h = (int32_t)disp_h;
             uint32_t h10 = disp_h / 10U;
             uint32_t h1  = disp_h - h10 * 10U;
-            if (ctx->time_img[0]) F(lv_img_set_src)(ctx->time_img[0], &g_imgs.dsc[IMG_TIME_0 + h10]);
-            if (ctx->time_img[1]) F(lv_img_set_src)(ctx->time_img[1], &g_imgs.dsc[IMG_TIME_0 + h1]);
+            if (ctx->time_img[0]) F(lv_img_set_src)(ctx->time_img[0], &imgs->dsc[IMG_TIME_0 + h10]);
+            if (ctx->time_img[1]) F(lv_img_set_src)(ctx->time_img[1], &imgs->dsc[IMG_TIME_0 + h1]);
         }
 
         if ((int32_t)min != ctx->last_min) {
             ctx->last_min = (int32_t)min;
             uint32_t m10 = min / 10U;
             uint32_t m1  = min - m10 * 10U;
-            if (ctx->time_img[2]) F(lv_img_set_src)(ctx->time_img[2], &g_imgs.dsc[IMG_TIME_0 + m10]);
-            if (ctx->time_img[3]) F(lv_img_set_src)(ctx->time_img[3], &g_imgs.dsc[IMG_TIME_0 + m1]);
+            if (ctx->time_img[2]) F(lv_img_set_src)(ctx->time_img[2], &imgs->dsc[IMG_TIME_0 + m10]);
+            if (ctx->time_img[3]) F(lv_img_set_src)(ctx->time_img[3], &imgs->dsc[IMG_TIME_0 + m1]);
         }
 
-        /* Date & weekday (only checked on minute boundary / first paint) */
-        uint32_t mon  = ((uint32_t)g_rtc.mon  >= 1U && (uint32_t)g_rtc.mon  <= 12U) ? (uint32_t)g_rtc.mon  : 1U;
-        uint32_t mday = ((uint32_t)g_rtc.mday >= 1U && (uint32_t)g_rtc.mday <= 31U) ? (uint32_t)g_rtc.mday : 1U;
-        if ((int32_t)mon != ctx->last_mon || (int32_t)mday != ctx->last_mday) {
-            ctx->last_mon  = (int32_t)mon;
-            ctx->last_mday = (int32_t)mday;
-            uint32_t left  = (cfg->flags & WF_FLAG_DATE_DMY) ? mday : mon;
-            uint32_t right = (cfg->flags & WF_FLAG_DATE_DMY) ? mon  : mday;
-            uint32_t l10 = left / 10U,  l1 = left - l10 * 10U;
-            uint32_t r10 = right / 10U, r1 = right - r10 * 10U;
-            if (ctx->date_img[0]) F(lv_img_set_src)(ctx->date_img[0], &g_imgs.dsc[IMG_DATE_0 + l10]);
-            if (ctx->date_img[1]) F(lv_img_set_src)(ctx->date_img[1], &g_imgs.dsc[IMG_DATE_0 + l1]);
-            if (ctx->date_img[2]) F(lv_img_set_src)(ctx->date_img[2], &g_imgs.dsc[IMG_DATE_0 + r10]);
-            if (ctx->date_img[3]) F(lv_img_set_src)(ctx->date_img[3], &g_imgs.dsc[IMG_DATE_0 + r1]);
+        if ((cfg->flags & WF_FLAG_HIDE_DATE) == 0U) {
+            uint32_t mon  = ((uint32_t)g_rtc.mon  >= 1U && (uint32_t)g_rtc.mon  <= 12U) ? (uint32_t)g_rtc.mon  : 1U;
+            uint32_t mday = ((uint32_t)g_rtc.mday >= 1U && (uint32_t)g_rtc.mday <= 31U) ? (uint32_t)g_rtc.mday : 1U;
+            if ((int32_t)mon != ctx->last_mon || (int32_t)mday != ctx->last_mday) {
+                ctx->last_mon  = (int32_t)mon;
+                ctx->last_mday = (int32_t)mday;
+                uint32_t left  = (cfg->flags & WF_FLAG_DATE_DMY) ? mday : mon;
+                uint32_t right = (cfg->flags & WF_FLAG_DATE_DMY) ? mon  : mday;
+                uint32_t l10 = left / 10U,  l1 = left - l10 * 10U;
+                uint32_t r10 = right / 10U, r1 = right - r10 * 10U;
+                if (ctx->date_img[0]) F(lv_img_set_src)(ctx->date_img[0], &imgs->dsc[IMG_DATE_0 + l10]);
+                if (ctx->date_img[1]) F(lv_img_set_src)(ctx->date_img[1], &imgs->dsc[IMG_DATE_0 + l1]);
+                if (ctx->date_img[2]) F(lv_img_set_src)(ctx->date_img[2], &imgs->dsc[IMG_DATE_0 + r10]);
+                if (ctx->date_img[3]) F(lv_img_set_src)(ctx->date_img[3], &imgs->dsc[IMG_DATE_0 + r1]);
+            }
         }
 
         uint32_t wday = ((uint32_t)g_rtc.wday <= 6U) ? (uint32_t)g_rtc.wday : 0U;
         if ((int32_t)wday != ctx->last_wday) {
-            if (ctx->last_wday >= 0 && ctx->last_wday <= 6) {
-                set_visible(ctx->wday_bars[ctx->last_wday], 0U);
-            } else {
-                for (int d = 0; d < 7; d++) set_visible(ctx->wday_bars[d], (uint32_t)(d == (int)wday));
+            if (cfg->wday_mode == WF_WDAY_CASIO_RULER) {
+                if (ctx->last_wday >= 0 && ctx->last_wday <= 6) {
+                    set_visible(ctx->wday_bars[ctx->last_wday], 0U);
+                } else {
+                    for (int d = 0; d < 7; d++) set_visible(ctx->wday_bars[d], (uint32_t)(d == (int)wday));
+                }
+                set_visible(ctx->wday_bars[wday], 1U);
+            } else if (cfg->wday_mode == WF_WDAY_PTBR_SPRITE && ctx->wday_img) {
+                F(lv_img_set_src)(ctx->wday_img, &imgs->dsc[IMG_WDAY_0 + wday]);
             }
-            set_visible(ctx->wday_bars[wday], 1U);
             ctx->last_wday = (int32_t)wday;
         }
     }
 
-    /* Live chronograph bar & seconds digits (only delta bars touched!) */
-    if (cfg->flags & WF_FLAG_LIVE_CHRONO) {
-        int32_t lit = (int32_t)((sec + 3U) >> 2); /* 0..15 */
-        if (lit != ctx->last_lit_bars) {
-            if (ctx->last_lit_bars < 0) {
-                for (int i = 0; i < 15; i++) set_visible(ctx->sec_bars[i], (uint32_t)(i < lit));
-            } else if (lit > ctx->last_lit_bars) {
-                for (int i = ctx->last_lit_bars; i < lit; i++) set_visible(ctx->sec_bars[i], 1U);
-            } else {
-                for (int i = lit; i < ctx->last_lit_bars; i++) set_visible(ctx->sec_bars[i], 0U);
-            }
-            ctx->last_lit_bars = lit;
-        }
+    if (!fast) return;
 
+    /* 60-second chronograph bar (only in WF_BAR_SEC60 mode) */
+    if (cfg->bar_mode == WF_BAR_SEC60 && cfg->bar_count > 0U) {
+        int32_t n = (int32_t)cfg->bar_count;
+        if (n > 15) n = 15;
+        int32_t lit = (n == 15) ? (int32_t)((sec + 3U) >> 2) : (int32_t)((sec * (uint32_t)n + 59U) / 60U);
+        update_bar_segments(lit, 0U);
+    }
+
+    /* Live :SS digits (only in Casio ruler mode) */
+    if (cfg->wday_mode == WF_WDAY_CASIO_RULER) {
         uint32_t s10 = sec / 10U;
         uint32_t s1  = sec - s10 * 10U;
         if ((int32_t)s10 != ctx->last_s10) {
             ctx->last_s10 = (int32_t)s10;
-            if (ctx->sec_img[0]) F(lv_img_set_src)(ctx->sec_img[0], &g_imgs.dsc[IMG_DATE_0 + s10]);
+            if (ctx->sec_img[0]) F(lv_img_set_src)(ctx->sec_img[0], &imgs->dsc[IMG_DATE_0 + s10]);
         }
-        if (ctx->sec_img[1]) F(lv_img_set_src)(ctx->sec_img[1], &g_imgs.dsc[IMG_DATE_0 + s1]);
+        if (ctx->sec_img[1]) F(lv_img_set_src)(ctx->sec_img[1], &imgs->dsc[IMG_DATE_0 + s1]);
     }
 
     /* Blinking colon (1Hz) */
@@ -748,60 +961,102 @@ static void *app_on_create(ams_app_t *app) {
 
     /* Background sprite */
     const wf_engine_cfg_t *cfg = get_cfg();
-    ctx->bg_img = create_img(root, IMG_BG, 0, 0, 172, 320);
+    ctx->bg_img = create_img(root, IMG_BG, 0, 0);
 
-    /* 4 main time digits (32x76) */
+    /* 4 main time digits (auto-sized from g_imgs.dsc[IMG_TIME_0].header!) */
     for (int i = 0; i < 4; i++) {
         ctx->time_img[i] = create_img(root, IMG_TIME_0,
-            (int32_t)cfg->time_x[i], (int32_t)cfg->time_y[i], 32, 76);
+            (int32_t)cfg->time_x[i], (int32_t)cfg->time_y[i]);
     }
 
-    /* Date (MM/DD or DD/MM) & Battery % + Icon at date_y */
-    static const uint8_t date_x[4] = { 14U, 24U, 40U, 50U };
-    static const uint8_t batt_x[3] = { 89U, 99U, 109U };
-    int32_t dy = (int32_t)cfg->date_y;
-    for (int i = 0; i < 4; i++) {
-        ctx->date_img[i] = create_img(root, IMG_DATE_0, (int32_t)date_x[i], dy, 10, 14);
+    /* Date digits (horizontal or stacked vertical) */
+    if ((cfg->flags & WF_FLAG_HIDE_DATE) == 0U) {
+        for (int i = 0; i < 4; i++) {
+            ctx->date_img[i] = create_img(root, IMG_DATE_0,
+                (int32_t)cfg->date_x[i], (int32_t)cfg->date_y[i]);
+        }
     }
-    for (int i = 0; i < 3; i++) {
-        ctx->batt_img[i] = create_img(root, IMG_DATE_0, (int32_t)batt_x[i], dy, 10, 14);
-    }
-    ctx->batt_icon = create_img(root, IMG_BATT_0, 134, dy, 24, 14);
 
-    /* Steps (5 digits + STEPS label) & Kcal (4 digits + KCAL label) */
-    if ((cfg->flags & WF_FLAG_HIDE_STEPS_KCAL) == 0U) {
+    /* Battery % digits, icon, and optional <=20% warning strip */
+    if ((cfg->flags & WF_FLAG_HIDE_BATT_NUM) == 0U) {
+        int32_t by = (int32_t)cfg->batt_y;
+        for (int i = 0; i < 3; i++) {
+            ctx->batt_img[i] = create_img(root, IMG_DATE_0, (int32_t)cfg->batt_x[i], by);
+        }
+    }
+    if ((cfg->flags & WF_FLAG_HIDE_BATT_ICON) == 0U) {
+        ctx->batt_icon = create_img(root, IMG_BATT_0, (int32_t)cfg->batt_icon_x, (int32_t)cfg->batt_icon_y);
+    }
+    if (cfg->warn_w > 0U && cfg->warn_h > 0U) {
+        ctx->warn_strip = create_rect(root, &g_style_warn,
+            (int32_t)cfg->warn_x, (int32_t)cfg->warn_y,
+            (int32_t)cfg->warn_w, (int32_t)cfg->warn_h);
+        set_visible(ctx->warn_strip, 0U);
+    }
+
+    /* Steps (5 digits + STEPS label) — zero allocation if hidden! */
+    if ((cfg->flags & WF_FLAG_HIDE_STEPS) == 0U) {
+        int32_t sx = (int32_t)cfg->steps_x;
         int32_t sy = (int32_t)cfg->steps_y;
         for (int i = 0; i < 5; i++) {
-            ctx->steps_img[i] = create_img(root, IMG_STEPS_0, 13 + i * 12, sy, 12, 28);
+            ctx->steps_img[i] = create_img(root, IMG_STEPS_0, sx + i * 12, sy);
         }
-        ctx->lbl_steps = create_img(root, IMG_LBL_STEPS, 18, sy + 30, 50, 20);
+        ctx->lbl_steps = create_img(root, IMG_LBL_STEPS, (int32_t)cfg->steps_lbl_x, (int32_t)cfg->steps_lbl_y);
+    }
 
+    /* Kcal (4 digits + KCAL label) — zero allocation if hidden! */
+    if ((cfg->flags & WF_FLAG_HIDE_KCAL) == 0U) {
+        int32_t kx = (int32_t)cfg->kcal_x;
+        int32_t ky = (int32_t)cfg->kcal_y;
         for (int i = 0; i < 4; i++) {
-            ctx->kcal_img[i] = create_img(root, IMG_STEPS_0, 112 + i * 12, sy, 12, 28);
+            ctx->kcal_img[i] = create_img(root, IMG_STEPS_0, kx + i * 12, ky);
         }
-        ctx->lbl_kcal = create_img(root, IMG_LBL_KCAL, 118, sy + 30, 36, 20);
+        ctx->lbl_kcal = create_img(root, IMG_LBL_KCAL, (int32_t)cfg->kcal_lbl_x, (int32_t)cfg->kcal_lbl_y);
     }
 
-    /* Live chronograph bar + seconds + weekday underlines + 24H badge */
-    if (cfg->flags & WF_FLAG_LIVE_CHRONO) {
+    /* Unified progress bar (60s chrono, daily steps goal, or battery level — horizontal or vertical!) */
+    if (cfg->bar_mode != WF_BAR_OFF && cfg->bar_count > 0U) {
+        int32_t n = (int32_t)cfg->bar_count;
+        if (n > 15) n = 15;
+        int32_t bx = (int32_t)cfg->bar_x;
         int32_t by = (int32_t)cfg->bar_y;
-        int32_t wy = (int32_t)cfg->wday_y;
-        for (int i = 0; i < 15; i++) {
-            ctx->sec_bars[i] = create_rect(root, &g_style_ink, 19 + i * 9, by, 7, 11);
+        int32_t bw = (int32_t)cfg->bar_w;
+        int32_t bh = (int32_t)cfg->bar_h;
+        int32_t dx = (int32_t)cfg->bar_dx;
+        int32_t dy = (int32_t)cfg->bar_dy;
+        for (int i = 0; i < n; i++) {
+            int32_t px = bx + i * dx;
+            int32_t py = by + i * dy;
+            ctx->bars[i] = create_rect(root, &g_style_ink, px, py, bw, bh);
+            set_visible(ctx->bars[i], 0U);
+            if (cfg->bar_mode == WF_BAR_BATTERY && i < 3) {
+                ctx->bar_warn[i] = create_rect(root, &g_style_warn, px, py, bw, bh);
+                set_visible(ctx->bar_warn[i], 0U);
+            }
         }
-        ctx->sec_img[0] = create_img(root, IMG_DATE_0, 134, wy - 10, 10, 14);
-        ctx->sec_img[1] = create_img(root, IMG_DATE_0, 145, wy - 10, 10, 14);
-        for (int d = 0; d < 7; d++) {
-            ctx->wday_bars[d] = create_rect(root, &g_style_ink, 14 + d * 12, wy, 9, 4);
-        }
-        ctx->ind_24h = create_rect(root, &g_style_ink, 102, wy, 18, 4);
     }
 
-    /* Blinking colon dots */
+    /* Weekday mode: Casio ruler (7 underlines + 24H + :SS) OR single themed PT-BR sprite (DOM..SAB) */
+    if (cfg->wday_mode == WF_WDAY_CASIO_RULER) {
+        int32_t wx = (int32_t)cfg->wday_x;
+        int32_t wy = (int32_t)cfg->wday_y;
+        for (int d = 0; d < 7; d++) {
+            ctx->wday_bars[d] = create_rect(root, &g_style_ink, wx + d * 12, wy, 9, 4);
+        }
+        ctx->sec_img[0] = create_img(root, IMG_DATE_0, (int32_t)cfg->sec_x, (int32_t)cfg->sec_y);
+        ctx->sec_img[1] = create_img(root, IMG_DATE_0, (int32_t)cfg->sec_x + 11, (int32_t)cfg->sec_y);
+        ctx->ind_24h = create_rect(root, &g_style_ink, (int32_t)cfg->ind24_x, (int32_t)cfg->ind24_y, 18, 4);
+    } else if (cfg->wday_mode == WF_WDAY_PTBR_SPRITE) {
+        ctx->wday_img = create_img(root, IMG_WDAY_0, (int32_t)cfg->wday_x, (int32_t)cfg->wday_y);
+    }
+
+    /* Blinking colon dots (dynamic colon_w x colon_h) */
     if (cfg->flags & WF_FLAG_COLON) {
         int32_t cx = (int32_t)cfg->colon_x;
-        ctx->colon[0] = create_rect(root, &g_style_ink, cx, (int32_t)cfg->colon_y0, 6, 8);
-        ctx->colon[1] = create_rect(root, &g_style_ink, cx, (int32_t)cfg->colon_y1, 6, 8);
+        int32_t cw = (cfg->colon_w > 0U) ? (int32_t)cfg->colon_w : 6;
+        int32_t ch = (cfg->colon_h > 0U) ? (int32_t)cfg->colon_h : 8;
+        ctx->colon[0] = create_rect(root, &g_style_ink, cx, (int32_t)cfg->colon_y0, cw, ch);
+        ctx->colon[1] = create_rect(root, &g_style_ink, cx, (int32_t)cfg->colon_y1, cw, ch);
     }
 
     /* Optional 5-rect animation widgets */
@@ -840,11 +1095,7 @@ static void app_on_start(ams_app_t *app) {
     if (vit) update_vitality(vit);
 
     if (!ctx->timer) {
-        const wf_engine_cfg_t *cfg = get_cfg();
-        /* Adaptive period: 500ms if live seconds/colon/anim active, else 1000ms for max battery! */
-        uint32_t period = (cfg->anim_mode != 0U ||
-                           (cfg->flags & (WF_FLAG_COLON | WF_FLAG_LIVE_CHRONO)) != 0U)
-            ? 500U : 1000U;
+        uint32_t period = needs_fast_timer(get_cfg()) ? 500U : 1000U;
         ctx->timer = F(lv_timer_create)(on_timer_cb, period, NULL);
     }
 }
@@ -928,7 +1179,7 @@ int dlmodule_init(void) {
     g_styles_ready = 0U;
     F(UX_DialWfGetName)(g_cfg.ams_name);
     F(UX_DialWfGetTitle)(g_cfg.title);
-    F(UX_DialWfGetThumbnail)(&g_imgs.dsc[IMG_PREVIEW]);
+    F(UX_DialWfGetThumbnail)(&get_imgs()->dsc[IMG_PREVIEW]);
     return F(AMS_AppRegister)(&g_app_info);
 }
 
