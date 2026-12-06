@@ -22,13 +22,14 @@
  * ============================================================================ */
 
 typedef struct {
-    int32_t sec;    /* +0x00: 0..59 */
-    int32_t min;    /* +0x04: 0..59 */
-    int32_t hour;   /* +0x08: 0..23 */
-    int32_t wday;   /* +0x0c: 0=Sun..6=Sat */
-    int32_t mday;   /* +0x10: 1..31 */
-    int32_t mon;    /* +0x14: 1..12 */
-    int32_t year;   /* +0x18 */
+    int32_t sec;         /* +0x00: 0..59 */
+    int32_t min;         /* +0x04: 0..59 */
+    int32_t hour;        /* +0x08: 0..23 */
+    int32_t wday;        /* +0x0c: 0=Sun..6=Sat */
+    int32_t mday;        /* +0x10: 1..31 */
+    int32_t mon;         /* +0x14: 1..12 */
+    int32_t year;        /* +0x18 */
+    int32_t reserved[9]; /* +0x1c..0x3f: Firmware writes >=32B (0x20); 64B total prevents any overflow */
 } rtc_time_t;
 
 typedef struct {
@@ -365,6 +366,7 @@ typedef struct {
     uint32_t last_anim_mask;
 } wf_ctx_t;
 
+static rtc_time_t    g_rtc;
 static wf_ctx_t     *g_ctx = NULL;
 static wf_lv_style_t g_style_bg;
 static wf_lv_style_t g_style_ink;
@@ -560,18 +562,17 @@ static void update_time_tick(void) {
     if (!ctx) return;
     const wf_engine_cfg_t *cfg = get_cfg();
 
-    rtc_time_t rtc;
-    F(ADL_GetRtcTime)(&rtc);
+    F(ADL_GetRtcTime)(&g_rtc);
 
-    uint32_t sec  = ((uint32_t)rtc.sec  <= 59U) ? (uint32_t)rtc.sec  : 0U;
-    uint32_t min  = ((uint32_t)rtc.min  <= 59U) ? (uint32_t)rtc.min  : 0U;
-    uint32_t hour = ((uint32_t)rtc.hour <= 23U) ? (uint32_t)rtc.hour : 0U;
+    uint32_t sec  = ((uint32_t)g_rtc.sec  <= 59U) ? (uint32_t)g_rtc.sec  : 0U;
+    uint32_t min  = ((uint32_t)g_rtc.min  <= 59U) ? (uint32_t)g_rtc.min  : 0U;
+    uint32_t hour = ((uint32_t)g_rtc.hour <= 23U) ? (uint32_t)g_rtc.hour : 0U;
 
     /* Fast path: nothing changed since last tick -> 0 LVGL calls */
     if ((int32_t)sec == ctx->last_sec &&
         (int32_t)min == ctx->last_min &&
         (int32_t)hour == ctx->last_raw_hour &&
-        (int32_t)rtc.mday == ctx->last_mday &&
+        (int32_t)g_rtc.mday == ctx->last_mday &&
         ctx->last_disp_h >= 0) {
         return;
     }
@@ -580,7 +581,7 @@ static void update_time_tick(void) {
     /* Only check 12/24h user state, time & date when minute/hour/day changes or on first paint */
     if ((int32_t)min != ctx->last_min ||
         (int32_t)hour != ctx->last_raw_hour ||
-        (int32_t)rtc.mday != ctx->last_mday ||
+        (int32_t)g_rtc.mday != ctx->last_mday ||
         ctx->last_is24h < 0) {
         ctx->last_raw_hour = (int32_t)hour;
         const uint8_t *us = F(USER_GetState)();
@@ -610,8 +611,8 @@ static void update_time_tick(void) {
         }
 
         /* Date & weekday (only checked on minute boundary / first paint) */
-        uint32_t mon  = ((uint32_t)rtc.mon  >= 1U && (uint32_t)rtc.mon  <= 12U) ? (uint32_t)rtc.mon  : 1U;
-        uint32_t mday = ((uint32_t)rtc.mday >= 1U && (uint32_t)rtc.mday <= 31U) ? (uint32_t)rtc.mday : 1U;
+        uint32_t mon  = ((uint32_t)g_rtc.mon  >= 1U && (uint32_t)g_rtc.mon  <= 12U) ? (uint32_t)g_rtc.mon  : 1U;
+        uint32_t mday = ((uint32_t)g_rtc.mday >= 1U && (uint32_t)g_rtc.mday <= 31U) ? (uint32_t)g_rtc.mday : 1U;
         if ((int32_t)mon != ctx->last_mon || (int32_t)mday != ctx->last_mday) {
             ctx->last_mon  = (int32_t)mon;
             ctx->last_mday = (int32_t)mday;
@@ -625,7 +626,7 @@ static void update_time_tick(void) {
             if (ctx->date_img[3]) F(lv_img_set_src)(ctx->date_img[3], &g_imgs.dsc[IMG_DATE_0 + r1]);
         }
 
-        uint32_t wday = ((uint32_t)rtc.wday <= 6U) ? (uint32_t)rtc.wday : 0U;
+        uint32_t wday = ((uint32_t)g_rtc.wday <= 6U) ? (uint32_t)g_rtc.wday : 0U;
         if ((int32_t)wday != ctx->last_wday) {
             if (ctx->last_wday >= 0 && ctx->last_wday <= 6) {
                 set_visible(ctx->wday_bars[ctx->last_wday], 0U);
@@ -922,6 +923,9 @@ static const ams_app_info_t g_app_info = {
 
 __attribute__((visibility("default"), used))
 int dlmodule_init(void) {
+    /* Defensively initialize runtime globals in case RTOS loader leaves .bss unzeroed */
+    g_ctx = NULL;
+    g_styles_ready = 0U;
     F(UX_DialWfGetName)(g_cfg.ams_name);
     F(UX_DialWfGetTitle)(g_cfg.title);
     F(UX_DialWfGetThumbnail)(&g_imgs.dsc[IMG_PREVIEW]);

@@ -16,6 +16,7 @@ from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_MODE_MCLASS, UC_HOOK_MEM_
 from unicorn.arm_const import (
     UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3,
     UC_ARM_REG_R4, UC_ARM_REG_R5, UC_ARM_REG_R6, UC_ARM_REG_R7,
+    UC_ARM_REG_R8, UC_ARM_REG_R9, UC_ARM_REG_R10, UC_ARM_REG_R11,
     UC_ARM_REG_SP, UC_ARM_REG_LR, UC_ARM_REG_PC,
 )
 
@@ -290,7 +291,8 @@ def load_elf_phdr_only(mu: Uc, elf: bytes, load_base: int, external_syms: dict[s
             if fsz > 0:
                 mu.mem_write(load_base + va, elf[off:off + fsz])
             if msz > fsz:
-                mu.mem_write(load_base + va + fsz, b'\x00' * (msz - fsz))
+                # Deliberately poison .bss with 0xA5 to prove engine never relies on uninitialized .bss!
+                mu.mem_write(load_base + va + fsz, b'\xA5' * (msz - fsz))
             max_end = max(max_end, va + msz)
         elif pt == 2:  # PT_DYNAMIC
             dyn_va = va
@@ -517,7 +519,8 @@ def run_strict_simulation(n69_bin: bytes, label: str, expect_period: int, expect
             a, b = read_cstr(r0), read_cstr(r1)
             uc.reg_write(UC_ARM_REG_R0, 0 if a == b else (1 if a > b else 0xFFFFFFFF))
         elif nm == "ADL_GetRtcTime":
-            uc.mem_write(r0, struct.pack('<7i', *state["rtc"]))
+            # Write 48 bytes (real firmware writes >=32B; 48B catches any tight buffer/stack overflow!)
+            uc.mem_write(r0, struct.pack('<12i', *state["rtc"], 0x11111111, 0x22222222, 0x33333333, 0x44444444, 0x55555555))
         elif nm == "USER_GetState":
             uc.reg_write(UC_ARM_REG_R0, state["user_state_addr"])
         elif nm == "USER_24To12Hour":
@@ -591,13 +594,27 @@ def run_strict_simulation(n69_bin: bytes, label: str, expect_period: int, expect
 
     mu.hook_add(UC_HOOK_CODE, hook_stub, begin=STUB_BASE, end=STUB_BASE + len(api_names) * 4)
 
+    CALLEE_SAVED = (
+        ("r4", UC_ARM_REG_R4), ("r5", UC_ARM_REG_R5), ("r6", UC_ARM_REG_R6), ("r7", UC_ARM_REG_R7),
+        ("r8", UC_ARM_REG_R8), ("r9", UC_ARM_REG_R9), ("r10", UC_ARM_REG_R10), ("r11", UC_ARM_REG_R11),
+    )
+
     def call_arm(fn_addr, args=()):
         sp = STACK_BASE + 0xF000
         mu.reg_write(UC_ARM_REG_SP, sp)
         mu.reg_write(UC_ARM_REG_LR, RET_SENT | 1)
+        sentinels = {}
+        for idx, (rname, reg) in enumerate(CALLEE_SAVED):
+            val = 0xCAFE0000 + idx
+            mu.reg_write(reg, val)
+            sentinels[rname] = (reg, val)
         for i, a in enumerate(args):
             mu.reg_write([UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3][i], a)
         mu.emu_start(fn_addr | 1, RET_SENT)
+        assert mu.reg_read(UC_ARM_REG_SP) == sp, f"SP corrupted! expected 0x{sp:x}, got 0x{mu.reg_read(UC_ARM_REG_SP):x}"
+        for rname, (reg, val) in sentinels.items():
+            got = mu.reg_read(reg)
+            assert got == val, f"AAPCS callee-saved {rname} corrupted in call to 0x{fn_addr:x}: expected 0x{val:x}, got 0x{got:x}!"
         return mu.reg_read(UC_ARM_REG_R0)
 
     # 1. dlmodule_init
