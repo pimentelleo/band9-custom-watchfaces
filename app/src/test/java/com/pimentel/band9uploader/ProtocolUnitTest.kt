@@ -476,5 +476,17 @@ class ProtocolUnitTest {
             val rgb565 = com.pimentel.band9uploader.n69.Dial15LiveHook.argbToRgb565(pal.liveBarInk)
             assertTrue("RGB565 out of 16-bit range for ${pal.id}", rgb565 in 0..0xFFFF)
         }
+
+        // Verify Ferroviário migrated to XXL STACKED_BIG (1 Hz Eco) and all gallery categories are non-empty
+        assertEquals(
+            com.pimentel.band9uploader.n69.WatchfaceThemes.LayoutMode.STACKED_BIG,
+            com.pimentel.band9uploader.n69.WatchfaceThemes.ThemeStyle.RAILWAY_CHRONO.layoutMode,
+        )
+        assertTrue(com.pimentel.band9uploader.n69.WatchfaceThemes.ThemeStyle.RAILWAY_CHRONO.isDefaultEco1Hz)
+        for (cat in com.pimentel.band9uploader.n69.WatchfaceThemes.ThemeCategory.entries) {
+            if (cat != com.pimentel.band9uploader.n69.WatchfaceThemes.ThemeCategory.FAVORITES) {
+                assertTrue("Category ${cat.name} must match >=1 theme", themes.any { it.matchesCategory(cat) })
+            }
+        }
     }
 }

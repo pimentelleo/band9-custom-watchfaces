@@ -47,6 +47,17 @@ object WatchfaceThemes {
         val liveBarInk: Int = ink, // RGB565 ink passed to Dial15LiveHook (0x5ea8)
     )
 
+    enum class ThemeCategory(val label: String) {
+        ALL("Todos"),
+        ECO_1HZ("1 Hz Eco"),
+        MINIMAL("Minimal"),
+        RETRO("Retrô"),
+        STAGE("Arte"),
+        INSTRUMENT("Tático"),
+        ANIMATED("Animados"),
+        FAVORITES("★ Favoritos"),
+    }
+
     enum class WdayMode(val wireCode: Int) {
         OFF(0),
         CASIO_RULER(1),
@@ -1453,7 +1464,7 @@ object WatchfaceThemes {
             defaultTitle = "CHRONO 19",
             defaultSubtitle = "RAILWAY · PRECISION",
             digitStyle = DigitStyle.BOLD_SPORT,
-            layoutMode = LayoutMode.CLASSIC_SPLIT,
+            layoutMode = LayoutMode.STACKED_BIG,
             animMode = 0,
             supportsGhosts = true,
             palettes = listOf(
@@ -1853,8 +1864,32 @@ object WatchfaceThemes {
         /** Authentic Casio D S T Q Q S S + 60s chrono themes vs modern PT-BR DOM..SÁB + Step/Battery bar themes. */
         val isCasioChronoStyle: Boolean
             get() = this == RETRO_LCD || this == GSHOCK_TACTICAL || this == CRT_TERMINAL ||
-                this == VFD_NIXIE || this == APOLLO_DSKY || this == RAILWAY_CHRONO ||
+                this == VFD_NIXIE || this == APOLLO_DSKY ||
                 this == RACING_DASH || this == AVIATION_COCKPIT || this == CYBER_HUD
+
+        /** True when this theme's default configuration runs on the ultra-low-power 1 Hz engine timer. */
+        val isDefaultEco1Hz: Boolean
+            get() = !isCasioChronoStyle && animMode == 0 && !layoutMode.showColon
+
+        /** Primary visual browsing category for Watchface Studio 2.0 gallery filters. */
+        val primaryCategory: ThemeCategory
+            get() = when (this) {
+                CHRONO_ATELIER, ULTRA_ECO_1HZ, NORDIC_MINIMAL, MINIMAL_NOTHING,
+                EINK_PAPER, METRO_SWISS, FLIP_CLOCK, ART_DECO, RAILWAY_CHRONO -> ThemeCategory.MINIMAL
+                RETRO_LCD, GSHOCK_TACTICAL, CRT_TERMINAL, VFD_NIXIE, APOLLO_DSKY,
+                PIXEL_ARCADE, CASSETTE_80S, VAPORWAVE_95, MATRIX_RAIN, COMIC_POP -> ThemeCategory.RETRO
+                POCKET_BOT, VIRTUAL_PET, SYNTHWAVE_80S, UKIYOE_ZEN, PIXEL_AQUARIUM,
+                HIFI_EQ, SONAR_RADAR, OSCILLOSCOPE, ORBITAL_HUD -> ThemeCategory.STAGE
+                CYBER_HUD, AVIATION_COCKPIT, RACING_DASH, PORTAL_SCIFI, MIL_COMPASS -> ThemeCategory.INSTRUMENT
+            }
+
+        fun matchesCategory(cat: ThemeCategory): Boolean = when (cat) {
+            ThemeCategory.ALL -> true
+            ThemeCategory.ECO_1HZ -> isDefaultEco1Hz
+            ThemeCategory.ANIMATED -> animMode != 0
+            ThemeCategory.FAVORITES -> false
+            else -> primaryCategory == cat
+        }
 
         val defaultWdayMode: WdayMode
             get() = if (isCasioChronoStyle) WdayMode.CASIO_RULER else WdayMode.PTBR_SPRITE

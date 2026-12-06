@@ -783,6 +783,38 @@ object RetroLcdGenerator {
                     canvas.drawLine(92f, 264f, 92f, 309f, paint)
                 }
             }
+            ThemeStyle.RAILWAY_CHRONO -> {
+                // Grand Central brass railway chronometer with XXL 48x82 numerals, minute track & side rivets!
+                paint.style = Paint.Style.FILL; paint.color = p.panelBase
+                canvas.drawRoundRect(RectF(6f, 5f, 166f, 28f), 8f, 8f, paint)
+                canvas.drawRoundRect(RectF(6f, 32f, 166f, 211f), 10f, 10f, paint)
+                canvas.drawRoundRect(RectF(6f, 215f, 166f, 315f), 10f, 10f, paint)
+                // Railway minute-track ticks along top & bottom edges of XXL dial
+                paint.color = p.rule
+                for (rx in 14..158 step 6) {
+                    val h = if ((rx - 14) % 18 == 0) 4f else 2f
+                    canvas.drawRect(rx.toFloat(), 34f, (rx + 1).toFloat(), 34f + h, paint)
+                }
+                // Engraved brass side rails + station rivets flanking XXL x=34..138
+                paint.color = p.accentSecondary
+                for (ry in floatArrayOf(58f, 117f, 174f)) {
+                    canvas.drawCircle(16f, ry, 2.5f, paint)
+                    canvas.drawCircle(156f, ry, 2.5f, paint)
+                }
+                paint.color = p.rule
+                canvas.drawLine(36f, 117f, 136f, 117f, paint)
+                paint.style = Paint.Style.STROKE; paint.strokeWidth = 1.5f; paint.color = p.panelBorder
+                canvas.drawRoundRect(RectF(6f, 5f, 166f, 28f), 8f, 8f, paint)
+                canvas.drawRoundRect(RectF(6f, 32f, 166f, 211f), 10f, 10f, paint)
+                canvas.drawRoundRect(RectF(6f, 215f, 166f, 315f), 10f, 10f, paint)
+                paint.strokeWidth = 1f
+                paint.style = Paint.Style.FILL; paint.color = p.bannerBg
+                canvas.drawRoundRect(RectF(26f, 198f, 146f, 210f), 4f, 4f, paint)
+                if (!hideSteps) {
+                    paint.color = p.rule
+                    canvas.drawLine(92f, 264f, 92f, 309f, paint)
+                }
+            }
             ThemeStyle.MATRIX_RAIN -> {
                 paint.style = Paint.Style.FILL; paint.color = p.panelBase
                 canvas.drawRect(6f, 5f, 166f, 28f, paint)
