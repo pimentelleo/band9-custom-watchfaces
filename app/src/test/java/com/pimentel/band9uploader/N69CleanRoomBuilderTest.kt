@@ -172,10 +172,10 @@ class N69CleanRoomBuilderTest {
     }
 
     @Test
-    fun all33ThemesHaveBespokeInBoundsLayoutSpecsAndBuildValidN69() {
+    fun all39ThemesHaveBespokeInBoundsLayoutSpecsAndBuildValidN69() {
         val engineTemplate = loadEngineAsset()
         val themes = WatchfaceThemes.ThemeStyle.values()
-        assertEquals(33, themes.size)
+        assertEquals(39, themes.size)
 
         val seenLabels = mutableSetOf<String>()
         for ((idx, theme) in themes.withIndex()) {

@@ -1953,6 +1953,302 @@ object WatchfaceThemes {
                     liveBarInk = 0xFF0F766E.toInt(),
                 ),
             ),
+        ),
+
+        SYNTH_OP1(
+            displayName = "Sintetizador OP-1",
+            defaultTitle = "OP-1 FIELD",
+            defaultSubtitle = "SYNTH · 1HZ",
+            digitStyle = DigitStyle.BAUHAUS_SANS,
+            layoutMode = LayoutMode.ASYMMETRIC_EDITORIAL,
+            animMode = 0,
+            supportsGhosts = false,
+            palettes = listOf(
+                ColorPalette(
+                    id = "op1_field", displayName = "OP-1 Field",
+                    bgOuter = 0xFFCBD5E1.toInt(), panelBase = 0xFFE5E7EB.toInt(), panelAlt = 0xFFD1D5DB.toInt(),
+                    panelBorder = 0xFF334155.toInt(), ghost = 0xFFC0C6CF.toInt(), rule = 0xFF94A3B8.toInt(),
+                    dropShadow = 0xFFD1D5DB.toInt(), ink = 0xFF0F172A.toInt(), inkCore = 0xFF0F172A.toInt(),
+                    accentPrimary = 0xFFFF5500.toInt(), accentSecondary = 0xFF0284C7.toInt(),
+                    bannerBg = 0xFF1E293B.toInt(), bannerText = 0xFFF8FAFC.toInt(),
+                    liveBarInk = 0xFFFF5500.toInt(),
+                ),
+                ColorPalette(
+                    id = "op1_orange", displayName = "Laranja Int.",
+                    bgOuter = 0xFF1C1917.toInt(), panelBase = 0xFF292524.toInt(), panelAlt = 0xFF1C1917.toInt(),
+                    panelBorder = 0xFFFF5500.toInt(), ghost = 0xFF44403C.toInt(), rule = 0xFF78716C.toInt(),
+                    dropShadow = 0xFF14110F.toInt(), ink = 0xFFFAFAF9.toInt(), inkCore = 0xFFFFFFFF.toInt(),
+                    accentPrimary = 0xFFFF5500.toInt(), accentSecondary = 0xFFFACC15.toInt(),
+                    bannerBg = 0xFFFF5500.toInt(), bannerText = 0xFFFFFFFF.toInt(),
+                    liveBarInk = 0xFFFF5500.toInt(),
+                ),
+                ColorPalette(
+                    id = "op1_klein", displayName = "Azul Klein",
+                    bgOuter = 0xFF0A1438.toInt(), panelBase = 0xFF0E1E59.toInt(), panelAlt = 0xFF162C7A.toInt(),
+                    panelBorder = 0xFF60A5FA.toInt(), ghost = 0xFF1F3894.toInt(), rule = 0xFF3B82F6.toInt(),
+                    dropShadow = 0xFF08102E.toInt(), ink = 0xFFF8FAFC.toInt(), inkCore = 0xFFFFFFFF.toInt(),
+                    accentPrimary = 0xFFFF6B35.toInt(), accentSecondary = 0xFF38BDF8.toInt(),
+                    bannerBg = 0xFF091338.toInt(), bannerText = 0xFFFFFFFF.toInt(),
+                    liveBarInk = 0xFFFF6B35.toInt(),
+                ),
+                ColorPalette(
+                    id = "op1_stealth", displayName = "OP-XY Stealth",
+                    bgOuter = 0xFF09090B.toInt(), panelBase = 0xFF141417.toInt(), panelAlt = 0xFF1E1E24.toInt(),
+                    panelBorder = 0xFF3F3F46.toInt(), ghost = 0xFF27272A.toInt(), rule = 0xFF52525B.toInt(),
+                    dropShadow = 0xFF09090B.toInt(), ink = 0xFFF4F4F5.toInt(), inkCore = 0xFFFFFFFF.toInt(),
+                    accentPrimary = 0xFFFF4D00.toInt(), accentSecondary = 0xFFA1A1AA.toInt(),
+                    bannerBg = 0xFF18181B.toInt(), bannerText = 0xFFF4F4F5.toInt(),
+                    liveBarInk = 0xFFFF4D00.toInt(),
+                ),
+            ),
+        ),
+
+        BOARDING_PASS(
+            displayName = "Cartão de Embarque",
+            defaultTitle = "GRU -> TYO",
+            defaultSubtitle = "FLIGHT 09 · CLASS A",
+            digitStyle = DigitStyle.BOLD_SPORT,
+            layoutMode = LayoutMode.STACKED_BIG,
+            animMode = 0,
+            supportsGhosts = false,
+            palettes = listOf(
+                ColorPalette(
+                    id = "bp_panam", displayName = "Pan Am Azul",
+                    bgOuter = 0xFF0F294A.toInt(), panelBase = 0xFFF8FAFC.toInt(), panelAlt = 0xFFE2E8F0.toInt(),
+                    panelBorder = 0xFF0284C7.toInt(), ghost = 0xFFCBD5E1.toInt(), rule = 0xFF94A3B8.toInt(),
+                    dropShadow = 0xFFE2E8F0.toInt(), ink = 0xFF0F172A.toInt(), inkCore = 0xFF0F172A.toInt(),
+                    accentPrimary = 0xFF0284C7.toInt(), accentSecondary = 0xFF38BDF8.toInt(),
+                    bannerBg = 0xFF0369A1.toInt(), bannerText = 0xFFFFFFFF.toInt(),
+                    liveBarInk = 0xFF0284C7.toInt(),
+                ),
+                ColorPalette(
+                    id = "bp_lufthansa", displayName = "Lufthansa",
+                    bgOuter = 0xFF0B132B.toInt(), panelBase = 0xFFFDFBF5.toInt(), panelAlt = 0xFFEDE8D8.toInt(),
+                    panelBorder = 0xFF0B1F4B.toInt(), ghost = 0xFFD9D3C3.toInt(), rule = 0xFF8C8778.toInt(),
+                    dropShadow = 0xFFEDE8D8.toInt(), ink = 0xFF0B1F4B.toInt(), inkCore = 0xFF0B1F4B.toInt(),
+                    accentPrimary = 0xFFEAB308.toInt(), accentSecondary = 0xFFFACC15.toInt(),
+                    bannerBg = 0xFF0B1F4B.toInt(), bannerText = 0xFFFDFBF5.toInt(),
+                    liveBarInk = 0xFFD97706.toInt(),
+                ),
+                ColorPalette(
+                    id = "bp_varig", displayName = "Varig Clássico",
+                    bgOuter = 0xFF0D2136.toInt(), panelBase = 0xFFF5F3EC.toInt(), panelAlt = 0xFFE6E2D5.toInt(),
+                    panelBorder = 0xFF1D4ED8.toInt(), ghost = 0xFFD4CFC0.toInt(), rule = 0xFF787569.toInt(),
+                    dropShadow = 0xFFE6E2D5.toInt(), ink = 0xFF111827.toInt(), inkCore = 0xFF111827.toInt(),
+                    accentPrimary = 0xFFD97706.toInt(), accentSecondary = 0xFFFDE047.toInt(),
+                    bannerBg = 0xFF1E3A8A.toInt(), bannerText = 0xFFFDFBF7.toInt(),
+                    liveBarInk = 0xFF1D4ED8.toInt(),
+                ),
+                ColorPalette(
+                    id = "bp_kraft", displayName = "Kraft Noturno",
+                    bgOuter = 0xFF14110E.toInt(), panelBase = 0xFF211C17.toInt(), panelAlt = 0xFF2E2720.toInt(),
+                    panelBorder = 0xFFD6A86E.toInt(), ghost = 0xFF3A3128.toInt(), rule = 0xFF7D6B57.toInt(),
+                    dropShadow = 0xFF14110E.toInt(), ink = 0xFFF7EFE4.toInt(), inkCore = 0xFFFFFFFF.toInt(),
+                    accentPrimary = 0xFFE07A5F.toInt(), accentSecondary = 0xFFD6A86E.toInt(),
+                    bannerBg = 0xFF17130F.toInt(), bannerText = 0xFFF7EFE4.toInt(),
+                    liveBarInk = 0xFFD6A86E.toInt(),
+                ),
+            ),
+        ),
+
+        JDM_CLUSTER(
+            displayName = "Painel JDM 80s",
+            defaultTitle = "S2K · AE86",
+            defaultSubtitle = "DIGITAL DASH",
+            digitStyle = DigitStyle.RACING_ITALIC,
+            layoutMode = LayoutMode.TACHOMETER_TOP,
+            animMode = 2,
+            supportsGhosts = true,
+            animLabel = "Animação nativa ARM (shift-lights + LED VTEC)",
+            customAnimRects = listOf(
+                Dial15LiveHook.AnimRect(114, 14, 8, 8, useAnimColor = false),
+                Dial15LiveHook.AnimRect(126, 14, 8, 8, useAnimColor = true),
+                Dial15LiveHook.AnimRect(138, 14, 8, 8, useAnimColor = true),
+                Dial15LiveHook.AnimRect(150, 14, 8, 8, useAnimColor = true),
+                Dial15LiveHook.AnimRect(116, 114, 10, 6, useAnimColor = true),
+            ),
+            palettes = listOf(
+                ColorPalette(
+                    id = "jdm_ae86", displayName = "AE86 Verde",
+                    bgOuter = 0xFF050A08.toInt(), panelBase = 0xFF0A1410.toInt(), panelAlt = 0xFF12241C.toInt(),
+                    panelBorder = 0xFF10B981.toInt(), ghost = 0xFF143025.toInt(), rule = 0xFF285944.toInt(),
+                    dropShadow = 0xFF040D09.toInt(), ink = 0xFF34D399.toInt(), inkCore = 0xFFD1FAE5.toInt(),
+                    accentPrimary = 0xFFEF4444.toInt(), accentSecondary = 0xFFFACC15.toInt(),
+                    bannerBg = 0xFF0D1C16.toInt(), bannerText = 0xFF6EE7B7.toInt(),
+                    liveBarInk = 0xFF34D399.toInt(),
+                ),
+                ColorPalette(
+                    id = "jdm_s2000", displayName = "S2000 Âmbar",
+                    bgOuter = 0xFF0C0704.toInt(), panelBase = 0xFF170D07.toInt(), panelAlt = 0xFF26160C.toInt(),
+                    panelBorder = 0xFFFF6B00.toInt(), ghost = 0xFF331E10.toInt(), rule = 0xFF6E3F1C.toInt(),
+                    dropShadow = 0xFF0A0503.toInt(), ink = 0xFFFF9F1C.toInt(), inkCore = 0xFFFFEDD5.toInt(),
+                    accentPrimary = 0xFFEF4444.toInt(), accentSecondary = 0xFFFDE047.toInt(),
+                    bannerBg = 0xFF1F1209.toInt(), bannerText = 0xFFFFEDD5.toInt(),
+                    liveBarInk = 0xFFFF7A00.toInt(),
+                ),
+                ColorPalette(
+                    id = "jdm_delorean", displayName = "DeLorean Ciano",
+                    bgOuter = 0xFF040912.toInt(), panelBase = 0xFF091324.toInt(), panelAlt = 0xFF10223D.toInt(),
+                    panelBorder = 0xFF06B6D4.toInt(), ghost = 0xFF162D4F.toInt(), rule = 0xFF255080.toInt(),
+                    dropShadow = 0xFF03070F.toInt(), ink = 0xFF22D3EE.toInt(), inkCore = 0xFFCFFAFE.toInt(),
+                    accentPrimary = 0xFFF97316.toInt(), accentSecondary = 0xFFFACC15.toInt(),
+                    bannerBg = 0xFF0C1A30.toInt(), bannerText = 0xFFE0F2FE.toInt(),
+                    liveBarInk = 0xFF22D3EE.toInt(),
+                ),
+                ColorPalette(
+                    id = "jdm_rx7", displayName = "RX-7 Vermelho",
+                    bgOuter = 0xFF0F0507.toInt(), panelBase = 0xFF1A090C.toInt(), panelAlt = 0xFF2B1015.toInt(),
+                    panelBorder = 0xFFEF4444.toInt(), ghost = 0xFF38161C.toInt(), rule = 0xFF7A2835.toInt(),
+                    dropShadow = 0xFF0B0305.toInt(), ink = 0xFFFCA5A5.toInt(), inkCore = 0xFFFFFFFF.toInt(),
+                    accentPrimary = 0xFFEF4444.toInt(), accentSecondary = 0xFFFACC15.toInt(),
+                    bannerBg = 0xFF240C10.toInt(), bannerText = 0xFFFEE2E2.toInt(),
+                    liveBarInk = 0xFFEF4444.toInt(),
+                ),
+            ),
+        ),
+
+        DIVER_5ATM(
+            displayName = "Mergulho 5ATM",
+            defaultTitle = "SUB-50M",
+            defaultSubtitle = "DIVER · 5ATM",
+            digitStyle = DigitStyle.BOLD_SPORT,
+            layoutMode = LayoutMode.TACHOMETER_TOP,
+            animMode = 0,
+            supportsGhosts = false,
+            palettes = listOf(
+                ColorPalette(
+                    id = "diver_doxa", displayName = "Doxa Laranja",
+                    bgOuter = 0xFF0B1219.toInt(), panelBase = 0xFF111B26.toInt(), panelAlt = 0xFF1A2938.toInt(),
+                    panelBorder = 0xFFFF6B00.toInt(), ghost = 0xFF23364A.toInt(), rule = 0xFF47637D.toInt(),
+                    dropShadow = 0xFF080D12.toInt(), ink = 0xFFF8FAFC.toInt(), inkCore = 0xFFFFFFFF.toInt(),
+                    accentPrimary = 0xFFFF6B00.toInt(), accentSecondary = 0xFF38BDF8.toInt(),
+                    bannerBg = 0xFF0E1721.toInt(), bannerText = 0xFFFFEDD5.toInt(),
+                    liveBarInk = 0xFFFF6B00.toInt(),
+                ),
+                ColorPalette(
+                    id = "diver_abyss", displayName = "Abyss Azul",
+                    bgOuter = 0xFF030B17.toInt(), panelBase = 0xFF07162B.toInt(), panelAlt = 0xFF0D2545.toInt(),
+                    panelBorder = 0xFF0EA5E9.toInt(), ghost = 0xFF13335C.toInt(), rule = 0xFF265A91.toInt(),
+                    dropShadow = 0xFF020710.toInt(), ink = 0xFFE0F2FE.toInt(), inkCore = 0xFFFFFFFF.toInt(),
+                    accentPrimary = 0xFF38BDF8.toInt(), accentSecondary = 0xFFFACC15.toInt(),
+                    bannerBg = 0xFF051121.toInt(), bannerText = 0xFFE0F2FE.toInt(),
+                    liveBarInk = 0xFF38BDF8.toInt(),
+                ),
+                ColorPalette(
+                    id = "diver_sub", displayName = "Submariner",
+                    bgOuter = 0xFF050608.toInt(), panelBase = 0xFF0E1014.toInt(), panelAlt = 0xFF181C24.toInt(),
+                    panelBorder = 0xFF475569.toInt(), ghost = 0xFF232933.toInt(), rule = 0xFF525E70.toInt(),
+                    dropShadow = 0xFF050608.toInt(), ink = 0xFFF1F5F9.toInt(), inkCore = 0xFFFFFFFF.toInt(),
+                    accentPrimary = 0xFF10B981.toInt(), accentSecondary = 0xFFD4AF37.toInt(),
+                    bannerBg = 0xFF0A0C0F.toInt(), bannerText = 0xFFF1F5F9.toInt(),
+                    liveBarInk = 0xFF10B981.toInt(),
+                ),
+                ColorPalette(
+                    id = "diver_lume", displayName = "Lume Ciano",
+                    bgOuter = 0xFF040D12.toInt(), panelBase = 0xFF081921.toInt(), panelAlt = 0xFF0F2B38.toInt(),
+                    panelBorder = 0xFF2DD4BF.toInt(), ghost = 0xFF143A4A.toInt(), rule = 0xFF246175.toInt(),
+                    dropShadow = 0xFF030A0E.toInt(), ink = 0xFF5EEAD4.toInt(), inkCore = 0xFFCCFBF1.toInt(),
+                    accentPrimary = 0xFF2DD4BF.toInt(), accentSecondary = 0xFF38BDF8.toInt(),
+                    bannerBg = 0xFF06131A.toInt(), bannerText = 0xFFCCFBF1.toInt(),
+                    liveBarInk = 0xFF2DD4BF.toInt(),
+                ),
+            ),
+        ),
+
+        CELESTIAL_MOON(
+            displayName = "Lua Celeste",
+            defaultTitle = "SELENA-09",
+            defaultSubtitle = "PLANISPHERE",
+            digitStyle = DigitStyle.DECO_DOUBLE,
+            layoutMode = LayoutMode.CHARACTER_STAGE,
+            animMode = 0,
+            supportsGhosts = false,
+            palettes = listOf(
+                ColorPalette(
+                    id = "moon_indigo", displayName = "Índigo Estelar",
+                    bgOuter = 0xFF06091A.toInt(), panelBase = 0xFF0C122E.toInt(), panelAlt = 0xFF16204A.toInt(),
+                    panelBorder = 0xFFD4AF37.toInt(), ghost = 0xFF1F2B5E.toInt(), rule = 0xFF526296.toInt(),
+                    dropShadow = 0xFF050814.toInt(), ink = 0xFFF5E6C8.toInt(), inkCore = 0xFFFFFBEB.toInt(),
+                    accentPrimary = 0xFFD4AF37.toInt(), accentSecondary = 0xFF93C5FD.toInt(),
+                    bannerBg = 0xFF0A0F26.toInt(), bannerText = 0xFFF5E6C8.toInt(),
+                    liveBarInk = 0xFFD4AF37.toInt(),
+                ),
+                ColorPalette(
+                    id = "moon_gold", displayName = "Ouro Astrônomo",
+                    bgOuter = 0xFF0A0908.toInt(), panelBase = 0xFF141210.toInt(), panelAlt = 0xFF24201A.toInt(),
+                    panelBorder = 0xFFE8C86B.toInt(), ghost = 0xFF302A22.toInt(), rule = 0xFF78684B.toInt(),
+                    dropShadow = 0xFF080706.toInt(), ink = 0xFFF5DE95.toInt(), inkCore = 0xFFFFF8DC.toInt(),
+                    accentPrimary = 0xFFE8C86B.toInt(), accentSecondary = 0xFFB89B54.toInt(),
+                    bannerBg = 0xFF12100E.toInt(), bannerText = 0xFFF5DE95.toInt(),
+                    liveBarInk = 0xFFE8C86B.toInt(),
+                ),
+                ColorPalette(
+                    id = "moon_blood", displayName = "Lua de Sangue",
+                    bgOuter = 0xFF12060A.toInt(), panelBase = 0xFF1F0A10.toInt(), panelAlt = 0xFF36121C.toInt(),
+                    panelBorder = 0xFFFB7185.toInt(), ghost = 0xFF471825.toInt(), rule = 0xFF8C3248.toInt(),
+                    dropShadow = 0xFF0D0407.toInt(), ink = 0xFFFECDD3.toInt(), inkCore = 0xFFFFF1F2.toInt(),
+                    accentPrimary = 0xFFEF4444.toInt(), accentSecondary = 0xFFF97316.toInt(),
+                    bannerBg = 0xFF17080C.toInt(), bannerText = 0xFFFECDD3.toInt(),
+                    liveBarInk = 0xFFFB7185.toInt(),
+                ),
+                ColorPalette(
+                    id = "moon_silver", displayName = "Prata Lunar",
+                    bgOuter = 0xFF090C12.toInt(), panelBase = 0xFF111621.toInt(), panelAlt = 0xFF1E2638.toInt(),
+                    panelBorder = 0xFF94A3B8.toInt(), ghost = 0xFF29344A.toInt(), rule = 0xFF64748B.toInt(),
+                    dropShadow = 0xFF070A0F.toInt(), ink = 0xFFE2E8F0.toInt(), inkCore = 0xFFFFFFFF.toInt(),
+                    accentPrimary = 0xFFCBD5E1.toInt(), accentSecondary = 0xFF64748B.toInt(),
+                    bannerBg = 0xFF0E121C.toInt(), bannerText = 0xFFF1F5F9.toInt(),
+                    liveBarInk = 0xFFCBD5E1.toInt(),
+                ),
+            ),
+        ),
+
+        BRASIL_MODERN(
+            displayName = "Brasil Modernista",
+            defaultTitle = "BRASIL · 60",
+            defaultSubtitle = "MODERNISMO",
+            digitStyle = DigitStyle.BAUHAUS_SANS,
+            layoutMode = LayoutMode.CHARACTER_STAGE,
+            animMode = 0,
+            supportsGhosts = false,
+            palettes = listOf(
+                ColorPalette(
+                    id = "br_copa", displayName = "Copacabana",
+                    bgOuter = 0xFF1E293B.toInt(), panelBase = 0xFFF8F5EC.toInt(), panelAlt = 0xFFEBE4D4.toInt(),
+                    panelBorder = 0xFF14171A.toInt(), ghost = 0xFFD8D0BE.toInt(), rule = 0xFF787366.toInt(),
+                    dropShadow = 0xFFEBE4D4.toInt(), ink = 0xFF14171A.toInt(), inkCore = 0xFF14171A.toInt(),
+                    accentPrimary = 0xFFF97316.toInt(), accentSecondary = 0xFF0284C7.toInt(),
+                    bannerBg = 0xFF1E3A5F.toInt(), bannerText = 0xFFF8F5EC.toInt(),
+                    liveBarInk = 0xFF0284C7.toInt(),
+                ),
+                ColorPalette(
+                    id = "br_brasilia", displayName = "Brasília Azul",
+                    bgOuter = 0xFF0B2545.toInt(), panelBase = 0xFFF5F7FA.toInt(), panelAlt = 0xFFE2E8F0.toInt(),
+                    panelBorder = 0xFF1D4ED8.toInt(), ghost = 0xFFCBD5E1.toInt(), rule = 0xFF64748B.toInt(),
+                    dropShadow = 0xFFE2E8F0.toInt(), ink = 0xFF0F172A.toInt(), inkCore = 0xFF0F172A.toInt(),
+                    accentPrimary = 0xFF2563EB.toInt(), accentSecondary = 0xFF38BDF8.toInt(),
+                    bannerBg = 0xFF0F2C59.toInt(), bannerText = 0xFFFFFFFF.toInt(),
+                    liveBarInk = 0xFF2563EB.toInt(),
+                ),
+                ColorPalette(
+                    id = "br_ouro", displayName = "Ouro & Mata",
+                    bgOuter = 0xFF062118.toInt(), panelBase = 0xFF0B3024.toInt(), panelAlt = 0xFF134534.toInt(),
+                    panelBorder = 0xFFFACC15.toInt(), ghost = 0xFF195440.toInt(), rule = 0xFF3B8569.toInt(),
+                    dropShadow = 0xFF051C14.toInt(), ink = 0xFFFEFCE8.toInt(), inkCore = 0xFFFFFFFF.toInt(),
+                    accentPrimary = 0xFFFACC15.toInt(), accentSecondary = 0xFF34D399.toInt(),
+                    bannerBg = 0xFF08261C.toInt(), bannerText = 0xFFFEF08A.toInt(),
+                    liveBarInk = 0xFFFACC15.toInt(),
+                ),
+                ColorPalette(
+                    id = "br_terracota", displayName = "Terracota",
+                    bgOuter = 0xFF2B140E.toInt(), panelBase = 0xFFF7EFE6.toInt(), panelAlt = 0xFFEBDCD0.toInt(),
+                    panelBorder = 0xFFB45309.toInt(), ghost = 0xFFD9C5B4.toInt(), rule = 0xFF8C6E58.toInt(),
+                    dropShadow = 0xFFEBDCD0.toInt(), ink = 0xFF2B140E.toInt(), inkCore = 0xFF2B140E.toInt(),
+                    accentPrimary = 0xFFC2410C.toInt(), accentSecondary = 0xFF0D9488.toInt(),
+                    bannerBg = 0xFF7C2D12.toInt(), bannerText = 0xFFFFF7ED.toInt(),
+                    liveBarInk = 0xFFC2410C.toInt(),
+                ),
+            ),
         );
 
         /** Authentic Casio D S T Q Q S S + 60s chrono themes vs modern PT-BR DOM..SÁB + Step/Battery bar themes. */
@@ -1961,12 +2257,13 @@ object WatchfaceThemes {
                 this == VFD_NIXIE || this == APOLLO_DSKY ||
                 this == RACING_DASH || this == AVIATION_COCKPIT || this == CYBER_HUD
 
-        /** Bespoke per-theme geometry specification across all 4 family blocks (33/33 themes!). */
+        /** Bespoke per-theme geometry specification across all 5 family blocks (39/39 themes!). */
         val layoutSpec: ThemeLayoutSpec
             get() = MinimalEditorialThemes.specFor(this)
                 ?: RetroLcdThemes.specFor(this)
                 ?: StageArtThemes.specFor(this)
                 ?: InstrumentTacticalThemes.specFor(this)
+                ?: SignatureThemes.specFor(this)
                 ?: layoutMode.toSpec()
 
         /** True when this theme's default configuration runs on the ultra-low-power 1 Hz engine timer. */
@@ -1981,12 +2278,15 @@ object WatchfaceThemes {
         val primaryCategory: ThemeCategory
             get() = when (this) {
                 CHRONO_ATELIER, ULTRA_ECO_1HZ, NORDIC_MINIMAL, MINIMAL_NOTHING,
-                EINK_PAPER, METRO_SWISS, FLIP_CLOCK, ART_DECO, RAILWAY_CHRONO -> ThemeCategory.MINIMAL
+                EINK_PAPER, METRO_SWISS, FLIP_CLOCK, ART_DECO, RAILWAY_CHRONO,
+                SYNTH_OP1, BOARDING_PASS -> ThemeCategory.MINIMAL
                 RETRO_LCD, GSHOCK_TACTICAL, CRT_TERMINAL, VFD_NIXIE, APOLLO_DSKY,
                 PIXEL_ARCADE, CASSETTE_80S, VAPORWAVE_95, MATRIX_RAIN, COMIC_POP -> ThemeCategory.RETRO
                 POCKET_BOT, VIRTUAL_PET, SYNTHWAVE_80S, UKIYOE_ZEN, PIXEL_AQUARIUM,
-                HIFI_EQ, SONAR_RADAR, OSCILLOSCOPE, ORBITAL_HUD -> ThemeCategory.STAGE
-                CYBER_HUD, AVIATION_COCKPIT, RACING_DASH, PORTAL_SCIFI, MIL_COMPASS -> ThemeCategory.INSTRUMENT
+                HIFI_EQ, SONAR_RADAR, OSCILLOSCOPE, ORBITAL_HUD,
+                CELESTIAL_MOON, BRASIL_MODERN -> ThemeCategory.STAGE
+                CYBER_HUD, AVIATION_COCKPIT, RACING_DASH, PORTAL_SCIFI, MIL_COMPASS,
+                JDM_CLUSTER, DIVER_5ATM -> ThemeCategory.INSTRUMENT
             }
 
         fun matchesCategory(cat: ThemeCategory): Boolean = when (cat) {
@@ -2002,9 +2302,11 @@ object WatchfaceThemes {
 
         val defaultBarMode: BarMode
             get() = when {
-                isCasioChronoStyle -> BarMode.SEC60
+                isCasioChronoStyle || this == JDM_CLUSTER -> BarMode.SEC60
                 this == NORDIC_MINIMAL || this == EINK_PAPER || this == UKIYOE_ZEN ||
-                    this == CHRONO_ATELIER || this == ULTRA_ECO_1HZ -> BarMode.BATTERY
+                    this == CHRONO_ATELIER || this == ULTRA_ECO_1HZ ||
+                    this == SYNTH_OP1 || this == DIVER_5ATM ||
+                    this == CELESTIAL_MOON || this == BRASIL_MODERN -> BarMode.BATTERY
                 else -> BarMode.STEPS_GOAL
             }
 
@@ -2020,6 +2322,7 @@ object WatchfaceThemes {
         /** Smooth 255-color LinearGradient / RadialGradient backgrounds enabled on rich art themes. */
         val usesSmoothGradient: Boolean
             get() = this == SYNTHWAVE_80S || this == UKIYOE_ZEN || this == ORBITAL_HUD ||
-                this == PIXEL_AQUARIUM || this == VAPORWAVE_95
+                this == PIXEL_AQUARIUM || this == VAPORWAVE_95 ||
+                this == CELESTIAL_MOON || this == BRASIL_MODERN
     }
 }

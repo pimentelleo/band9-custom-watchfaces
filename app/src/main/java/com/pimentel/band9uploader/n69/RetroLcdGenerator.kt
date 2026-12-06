@@ -199,7 +199,10 @@ object RetroLcdGenerator {
             cfg.theme != ThemeStyle.MIL_COMPASS &&
             cfg.theme != ThemeStyle.NORDIC_MINIMAL &&
             cfg.theme != ThemeStyle.CHRONO_ATELIER &&
-            cfg.theme != ThemeStyle.ULTRA_ECO_1HZ
+            cfg.theme != ThemeStyle.ULTRA_ECO_1HZ &&
+            cfg.theme != ThemeStyle.SYNTH_OP1 &&
+            cfg.theme != ThemeStyle.BOARDING_PASS &&
+            cfg.theme != ThemeStyle.BRASIL_MODERN
         val customAnimRects = if (activeAnim != 0 && cfg.theme.customAnimRects.size == 5) {
             cfg.theme.customAnimRects
         } else {
@@ -431,7 +434,10 @@ object RetroLcdGenerator {
             theme != ThemeStyle.MIL_COMPASS &&
             theme != ThemeStyle.NORDIC_MINIMAL &&
             theme != ThemeStyle.CHRONO_ATELIER &&
-            theme != ThemeStyle.ULTRA_ECO_1HZ
+            theme != ThemeStyle.ULTRA_ECO_1HZ &&
+            theme != ThemeStyle.SYNTH_OP1 &&
+            theme != ThemeStyle.BOARDING_PASS &&
+            theme != ThemeStyle.BRASIL_MODERN
 
         if (cfg.customPhoto != null) {
             drawCenterCropPhoto(canvas, cfg.customPhoto, 172, 320)
@@ -453,7 +459,8 @@ object RetroLcdGenerator {
             val handledBespoke = MinimalEditorialThemes.drawBackground(bmp, canvas, theme, p, cfg, barMode, hideSteps) ||
                 RetroLcdThemes.drawBackground(bmp, canvas, theme, p, cfg, hideSteps) ||
                 StageArtThemes.drawBackground(bmp, canvas, theme, p, cfg) ||
-                InstrumentTacticalThemes.drawBackground(bmp, canvas, theme, p, cfg, hideSteps)
+                InstrumentTacticalThemes.drawBackground(bmp, canvas, theme, p, cfg, hideSteps) ||
+                SignatureThemes.drawBackground(bmp, canvas, theme, p, cfg, barMode, hideSteps)
             if (!handledBespoke) {
                 when (layoutMode) {
                     WatchfaceThemes.LayoutMode.CLASSIC_SPLIT -> when (theme) {
