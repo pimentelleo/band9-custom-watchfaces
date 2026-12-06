@@ -18,8 +18,6 @@
         <item name="colorOutline">@color/stroke_subtle</item>
         <item name="colorOutlineVariant">@color/stroke_subtle</item>
         <item name="android:colorBackground">@color/bg_canvas</item>
-        <item name="android:statusBarColor">@android:color/transparent</item>
-        <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="materialAlertDialogTheme">@style/ThemeOverlay.Band9.Dialog</item>
         <item name="materialTimePickerTheme">@style/ThemeOverlay.Band9.TimePicker</item>
         <item name="chipStyle">@style/Widget.Band9.Chip</item>
