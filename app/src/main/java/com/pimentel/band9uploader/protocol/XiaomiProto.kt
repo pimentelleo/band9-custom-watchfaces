@@ -78,6 +78,7 @@ object XiaomiProto {
     const val NOTIF_APP_ICON_APPLY = 16
 
     // Fitness IDs
+    const val FITNESS_SET_USER_PROFILE = 0
     const val FITNESS_SPO2_GET = 8
     const val FITNESS_SPO2_SET = 9
     const val FITNESS_HR_GET = 10
@@ -515,6 +516,17 @@ object XiaomiProto {
     fun buildGetHeartRateConfig(): ByteArray = Writer()
         .writeVarint(1, TYPE_FITNESS)
         .writeVarint(2, FITNESS_HR_GET)
+        .toByteArray()
+
+    /** Syncs daily step goal to the Band's native UserProfile (type=8, sub=0, field=1 -> goal_step=7). */
+    fun buildSetStepsGoal(stepsGoal: Int): ByteArray = Writer()
+        .writeVarint(1, TYPE_FITNESS)
+        .writeVarint(2, FITNESS_SET_USER_PROFILE)
+        .writeMessage(10) { // Fitness
+            writeMessage(1) { // user_profile (UserProfile)
+                writeVarint(7, stepsGoal.coerceIn(1000, 50000)) // goal_step
+            }
+        }
         .toByteArray()
 
     fun buildSetHeartRateConfig(cfg: HeartRateConfig): ByteArray = Writer()

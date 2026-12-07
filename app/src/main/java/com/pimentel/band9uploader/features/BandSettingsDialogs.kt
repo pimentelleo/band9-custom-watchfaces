@@ -481,6 +481,72 @@ object BandSettingsDialogs {
         }
     }
 
+    fun showStepsGoalDialog(
+        context: Context,
+        currentGoal: Int,
+        onSave: (Int) -> Unit,
+    ) {
+        val view = LayoutInflater.from(context).inflate(R.layout.dialog_band_settings, null)
+        view.findViewById<ImageView>(R.id.ivBandDialogIcon).setImageResource(R.drawable.ic_ui_pulse)
+        view.findViewById<TextView>(R.id.tvBandDialogKicker).text = "META DIÁRIA · PULSEIRA & STUDIO"
+        view.findViewById<TextView>(R.id.tvBandDialogTitle).text = "Meta diária de passos"
+        val tvHint = view.findViewById<TextView>(R.id.tvBandDialogHint)
+        tvHint.visibility = View.VISIBLE
+        tvHint.text = "Sincroniza a meta na Band 9 Active e ajusta automaticamente a barra de progresso das watchfaces geradas no Studio."
+
+        val body = view.findViewById<LinearLayout>(R.id.containerBandDialogBody)
+        val btnCancel = view.findViewById<MaterialButton>(R.id.btnBandDialogCancel)
+        val btnSave = view.findViewById<MaterialButton>(R.id.btnBandDialogSave)
+        btnSave.text = "Salvar meta"
+
+        body.addView(sectionLabel(context, "ATALHOS RÁPIDOS", topMarginDp = 0))
+        val cg = ChipGroup(context).apply { isSingleSelection = true }
+        val input = com.google.android.material.textfield.TextInputEditText(context).apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setText(currentGoal.toString())
+            setTextColor(ContextCompat.getColor(context, R.color.text_primary))
+            hint = "Ex.: 8000 (1.000 a 50.000)"
+            setHintTextColor(ContextCompat.getColor(context, R.color.text_secondary))
+            setBackgroundResource(R.drawable.bg_list_row_card)
+            setPadding(dp(context, 12), dp(context, 10), dp(context, 12), dp(context, 10))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            )
+        }
+
+        val presets = intArrayOf(5000, 6000, 8000, 10000, 12000, 15000)
+        for (goal in presets) {
+            val chip = Chip(context).apply {
+                id = View.generateViewId()
+                text = String.format(Locale("pt", "BR"), "%,d", goal)
+                isCheckable = true
+                isChecked = goal == currentGoal
+                setOnClickListener { input.setText(goal.toString()) }
+            }
+            cg.addView(chip)
+        }
+        body.addView(cg)
+        body.addView(sectionLabel(context, "OU DIGITE O VALOR (1.000 – 50.000)", topMarginDp = 12))
+        body.addView(input)
+
+        val dialog = MaterialAlertDialogBuilder(context, R.style.ThemeOverlay_Band9_Dialog)
+            .setView(view)
+            .create()
+        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+
+        btnCancel.setOnClickListener { dialog.dismiss() }
+        btnSave.setOnClickListener {
+            val parsed = input.text?.toString()?.trim()?.toIntOrNull()?.coerceIn(1000, 50000) ?: currentGoal
+            onSave(parsed)
+            dialog.dismiss()
+        }
+        dialog.show()
+    }
+
+    fun formatStepsGoalSummary(goal: Int): String =
+        String.format(Locale("pt", "BR"), "%,d passos/dia · sincronizada na pulseira e no Studio", goal)
+
     private fun showSingleChoiceList(
         context: Context,
         iconRes: Int,

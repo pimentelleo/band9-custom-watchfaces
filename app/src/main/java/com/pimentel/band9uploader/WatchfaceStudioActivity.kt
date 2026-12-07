@@ -522,6 +522,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         liveArmMode = swStudioLiveArm.isChecked && customPhoto == null,
         enableAnimation = swStudioAnim.isChecked && customPhoto == null,
         showStepsKcal = swStudioStepsKcal.isChecked && customPhoto == null,
+        stepsGoal = prefs.dailyStepsGoal,
         customPhoto = customPhoto,
     )
 
@@ -805,6 +806,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
                     faceId = faceId,
                     displayTitle = faceName,
                     dateDmy = true,
+                    stepsGoal = prefs.dailyStepsGoal,
                 )
                 runOnUiThread {
                     tvStudioStatus.text = "Compilado (${binBytes.size} B, ID=$faceId, Engine ARM v2). Enviando via BLE..."
@@ -838,6 +840,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
                     faceId = faceId,
                     displayTitle = displayTitle,
                     dateDmy = true,
+                    stepsGoal = prefs.dailyStepsGoal,
                 )
                 runOnUiThread {
                     pendingExportBytes = binBytes

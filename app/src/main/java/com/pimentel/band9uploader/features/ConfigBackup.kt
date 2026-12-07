@@ -39,6 +39,7 @@ object ConfigBackup {
         val calendarScheduleEnabled: Boolean = true,
         val calendarSlot1Minutes: Int = 0,
         val calendarSlot2Minutes: Int = 18 * 60,
+        val dailyStepsGoal: Int = 8000,
         val studioFavorites: List<StudioFavorite> = emptyList(),
     )
 
@@ -62,6 +63,7 @@ object ConfigBackup {
         calendarScheduleEnabled = prefs.calendarScheduleEnabled,
         calendarSlot1Minutes = prefs.calendarSlot1Minutes,
         calendarSlot2Minutes = prefs.calendarSlot2Minutes,
+        dailyStepsGoal = prefs.dailyStepsGoal,
         studioFavorites = decodeFavorites(prefs.studioFavoritesRaw),
     )
 
@@ -85,6 +87,7 @@ object ConfigBackup {
         prefs.calendarScheduleEnabled = snapshot.calendarScheduleEnabled
         prefs.calendarSlot1Minutes = snapshot.calendarSlot1Minutes
         prefs.calendarSlot2Minutes = snapshot.calendarSlot2Minutes
+        prefs.dailyStepsGoal = snapshot.dailyStepsGoal
         prefs.studioFavoritesRaw = encodeFavorites(snapshot.studioFavorites)
     }
 
@@ -163,6 +166,7 @@ object ConfigBackup {
         appendLine("  \"calendarScheduleEnabled\": ${s.calendarScheduleEnabled},")
         appendLine("  \"calendarSlot1Minutes\": ${s.calendarSlot1Minutes},")
         appendLine("  \"calendarSlot2Minutes\": ${s.calendarSlot2Minutes},")
+        appendLine("  \"dailyStepsGoal\": ${s.dailyStepsGoal},")
         appendLine("  \"studioFavorites\": ${encodeFavorites(s.studioFavorites)}")
         append("}")
     }
@@ -223,6 +227,7 @@ object ConfigBackup {
             calendarScheduleEnabled = bool("calendarScheduleEnabled", true),
             calendarSlot1Minutes = int("calendarSlot1Minutes", 0).coerceIn(0, 1439),
             calendarSlot2Minutes = int("calendarSlot2Minutes", 18 * 60).coerceIn(0, 1439),
+            dailyStepsGoal = int("dailyStepsGoal", 8000).coerceIn(1000, 50000),
             studioFavorites = favs,
         )
     }

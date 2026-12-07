@@ -30,6 +30,7 @@ object RetroLcdGenerator {
         val liveArmMode: Boolean = true,
         val enableAnimation: Boolean = true,
         val showStepsKcal: Boolean = !theme.defaultHideStepsKcal,
+        val stepsGoal: Int = 8000,
         val customPhoto: Bitmap? = null,
     )
 
@@ -312,7 +313,10 @@ object RetroLcdGenerator {
         if (barMode != BarMode.OFF && layout.barCount > 0) {
             val lit = when (barMode) {
                 BarMode.SEC60 -> (layout.barCount * 7) / 15
-                BarMode.STEPS_GOAL -> (layout.barCount * 4) / 5
+                BarMode.STEPS_GOAL -> {
+                    val goal = cfg.stepsGoal.coerceAtLeast(100)
+                    if (8420 >= goal) layout.barCount else (8420 * layout.barCount) / goal
+                }
                 BarMode.BATTERY -> ((85 * layout.barCount) + 99) / 100
                 BarMode.OFF -> 0
             }.coerceIn(1, layout.barCount)
@@ -482,7 +486,7 @@ object RetroLcdGenerator {
             }
 
             // Draw Casio ruler OR modern progress bar track & caption
-            drawLiveRowsBackground(bmp, canvas, theme, layoutMode, layout, wdayMode, barMode, p, cfg.showGhosts)
+            drawLiveRowsBackground(bmp, canvas, theme, layoutMode, layout, wdayMode, barMode, p, cfg.showGhosts, cfg.stepsGoal)
 
             if (!handledBespoke && layoutMode == WatchfaceThemes.LayoutMode.CLASSIC_SPLIT) {
                 paint.style = Paint.Style.FILL
@@ -579,6 +583,7 @@ object RetroLcdGenerator {
         barMode: BarMode,
         p: ColorPalette,
         showGhosts: Boolean,
+        stepsGoal: Int = 8000,
     ) {
         val paint = Paint().apply { isAntiAlias = false; style = Paint.Style.FILL }
 
@@ -603,7 +608,10 @@ object RetroLcdGenerator {
         } else if (wdayMode == WdayMode.PTBR_SPRITE && barMode != BarMode.OFF && layout.showBarCaption) {
             // Clean non-Casio status caption on right of weekday sprite (e.g. "META 8K" or "BAT · 1HZ")
             val tag = when (barMode) {
-                BarMode.STEPS_GOAL -> "META 8K"
+                BarMode.STEPS_GOAL -> {
+                    val g = stepsGoal.coerceIn(1000, 50000)
+                    if (g % 1000 == 0) "META ${g / 1000}K" else "META ${g / 1000}.${(g % 1000) / 100}K"
+                }
                 BarMode.BATTERY -> "BAT · 1HZ"
                 BarMode.SEC60 -> "CHRONO 60S"
                 BarMode.OFF -> ""

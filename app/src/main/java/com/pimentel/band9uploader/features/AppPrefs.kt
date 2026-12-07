@@ -135,5 +135,9 @@ class AppPrefs(context: Context) {
         get() = sp.getBoolean("onboarding_done", false)
         set(v) = sp.edit().putBoolean("onboarding_done", v).apply()
 
+    var dailyStepsGoal: Int
+        get() = sp.getInt("daily_steps_goal", 8000).coerceIn(1000, 50000)
+        set(v) = sp.edit().putInt("daily_steps_goal", v.coerceIn(1000, 50000)).apply()
+
     fun hasWeatherCity(): Boolean = weatherCity.isNotBlank() && (weatherLat != 0.0 || weatherLon != 0.0)
 }

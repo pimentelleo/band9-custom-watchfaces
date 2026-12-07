@@ -668,6 +668,11 @@ class Band9BleClient(
             bleHandler.postDelayed({ if (isAuthenticated) sendEncryptedProto(XiaomiProto.buildGetStandingReminderConfig()) }, 500L)
         }
 
+    fun setStepsGoal(stepsGoal: Int) =
+        sendIfReady("Atualizando meta diária na pulseira (${stepsGoal} passos)...") {
+            sendEncryptedProto(XiaomiProto.buildSetStepsGoal(stepsGoal))
+        }
+
     fun applyBandMaxBatterySensors(
         baseHr: XiaomiProto.HeartRateConfig?,
         baseSpo2: XiaomiProto.Spo2Config?,

@@ -472,6 +472,15 @@ class ProtocolUnitTest {
         assertEquals(6, argb8565.size)
         assertEquals(0xFF.toByte(), argb8565[2]) // alpha=255
 
+        // 8e. Configurable daily steps goal protobuf (type=8, sub=0 -> UserProfile.goal_step=7)
+        val goalPkt = XiaomiProto.buildSetStepsGoal(10_000)
+        val goalTop = XiaomiProto.parseFields(goalPkt)
+        assertEquals(XiaomiProto.TYPE_FITNESS, goalTop.first { it.number == 1 }.varint.toInt())
+        assertEquals(XiaomiProto.FITNESS_SET_USER_PROFILE, goalTop.first { it.number == 2 }.varint.toInt())
+        val goalFit = XiaomiProto.parseFields(goalTop.first { it.number == 10 }.bytes!!)
+        val goalProf = XiaomiProto.parseFields(goalFit.first { it.number == 1 }.bytes!!)
+        assertEquals(10_000L, goalProf.first { it.number == 7 }.varint)
+
         // 9. All 39 Watchface Studio themes have >=4 palettes & valid customAnimRects (0 or 5 in-bounds entries)
         val themes = com.pimentel.band9uploader.n69.WatchfaceThemes.ThemeStyle.values()
         assertEquals(39, themes.size)

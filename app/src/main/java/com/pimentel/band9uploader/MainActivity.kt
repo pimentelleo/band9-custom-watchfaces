@@ -123,6 +123,8 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
     private lateinit var swBandCameraRemote: MaterialSwitch
     private lateinit var tvBandCameraHint: TextView
     private lateinit var btnPairCameraHid: MaterialButton
+    private lateinit var tvBandStepsGoalSummary: TextView
+    private lateinit var btnEditBandStepsGoal: MaterialButton
     private lateinit var tvBandHrSummary: TextView
     private lateinit var btnEditBandHr: MaterialButton
     private lateinit var tvBandSpo2Summary: TextView
@@ -380,6 +382,8 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         swBandCameraRemote = findViewById(R.id.swBandCameraRemote)
         tvBandCameraHint = findViewById(R.id.tvBandCameraHint)
         btnPairCameraHid = findViewById(R.id.btnPairCameraHid)
+        tvBandStepsGoalSummary = findViewById(R.id.tvBandStepsGoalSummary)
+        btnEditBandStepsGoal = findViewById(R.id.btnEditBandStepsGoal)
         tvBandHrSummary = findViewById(R.id.tvBandHrSummary)
         btnEditBandHr = findViewById(R.id.btnEditBandHr)
         tvBandSpo2Summary = findViewById(R.id.tvBandSpo2Summary)
@@ -634,6 +638,19 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
             val svc = service ?: return@setOnClickListener
             val started = svc.bleClient.requestBluetoothBondForHid()
             toast(if (started) "Solicitando pareamento Bluetooth HID..." else "Conecte na pulseira primeiro.")
+        }
+        btnEditBandStepsGoal.setOnClickListener {
+            com.pimentel.band9uploader.features.BandSettingsDialogs.showStepsGoalDialog(this, prefs.dailyStepsGoal) { goal ->
+                prefs.dailyStepsGoal = goal
+                tvBandStepsGoalSummary.text = com.pimentel.band9uploader.features.BandSettingsDialogs.formatStepsGoalSummary(goal)
+                val svc = service
+                if (svc != null && svc.bleClient.isAuthenticated) {
+                    svc.bleClient.setStepsGoal(goal)
+                    toast("Meta de $goal passos sincronizada na pulseira e no Studio ✓")
+                } else {
+                    toast("Meta de $goal passos salva para o Studio (conecte para sincronizar na pulseira).")
+                }
+            }
         }
         btnEditBandHr.setOnClickListener {
             val svc = service ?: return@setOnClickListener
@@ -1295,6 +1312,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         }
         tvBandWristSummary.text = com.pimentel.band9uploader.features.BandSettingsDialogs.formatWristSummary(s?.wristScreenConfig)
         tvBandDndSummary.text = com.pimentel.band9uploader.features.BandSettingsDialogs.formatQuietSummary(s?.quietModeConfig)
+        tvBandStepsGoalSummary.text = com.pimentel.band9uploader.features.BandSettingsDialogs.formatStepsGoalSummary(prefs.dailyStepsGoal)
         tvBandHrSummary.text = com.pimentel.band9uploader.features.BandSettingsDialogs.formatHrSummary(s?.heartRateConfig)
         tvBandSpo2Summary.text = com.pimentel.band9uploader.features.BandSettingsDialogs.formatSpo2Summary(s?.spo2Config)
 
