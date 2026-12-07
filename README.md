@@ -1,31 +1,77 @@
 # Band 9 Companion (`band9-custom-watchfaces`)
 
-A lightweight, open-source Android companion & on-device **Watchface Studio** for the **Xiaomi Smart Band 9 Active** (`M2435B1` / N69), built for **minimal phone battery drain** with a strictly event-driven BLE V2 engine and a hardware-verified native ARMv8-M watchface extension.
+A lightweight, open-source Android companion & on-device **Watchface Studio** for the **Xiaomi Smart Band 9 Active** (`M2435B1` / N69), built for **minimal phone battery drain** with a strictly event-driven BLE V2 engine and a 100% clean-room open-source **ARMv8-M Watchface Engine v3** (`firmware_engine/`).
 
 > **Unofficial community project, not affiliated with Xiaomi.** Use at your own risk.
+
+---
+
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/01_home_dashboard.png" alt="Home Dashboard" width="260" /><br />
+      <b>Dashboard &amp; Telemetry</b>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/02_features_companion.png" alt="Notifications, Weather &amp; Calendar" width="260" /><br />
+      <b>Notifications, Music &amp; Weather</b>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/03_native_band_settings.png" alt="Native Band 9 Active Settings" width="260" /><br />
+      <b>Native Band Settings &amp; Sensors</b>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/04_studio_gallery.png" alt="Watchface Studio Gallery" width="260" /><br />
+      <b>Watchface Studio (39 Themes)</b>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/05_studio_style_fonts.png" alt="18 Native Fonts &amp; TTF/OTF Importer" width="260" /><br />
+      <b>18 Fonts + .TTF/.OTF &amp; Outline</b>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/06_studio_gif_editor.png" alt="Animated GIF &amp; Position Sliders Editor" width="260" /><br />
+      <b>Animated GIFs &amp; Position Sliders</b>
+    </td>
+  </tr>
+</table>
+
+---
+
+## All 39 Preset Watchface Themes (158 Palettes)
+
+Every watchface below is compiled on-device with our open-source **ARMv8-M Engine v3** (zero proprietary base files required) and supports swapping palettes, mixing any of the **18 digit fonts** (or imported `.ttf`/`.otf`), custom digit colors/outlines, and saving custom presets in the local gallery:
+
+<p align="center">
+  <img src="docs/screenshots/preset_themes_all_39.png" alt="All 39 Band 9 Active Preset Watchface Themes" width="100%" />
+</p>
 
 ---
 
 ## Why it saves phone battery
 - **Hardware-managed BLE reconnect (`autoConnect = true` + Android Companion Device Manager):** when the band goes out of range, Android's Bluetooth controller chip handles presence & reconnection without waking the CPU out of Doze.
 - **Zero WakeLocks, zero continuous BLE scans, zero polling loops.**
-- **100% event-driven bridges:** notifications (`NotificationListenerService`), calls, media (`MediaSessionManager`), and calendar observer only activate while BLE is connected.
+- **100% event-driven bridges:** notifications (`NotificationListenerService`), calls, media (`MediaSessionManager`), DND sync, and calendar observer only activate while BLE is connected.
 - **Zero GPS:** weather uses [Open-Meteo](https://open-meteo.com/) with a saved city or opt-in coarse Wi-Fi/cell location (`ACCESS_COARSE_LOCATION` only — never GPS or background location).
 - **On-demand health sync:** steps, calories, distance, and heart rate are fetched only on connect or when you tap **Atualizar**.
 
 ---
 
 ## Features
-- **On-Device Watchface Studio (21 Themes · 86 Palettes · 4 Layouts):**
-  - Build custom Band 9 Active (`.bin`) watchfaces directly on your phone — from *Retro LCD*, *Nothing Dots*, *Cyber HUD*, *Terminal CRT*, *Flip Clock*, *Apollo DSKY*, *Sol Nascente (Ukiyo-e)*, *Metrô Suíço (Metrô SP / NYC / Tokyo / SBB)* to photo faces.
-  - **Hardware-verified native ARMv8-M live widgets (`firmware_hook/`):** live digital seconds, 15-block `0..60` chronograph bar, `D S T Q Q S S` weekday indicator, blinking `:`, and opt-in native animations (*Pocket Bot* blinking eyes, *Virtual Pet* hop & pulsing heart, *Fita K7 80s* spinning reels, *Sonar Radar* pulsing contacts, *Synthwave 80s* twinkling stars).
+- **On-Device Watchface Studio (39 Preset Themes · 158 Palettes · Clean-Room ARMv8-M Engine v3):**
+  - Build custom Band 9 Active (`.bin`) watchfaces 100% offline with zero proprietary Xiaomi base `.bin` files — featuring dirty-tracked `1 Hz Eco` themes (0 LVGL calls on unchanged minutes), 60s chronographs, and low-power native ARM animations.
+  - **Animated GIF & Photo Watchfaces:** pure-Kotlin GIF87a/89a decoder with full alpha transparency preservation, up to **12 animated frames** (with automatic `~535 KB` Band 9 Active safety cap, cropped **Palco 12q** / **Inteiro** viewports, and `60..500 ms` speed slider), free **Zoom (`0.5×–2.5×`) & X/Y Pan**, seamless **Backdrop color picker** (*Auto exact border*, Black, White, Palette, or free RGB/Hex), 4 clock sizes, free widget X/Y sliders, optional progress bar (**60s Seconds**, **Steps Goal**, or **Battery**), custom short caption, and `DD/MM` vs `MM/DD`.
+  - **18 Native Digit Fonts + Custom `.TTF`/`.OTF` Importer:** mix any font across all 39 themes, photos, and GIFs, with free RGB/Hex digit colors and crisp pixel **Outline** mode.
+  - **Unlimited Local Gallery (`★ Salvos`):** save complete themes, photos, animated GIFs, imported `.ttf`/`.otf` fonts, and layout settings on your phone to swap onto the band's limited flash storage in one tap.
   - **On-watch carousel support:** syncs unique 2-digit face IDs (`80..99`) across N69 header, filename, and internal `app.so` AMS identity (`dial_XX`).
-- **Filtered App Notifications:** searchable app checklist, anti-spam dedup, bounded memory cache, and bi-directional dismiss.
-- **Music Control:** live track/artist/state/volume sync and remote next/prev/play/pause/volume from the wrist.
-- **Incoming Calls:** caller name/number alert + reject/mute from the band.
-- **Weather (Open-Meteo):** current weather, 24h hourly, and 6-day daily forecast in Celsius — with optional zero-GPS coarse auto-location.
-- **Calendar Sync:** syncs upcoming 7-day Android Calendar events (`wear_calendar.proto`) on connect, on changes, and at 2 configurable daily inexact windows (default `00:00` and `18:00`).
-- **Alarms, Time Sync, Battery & Find Band / Find Phone.**
+- **Filtered App Notifications with Real App Icons & Xiaomi Emojis:** searchable app checklist, keyword blocklist, active time window, screen-off-only filter, on-demand real Android app icon upload (`MASS type 50`), automatic mapping of 88 native Xiaomi ROM emojis, and bi-directional dismiss.
+- **Native Band 9 Active Controls & Battery-Max Sensors:** reorder/hide native Band app menu, independent Raise-to-Wake schedule, bidirectional Phone ↔ Band **Do Not Disturb (DND)** sync, Bluetooth HID **Camera Remote Shutter**, configurable **Daily Steps Goal** (synced to Band & Studio), and continuous HR / SpO2 / Stress / Standing sensor toggles with 1-tap Max Battery preset.
+- **Music Control & Incoming Calls:** live track/artist/state/volume sync from the wrist, plus caller ID alert and reject/mute.
+- **Weather (Open-Meteo) & Calendar Sync:** current weather + 24h hourly + 6-day daily forecast (zero GPS), and 7-day Android Calendar event sync (`wear_calendar.proto`).
+- **Alarms, Time Sync, Battery, Find Phone & Settings Backup (JSON).**
 
 ---
 
