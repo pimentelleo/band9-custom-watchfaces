@@ -461,4 +461,116 @@ object ChronoDialogs {
             .setPositiveButton("Aplicar") { _, _ -> onSelected(currentColor()) }
             .show()
     }
+
+    /** Clean text-input dialog for naming/updating a saved watchface in the Studio gallery. */
+    fun showSaveWatchfaceDialog(
+        context: Context,
+        defaultName: String,
+        canOverwrite: Boolean,
+        subtitleHint: String,
+        onSaveNew: (String) -> Unit,
+        onOverwrite: ((String) -> Unit)? = null,
+    ) {
+        val density = context.resources.displayMetrics.density
+        val pad = (18 * density).toInt()
+        val root = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, (12 * density).toInt(), pad, (4 * density).toInt())
+        }
+        val tvHint = TextView(context).apply {
+            text = subtitleHint
+            textSize = 12f
+            setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
+        }
+        root.addView(tvHint)
+
+        val inputLayout = com.google.android.material.textfield.TextInputLayout(
+            context,
+            null,
+            com.google.android.material.R.attr.textInputOutlinedStyle,
+        ).apply {
+            hint = "Nome na galeria (até 28 caracteres)"
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = (12 * density).toInt() }
+        }
+        val editText = TextInputEditText(inputLayout.context).apply {
+            setText(defaultName.take(28))
+            setSelection(text?.length ?: 0)
+            isSingleLine = true
+            filters = arrayOf(android.text.InputFilter.LengthFilter(28))
+            setTextColor(ContextCompat.getColor(context, R.color.text_primary))
+        }
+        inputLayout.addView(editText)
+        root.addView(inputLayout)
+
+        val builder = MaterialAlertDialogBuilder(context, R.style.ThemeOverlay_Band9_Dialog)
+            .setTitle(if (canOverwrite) "Salvar na galeria" else "Salvar tema na galeria")
+            .setView(root)
+            .setNegativeButton("Cancelar", null)
+
+        if (canOverwrite && onOverwrite != null) {
+            builder.setPositiveButton("Atualizar") { _, _ ->
+                val name = editText.text?.toString()?.trim().orEmpty().ifBlank { defaultName }
+                onOverwrite(name)
+            }
+            builder.setNeutralButton("Salvar cópia") { _, _ ->
+                val name = editText.text?.toString()?.trim().orEmpty().ifBlank { defaultName }
+                onSaveNew(name)
+            }
+        } else {
+            builder.setPositiveButton("Salvar") { _, _ ->
+                val name = editText.text?.toString()?.trim().orEmpty().ifBlank { defaultName }
+                onSaveNew(name)
+            }
+        }
+        builder.show()
+    }
+
+    /** Action dialog on long-press of a saved watchface card (Rename / Delete). */
+    fun showSavedWatchfaceActions(
+        context: Context,
+        currentName: String,
+        onRename: (String) -> Unit,
+        onDelete: () -> Unit,
+    ) {
+        val density = context.resources.displayMetrics.density
+        val pad = (18 * density).toInt()
+        val root = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, (12 * density).toInt(), pad, (4 * density).toInt())
+        }
+        val inputLayout = com.google.android.material.textfield.TextInputLayout(
+            context,
+            null,
+            com.google.android.material.R.attr.textInputOutlinedStyle,
+        ).apply {
+            hint = "Nome na galeria"
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            )
+        }
+        val editText = TextInputEditText(inputLayout.context).apply {
+            setText(currentName.take(28))
+            setSelection(text?.length ?: 0)
+            isSingleLine = true
+            filters = arrayOf(android.text.InputFilter.LengthFilter(28))
+            setTextColor(ContextCompat.getColor(context, R.color.text_primary))
+        }
+        inputLayout.addView(editText)
+        root.addView(inputLayout)
+
+        MaterialAlertDialogBuilder(context, R.style.ThemeOverlay_Band9_Dialog)
+            .setTitle("Gerenciar tema salvo")
+            .setView(root)
+            .setNegativeButton("Cancelar", null)
+            .setNeutralButton("Excluir") { _, _ -> onDelete() }
+            .setPositiveButton("Renomear") { _, _ ->
+                val n = editText.text?.toString()?.trim().orEmpty()
+                if (n.isNotEmpty()) onRename(n)
+            }
+            .show()
+    }
 }

@@ -477,6 +477,68 @@ class N69CleanRoomBuilderTest {
         assertEquals("", legacy[0].fontOverride)
         assertEquals(0, legacy[0].inkOverride)
         assertTrue(legacy[0].dateDmy)
+
+        // 6. StudioLibrary full GIF watchface metadata round-trip (positions, zoom, pan, backdrop, custom font, bar, caption)
+        val savedGif = com.pimentel.band9uploader.features.StudioLibrary.SavedWatchface(
+            id = "wf_1765000000_ab12cd",
+            name = "Goku SSJ \"Black\"",
+            kind = com.pimentel.band9uploader.features.StudioLibrary.Kind.GIF,
+            createdAtMs = 1765000000123L,
+            themeName = "CHRONO_ATELIER",
+            paletteId = "atelier_obsidian",
+            title = "GOKU",
+            subtitle = "LIVE",
+            liveArm = false,
+            anim = false,
+            ghosts = false,
+            showStepsKcal = true,
+            dateDmy = false,
+            fontOverride = "",
+            customFontFileName = "font.ttf",
+            customFontDisplayName = "Orbitron-Bold.ttf",
+            inkOverride = 0xFFFBBF24.toInt(),
+            effectOverride = "OUTLINE",
+            mediaFileName = "media.gif",
+            gifTargetFrames = 12,
+            gifPeriodMs = 80,
+            photoLayout = PhotoLayoutConfig(
+                clockStyle = PhotoLayoutConfig.ClockStyle.LARGE,
+                clockX = 12,
+                clockY = 218,
+                showDate = true,
+                showWday = true,
+                dateDmy = false,
+                dateX = 14,
+                dateY = 294,
+                showBattery = true,
+                showBattPercent = true,
+                battX = 96,
+                battY = 294,
+                showSteps = true,
+                showKcal = false,
+                stepsX = 48,
+                stepsY = 140,
+                barMode = PhotoLayoutConfig.PhotoBarMode.STEPS_GOAL,
+                barX = 24,
+                barY = 204,
+                captionText = "SUPER SAIYAN",
+                captionY = 8,
+                inkStyle = PhotoLayoutConfig.InkStyle.CUSTOM,
+                customInkArgb = 0xFFFBBF24.toInt(),
+                textEffect = PhotoLayoutConfig.TextEffect.OUTLINE,
+                scrimStyle = PhotoLayoutConfig.ScrimStyle.NONE,
+                fitMode = PhotoLayoutConfig.FitMode.FIT,
+                backdropMode = PhotoLayoutConfig.BackdropMode.BLACK,
+                customBackdropArgb = 0xFF000000.toInt(),
+                mediaZoom = 0.8f,
+                mediaPanX = -25,
+                mediaPanY = -60,
+            ),
+        )
+        val metaJson = com.pimentel.band9uploader.features.StudioLibrary.encodeMeta(savedGif)
+        val decodedSaved = com.pimentel.band9uploader.features.StudioLibrary.decodeMeta(metaJson)
+        assertEquals(savedGif, decodedSaved)
+        assertEquals("wf_safe_id", com.pimentel.band9uploader.features.StudioLibrary.sanitizeId("../../wf/safe id").replace(Regex("_+"), "_").trim('_'))
     }
 
     @Test

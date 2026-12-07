@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.ImageDecoder
 import android.graphics.Typeface
@@ -42,7 +43,7 @@ import com.google.android.material.slider.Slider
 import com.google.android.material.textfield.TextInputEditText
 import com.pimentel.band9uploader.features.AppPrefs
 import com.pimentel.band9uploader.features.ChronoDialogs
-import com.pimentel.band9uploader.features.ConfigBackup
+import com.pimentel.band9uploader.features.StudioLibrary
 import com.pimentel.band9uploader.n69.GifFrameExtractor
 import com.pimentel.band9uploader.n69.N69CleanRoomBuilder
 import com.pimentel.band9uploader.n69.PhotoLayoutConfig
@@ -221,17 +222,22 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
     private var hydratingPhotoControls = false
     private var digitStyleOverride: WatchfaceThemes.DigitStyle? = null
     private var customTypeface: Typeface? = null
+    private var customFontFile: File? = null
     private var customFontName: String? = null
     private var customInkArgbOverride: Int? = null
     private var digitEffectOverride: PhotoLayoutConfig.TextEffect? = null
     private var dateDmy: Boolean = true
     private var customPhoto: Bitmap? = null
     private var rawPhotoSource: Bitmap? = null
+    private var rawGifBytes: ByteArray? = null
     private var decodedGif: GifFrameExtractor.DecodedGif? = null
     private var customGifFrames: List<Bitmap> = emptyList()
     private var gifTargetFrames: Int = GifFrameExtractor.DEFAULT_BAND_GIF_FRAMES
     private var gifPeriodMs: Int = 180
     private var photoLayout = PhotoLayoutConfig()
+    private var savedWatchfaces: List<StudioLibrary.SavedWatchface> = emptyList()
+    private var activeSavedId: String? = null
+    private var activeSavedName: String? = null
     private var lastPack: RetroLcdGenerator.GeneratedPack? = null
     private var pendingExportBytes: ByteArray? = null
 
@@ -240,8 +246,8 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
 
     private sealed class GalleryEntry {
         data class ThemeItem(val theme: WatchfaceThemes.ThemeStyle) : GalleryEntry()
-        data class FavoriteItem(
-            val fav: ConfigBackup.StudioFavorite,
+        data class SavedItem(
+            val saved: StudioLibrary.SavedWatchface,
             val theme: WatchfaceThemes.ThemeStyle,
             val palette: WatchfaceThemes.ColorPalette,
         ) : GalleryEntry()
@@ -296,6 +302,8 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         setContentView(R.layout.activity_watchface_studio)
 
         prefs = AppPrefs(this)
+        StudioLibrary.migrateLegacyFavoritesIfNeeded(this, prefs)
+        savedWatchfaces = StudioLibrary.list(this)
         bindViews()
         applyEdgeToEdgeInsets()
         setupGallery()
@@ -304,7 +312,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         setupPhotoEditorControls()
         setupListeners()
         updateEngineBadge()
-        tabStudioThemes.text = "Temas (${WatchfaceThemes.ThemeStyle.entries.size})"
+        updateGalleryHeaderCounts()
         selectTab(0)
         selectTheme(selectedTheme, resetPalette = true)
 
@@ -474,17 +482,17 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
 
     private fun setupCategoryChips() {
         chipGroupCategories.removeAllViews()
-        val favCount = ConfigBackup.decodeFavorites(prefs.studioFavoritesRaw).size
+        val savedCount = savedWatchfaces.size
         WatchfaceThemes.ThemeCategory.entries.forEach { cat ->
             val count = when (cat) {
-                WatchfaceThemes.ThemeCategory.FAVORITES -> favCount
+                WatchfaceThemes.ThemeCategory.ALL -> WatchfaceThemes.ThemeStyle.entries.size + savedCount
+                WatchfaceThemes.ThemeCategory.FAVORITES -> savedCount
                 else -> WatchfaceThemes.ThemeStyle.entries.count { it.matchesCategory(cat) }
             }
             val chip = Chip(this).apply {
                 id = View.generateViewId()
                 tag = cat
-                text = if (cat == WatchfaceThemes.ThemeCategory.ALL) "${cat.label} ($count)"
-                else if (count > 0) "${cat.label} ($count)" else cat.label
+                text = if (count > 0) "${cat.label} ($count)" else cat.label
                 isCheckable = true
                 isChecked = cat == selectedCategory
                 setOnClickListener {
@@ -497,25 +505,39 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         refreshGalleryItems()
     }
 
-    private fun updateFavoriteCategoryChipLabel() {
-        val favCount = ConfigBackup.decodeFavorites(prefs.studioFavoritesRaw).size
+    private fun updateGalleryHeaderCounts() {
+        val savedCount = savedWatchfaces.size
+        val totalThemes = WatchfaceThemes.ThemeStyle.entries.size
+        tabStudioThemes.text = "Temas (${totalThemes + savedCount})"
         for (i in 0 until chipGroupCategories.childCount) {
             val chip = chipGroupCategories.getChildAt(i) as? Chip ?: continue
-            if (chip.tag == WatchfaceThemes.ThemeCategory.FAVORITES) {
-                chip.text = if (favCount > 0) "★ Favoritos ($favCount)" else "★ Favoritos"
+            when (chip.tag) {
+                WatchfaceThemes.ThemeCategory.ALL -> {
+                    chip.text = "${WatchfaceThemes.ThemeCategory.ALL.label} (${totalThemes + savedCount})"
+                }
+                WatchfaceThemes.ThemeCategory.FAVORITES -> {
+                    chip.text = if (savedCount > 0) "★ Salvos ($savedCount)" else "★ Salvos"
+                }
             }
         }
     }
 
+    private fun buildSavedGalleryEntries(): List<GalleryEntry.SavedItem> =
+        savedWatchfaces.map { saved ->
+            val theme = WatchfaceThemes.ThemeStyle.entries.firstOrNull { it.name == saved.themeName }
+                ?: WatchfaceThemes.ThemeStyle.CHRONO_ATELIER
+            val pal = theme.palettes.firstOrNull { it.id == saved.paletteId } ?: theme.palettes.first()
+            GalleryEntry.SavedItem(saved, theme, pal)
+        }
+
     private fun refreshGalleryItems() {
-        val entries: List<GalleryEntry> = if (selectedCategory == WatchfaceThemes.ThemeCategory.FAVORITES) {
-            ConfigBackup.decodeFavorites(prefs.studioFavoritesRaw).mapNotNull { fav ->
-                val theme = WatchfaceThemes.ThemeStyle.entries.firstOrNull { it.name == fav.themeName } ?: return@mapNotNull null
-                val pal = theme.palettes.firstOrNull { it.id == fav.paletteId } ?: theme.palettes.first()
-                GalleryEntry.FavoriteItem(fav, theme, pal)
+        val entries: List<GalleryEntry> = when (selectedCategory) {
+            WatchfaceThemes.ThemeCategory.FAVORITES -> buildSavedGalleryEntries()
+            WatchfaceThemes.ThemeCategory.ALL -> buildList {
+                addAll(buildSavedGalleryEntries())
+                WatchfaceThemes.ThemeStyle.entries.forEach { add(GalleryEntry.ThemeItem(it)) }
             }
-        } else {
-            WatchfaceThemes.ThemeStyle.entries
+            else -> WatchfaceThemes.ThemeStyle.entries
                 .filter { it.matchesCategory(selectedCategory) }
                 .map { GalleryEntry.ThemeItem(it) }
         }
@@ -577,6 +599,13 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
     }
 
     private fun stepVisibleTheme(delta: Int) {
+        if (selectedCategory == WatchfaceThemes.ThemeCategory.FAVORITES && savedWatchfaces.isNotEmpty()) {
+            val curIdx = savedWatchfaces.indexOfFirst { it.id == activeSavedId }.let { if (it < 0) 0 else it }
+            val nextIdx = (curIdx + delta + savedWatchfaces.size) % savedWatchfaces.size
+            loadSavedWatchface(savedWatchfaces[nextIdx])
+            rvStudioThemes.smoothScrollToPosition(nextIdx)
+            return
+        }
         val visibleThemes = if (selectedCategory == WatchfaceThemes.ThemeCategory.FAVORITES) {
             WatchfaceThemes.ThemeStyle.entries
         } else {
@@ -585,9 +614,14 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         }
         val curIdx = visibleThemes.indexOf(selectedTheme).let { if (it < 0) 0 else it }
         val nextIdx = (curIdx + delta + visibleThemes.size) % visibleThemes.size
+        if (!hasCustomMedia) {
+            activeSavedId = null
+            activeSavedName = null
+        }
         selectTheme(visibleThemes[nextIdx], resetPalette = true)
         if (selectedCategory != WatchfaceThemes.ThemeCategory.FAVORITES) {
-            rvStudioThemes.smoothScrollToPosition(nextIdx)
+            val offset = if (selectedCategory == WatchfaceThemes.ThemeCategory.ALL) savedWatchfaces.size else 0
+            rvStudioThemes.smoothScrollToPosition(offset + nextIdx)
         }
     }
 
@@ -640,6 +674,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
             setOnClickListener {
                 if (hydratingPhotoControls) return@setOnClickListener
                 customTypeface = null
+                customFontFile = null
                 customFontName = null
                 digitStyleOverride = null
                 hydrateTypographyControls()
@@ -655,6 +690,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
                 setOnClickListener {
                     if (hydratingPhotoControls) return@setOnClickListener
                     customTypeface = null
+                    customFontFile = null
                     customFontName = null
                     digitStyleOverride = st
                     hydrateTypographyControls()
@@ -668,6 +704,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         }
         btnStudioClearFont.setOnClickListener {
             customTypeface = null
+            customFontFile = null
             customFontName = null
             hydrateTypographyControls()
             renderLivePreview()
@@ -839,6 +876,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
                 runOnUiThread {
                     if (isDestroyed) return@runOnUiThread
                     customTypeface = tf
+                    customFontFile = outFile
                     customFontName = displayName
                     digitStyleOverride = null
                     hydrateTypographyControls()
@@ -909,8 +947,11 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
     private fun clearCustomMedia() {
         customPhoto = null
         rawPhotoSource = null
+        rawGifBytes = null
         decodedGif = null
         customGifFrames = emptyList()
+        activeSavedId = null
+        activeSavedName = null
         btnStudioClearPhoto.visibility = View.GONE
         syncPhotoEditorVisibility()
     }
@@ -1028,9 +1069,12 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
                         runOnUiThread {
                             if (isDestroyed) return@runOnUiThread
                             photoLayout = resetLayout
+                            rawGifBytes = rawBytes
                             decodedGif = gif
                             rawPhotoSource = null
                             customPhoto = null
+                            activeSavedId = null
+                            activeSavedName = null
                             gifTargetFrames = rendered.size
                             gifPeriodMs = defaultPeriod
                             customGifFrames = rendered
@@ -1073,10 +1117,13 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
                 runOnUiThread {
                     if (isDestroyed) return@runOnUiThread
                     photoLayout = resetLayout
+                    rawGifBytes = null
                     decodedGif = null
                     customGifFrames = emptyList()
                     rawPhotoSource = decoded
                     customPhoto = framed
+                    activeSavedId = null
+                    activeSavedName = null
                     btnStudioClearPhoto.visibility = View.VISIBLE
                     syncPhotoEditorVisibility()
                     hydratePhotoEditorControls()
@@ -1794,6 +1841,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
             else -> selectedTheme.displayName
         }
         tvStudioActiveTheme.text = when {
+            !activeSavedName.isNullOrBlank() -> "★ $activeSavedName"
             isGifActive -> "GIF · $activeFontLabel"
             customPhoto != null -> "Foto · $activeFontLabel"
             else -> selectedTheme.displayName
@@ -1862,64 +1910,236 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
     }
 
     private fun saveCurrentAsFavorite() {
+        flushPendingMediaCrop()
+        val kind = when {
+            isGifActive -> StudioLibrary.Kind.GIF
+            customPhoto != null -> StudioLibrary.Kind.PHOTO
+            else -> StudioLibrary.Kind.THEME
+        }
         val title = etStudioTitle.text?.toString()?.trim().orEmpty().ifBlank { selectedTheme.defaultTitle }
         val subtitle = etStudioSubtitle.text?.toString()?.trim().orEmpty().ifBlank { selectedTheme.defaultSubtitle }
-        val fav = ConfigBackup.StudioFavorite(
-            id = "${selectedTheme.name}:${selectedPalette.id}:${digitStyleOverride?.name.orEmpty()}:${title.take(12)}",
-            themeName = selectedTheme.name,
-            paletteId = selectedPalette.id,
-            title = title,
-            subtitle = subtitle,
-            liveArm = swStudioLiveArm.isChecked,
-            anim = swStudioAnim.isChecked,
-            ghosts = swStudioGhosts.isChecked,
-            fontOverride = digitStyleOverride?.name.orEmpty(),
-            inkOverride = customInkArgbOverride ?: 0,
-            effectOverride = digitEffectOverride?.name.orEmpty(),
-            dateDmy = dateDmy,
+        val defaultName = activeSavedName?.takeIf { it.isNotBlank() } ?: when (kind) {
+            StudioLibrary.Kind.GIF -> photoLayout.captionText.trim().ifBlank { "Meu GIF (${customGifFrames.size}q)" }
+            StudioLibrary.Kind.PHOTO -> photoLayout.captionText.trim().ifBlank { "Minha Foto" }
+            StudioLibrary.Kind.THEME -> title.ifBlank { selectedTheme.displayName }
+        }
+        val hint = when (kind) {
+            StudioLibrary.Kind.GIF -> "Salva o GIF original, quadros (${customGifFrames.size}q), velocidade (${gifPeriodMs} ms), zoom, cor do fundo, fonte e posições na galeria do app."
+            StudioLibrary.Kind.PHOTO -> "Salva a foto, zoom, cor do fundo, fonte e posições na galeria do app para enviar à pulseira quando quiser."
+            StudioLibrary.Kind.THEME -> "Salva o tema, paleta, fonte, cor dos dígitos e ajustes na galeria do app."
+        }
+        val existingId = activeSavedId
+        val canOverwrite = existingId != null && savedWatchfaces.any { it.id == existingId }
+
+        fun persist(targetId: String, chosenName: String) {
+            val cfg = currentConfig(singleFrameOnly = false)
+            val packSnap = lastPack?.takeIf { !isGifActive || (it.gifFrameCount == customGifFrames.size && it.gifPeriodMs == gifPeriodMs) }
+            val gifBytesSnap = rawGifBytes
+            val photoSnap = rawPhotoSource ?: customPhoto
+            val fontFileSnap = customFontFile
+            val existing = savedWatchfaces.firstOrNull { it.id == targetId }
+
+            val item = StudioLibrary.SavedWatchface(
+                id = targetId,
+                name = chosenName.trim().take(28).ifBlank { defaultName },
+                kind = kind,
+                createdAtMs = System.currentTimeMillis(),
+                themeName = selectedTheme.name,
+                paletteId = selectedPalette.id,
+                title = title,
+                subtitle = subtitle,
+                liveArm = swStudioLiveArm.isChecked,
+                anim = swStudioAnim.isChecked,
+                ghosts = swStudioGhosts.isChecked,
+                showStepsKcal = swStudioStepsKcal.isChecked,
+                dateDmy = dateDmy,
+                fontOverride = digitStyleOverride?.name.orEmpty(),
+                customFontFileName = existing?.customFontFileName.orEmpty(),
+                customFontDisplayName = customFontName.orEmpty(),
+                inkOverride = customInkArgbOverride ?: 0,
+                effectOverride = digitEffectOverride?.name.orEmpty(),
+                mediaFileName = existing?.mediaFileName.orEmpty(),
+                gifTargetFrames = gifTargetFrames,
+                gifPeriodMs = gifPeriodMs,
+                photoLayout = photoLayout.copy(dateDmy = dateDmy),
+            )
+
+            tvStudioStatus.text = "Salvando '${item.name}' na galeria..."
+            worker.execute {
+                try {
+                    val previewBmp = (packSnap ?: RetroLcdGenerator.generate(cfg)).preview
+                    val saved = StudioLibrary.save(
+                        context = applicationContext,
+                        item = item,
+                        previewBitmap = previewBmp,
+                        rawGifBytes = if (kind == StudioLibrary.Kind.GIF) gifBytesSnap else null,
+                        rawPhotoBitmap = if (kind == StudioLibrary.Kind.PHOTO) photoSnap else null,
+                        customFontSourceFile = if (customTypeface != null) fontFileSnap else null,
+                    )
+                    val refreshed = StudioLibrary.list(applicationContext)
+                    runOnUiThread {
+                        if (isDestroyed) return@runOnUiThread
+                        savedWatchfaces = refreshed
+                        activeSavedId = saved.id
+                        activeSavedName = saved.name
+                        thumbCache.evictAll()
+                        updateGalleryHeaderCounts()
+                        refreshGalleryItems()
+                        tvStudioStatus.text = "✓ '${saved.name}' salvo na galeria! Aparece em Todos e ★ Salvos."
+                        toast("★ '${saved.name}' salvo na galeria!")
+                    }
+                } catch (e: Exception) {
+                    runOnUiThread {
+                        tvStudioStatus.text = "Erro ao salvar na galeria: ${e.message}"
+                        toast("Erro ao salvar: ${e.message}")
+                    }
+                }
+            }
+        }
+
+        ChronoDialogs.showSaveWatchfaceDialog(
+            context = this,
+            defaultName = defaultName,
+            canOverwrite = canOverwrite,
+            subtitleHint = hint,
+            onSaveNew = { name -> persist(StudioLibrary.newId(), name) },
+            onOverwrite = { name -> persist(existingId ?: StudioLibrary.newId(), name) },
         )
-        val current = ConfigBackup.decodeFavorites(prefs.studioFavoritesRaw).toMutableList()
-        current.removeAll { it.id == fav.id }
-        current.add(0, fav)
-        prefs.studioFavoritesRaw = ConfigBackup.encodeFavorites(current.take(16))
-        updateFavoriteCategoryChipLabel()
-        if (selectedCategory == WatchfaceThemes.ThemeCategory.FAVORITES) refreshGalleryItems()
-        toast("Favorito '${selectedTheme.displayName} · ${selectedPalette.displayName}' salvo ★")
     }
 
-    private fun applyFavorite(
-        fav: ConfigBackup.StudioFavorite,
-        theme: WatchfaceThemes.ThemeStyle,
-        pal: WatchfaceThemes.ColorPalette,
-    ) {
-        selectedTheme = theme
-        selectedPalette = pal
-        customTypeface = null
-        customFontName = null
-        digitStyleOverride = WatchfaceThemes.DigitStyle.entries.firstOrNull { it.name == fav.fontOverride }
-        customInkArgbOverride = if (fav.inkOverride != 0) fav.inkOverride else null
-        digitEffectOverride = PhotoLayoutConfig.TextEffect.entries.firstOrNull { it.name == fav.effectOverride }
-        dateDmy = fav.dateDmy
-        programmaticTextUpdate = true
-        userEditedTitle = fav.title != theme.defaultTitle
-        userEditedSubtitle = fav.subtitle != theme.defaultSubtitle
-        etStudioTitle.setText(fav.title.ifBlank { theme.defaultTitle })
-        etStudioSubtitle.setText(fav.subtitle.ifBlank { theme.defaultSubtitle })
-        swStudioLiveArm.isChecked = fav.liveArm
-        swStudioAnim.isChecked = fav.anim && theme.animMode != 0
-        swStudioGhosts.isChecked = fav.ghosts
-        swStudioDateMdy.isChecked = !dateDmy
-        swStudioStepsKcal.visibility = if (theme.layoutSpec.hasStepsArea && !hasCustomMedia) View.VISIBLE else View.GONE
-        swStudioStepsKcal.isChecked = theme.layoutSpec.hasStepsArea && !theme.defaultHideStepsKcal
-        swStudioGhosts.isEnabled = theme.supportsGhosts
-        swStudioLiveArm.visibility = if (theme.isCasioChronoStyle && !hasCustomMedia) View.VISIBLE else View.GONE
-        swStudioAnim.visibility = if (theme.animMode != 0 && !hasCustomMedia) View.VISIBLE else View.GONE
-        programmaticTextUpdate = false
+    private fun loadSavedWatchface(saved: StudioLibrary.SavedWatchface) {
+        val theme = WatchfaceThemes.ThemeStyle.entries.firstOrNull { it.name == saved.themeName }
+            ?: WatchfaceThemes.ThemeStyle.CHRONO_ATELIER
+        val pal = theme.palettes.firstOrNull { it.id == saved.paletteId } ?: theme.palettes.first()
 
-        rebuildPaletteChips(theme)
-        hydrateTypographyControls()
-        galleryAdapter.notifyDataSetChanged()
-        renderLivePreview()
+        tvStudioStatus.text = "Carregando '${saved.name}'..."
+        worker.execute {
+            try {
+                // 1. Optional persisted .ttf / .otf font
+                val fontFile = StudioLibrary.fontFile(applicationContext, saved)?.takeIf { it.isFile }
+                val loadedTf = fontFile?.let {
+                    try {
+                        Typeface.createFromFile(it).takeIf { tf -> tf != Typeface.DEFAULT }
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+
+                // 2. Optional persisted GIF or Photo media
+                val pl = saved.photoLayout.copy(dateDmy = saved.dateDmy)
+                val backdrop = pl.resolveExplicitBackdropArgb(pal)
+                var loadedGifBytes: ByteArray? = null
+                var loadedGif: GifFrameExtractor.DecodedGif? = null
+                var loadedGifFrames: List<Bitmap> = emptyList()
+                var loadedRawPhoto: Bitmap? = null
+                var loadedPhoto: Bitmap? = null
+                var maxAllowedFrames = GifFrameExtractor.MAX_BAND_GIF_FRAMES
+
+                val mediaF = StudioLibrary.mediaFile(applicationContext, saved)?.takeIf { it.isFile }
+                when (saved.kind) {
+                    StudioLibrary.Kind.GIF -> {
+                        if (mediaF != null) {
+                            val bytes = mediaF.readBytes()
+                            val gif = GifFrameExtractor.decode(bytes, maxCapturedFrames = 24, maxEdgePx = 420)
+                            val vp = GifFrameExtractor.computeViewport(
+                                gif.sourceWidth, gif.sourceHeight, pl.fitMode,
+                                zoom = pl.resolvedZoom(), panX = pl.resolvedPanX(), panY = pl.resolvedPanY(),
+                            )
+                            val safeCap = N69CleanRoomBuilder.maxSafeGifFrames(
+                                gifW = vp.width, gifH = vp.height,
+                                timeW = pl.clockStyle.digitW, timeH = pl.clockStyle.digitH,
+                                hideSteps = !pl.showSteps,
+                            )
+                            maxAllowedFrames = minOf(safeCap, gif.frames.size).coerceAtLeast(2)
+                            val count = saved.gifTargetFrames.coerceIn(2, maxAllowedFrames)
+                            loadedGifBytes = bytes
+                            loadedGif = gif
+                            loadedGifFrames = GifFrameExtractor.renderBandFrames(
+                                gif, count, pl.fitMode,
+                                zoom = pl.resolvedZoom(), panX = pl.resolvedPanX(), panY = pl.resolvedPanY(),
+                                backdropArgb = backdrop,
+                            )
+                        }
+                    }
+                    StudioLibrary.Kind.PHOTO -> {
+                        if (mediaF != null) {
+                            val raw = BitmapFactory.decodeFile(mediaF.absolutePath)
+                            if (raw != null) {
+                                val framed = Bitmap.createBitmap(172, 320, Bitmap.Config.ARGB_8888)
+                                GifFrameExtractor.renderFramedBitmap(
+                                    Canvas(framed), raw, 172, 320, pl.fitMode,
+                                    zoom = pl.resolvedZoom(), panX = pl.resolvedPanX(), panY = pl.resolvedPanY(),
+                                    backdropArgb = backdrop,
+                                )
+                                loadedRawPhoto = raw
+                                loadedPhoto = framed
+                            }
+                        }
+                    }
+                    StudioLibrary.Kind.THEME -> Unit
+                }
+
+                runOnUiThread {
+                    if (isDestroyed) return@runOnUiThread
+                    selectedTheme = theme
+                    selectedPalette = pal
+                    photoLayout = pl
+                    dateDmy = saved.dateDmy
+                    digitStyleOverride = if (loadedTf == null) {
+                        WatchfaceThemes.DigitStyle.entries.firstOrNull { it.name == saved.fontOverride }
+                    } else {
+                        null
+                    }
+                    customTypeface = loadedTf
+                    customFontFile = if (loadedTf != null) fontFile else null
+                    customFontName = if (loadedTf != null) saved.customFontDisplayName.ifBlank { fontFile?.name } else null
+                    customInkArgbOverride = if (saved.inkOverride != 0) saved.inkOverride else null
+                    digitEffectOverride = PhotoLayoutConfig.TextEffect.entries.firstOrNull { it.name == saved.effectOverride }
+
+                    rawGifBytes = loadedGifBytes
+                    decodedGif = loadedGif
+                    customGifFrames = loadedGifFrames
+                    gifTargetFrames = if (loadedGifFrames.size > 1) loadedGifFrames.size else saved.gifTargetFrames
+                    gifPeriodMs = saved.gifPeriodMs.coerceIn(GifFrameExtractor.MIN_PERIOD_MS, GifFrameExtractor.MAX_PERIOD_MS)
+                    rawPhotoSource = loadedRawPhoto
+                    customPhoto = loadedPhoto
+                    activeSavedId = saved.id
+                    activeSavedName = saved.name
+
+                    btnStudioClearPhoto.visibility = if (hasCustomMedia) View.VISIBLE else View.GONE
+                    if (isGifActive) rebuildGifFrameChips(maxAllowedFrames)
+
+                    programmaticTextUpdate = true
+                    userEditedTitle = saved.title.isNotBlank() && saved.title != theme.defaultTitle
+                    userEditedSubtitle = saved.subtitle.isNotBlank() && saved.subtitle != theme.defaultSubtitle
+                    etStudioTitle.setText(saved.title.ifBlank { theme.defaultTitle })
+                    etStudioSubtitle.setText(saved.subtitle.ifBlank { theme.defaultSubtitle })
+                    swStudioLiveArm.isChecked = saved.liveArm
+                    swStudioAnim.isChecked = saved.anim && theme.animMode != 0
+                    swStudioGhosts.isChecked = saved.ghosts
+                    swStudioDateMdy.isChecked = !dateDmy
+                    swStudioStepsKcal.visibility = if (theme.layoutSpec.hasStepsArea && !hasCustomMedia) View.VISIBLE else View.GONE
+                    swStudioStepsKcal.isChecked = saved.showStepsKcal && theme.layoutSpec.hasStepsArea
+                    swStudioGhosts.isEnabled = theme.supportsGhosts
+                    swStudioLiveArm.visibility = if (theme.isCasioChronoStyle && !hasCustomMedia) View.VISIBLE else View.GONE
+                    swStudioAnim.visibility = if (theme.animMode != 0 && !hasCustomMedia) View.VISIBLE else View.GONE
+                    programmaticTextUpdate = false
+
+                    syncPhotoEditorVisibility()
+                    rebuildPaletteChips(theme)
+                    hydratePhotoEditorControls()
+                    hydrateTypographyControls()
+                    galleryAdapter.notifyDataSetChanged()
+                    renderLivePreview()
+                    tvStudioStatus.text = "✓ '${saved.name}' carregado! Pronto para enviar ou editar."
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    tvStudioStatus.text = "Erro ao abrir '${saved.name}': ${e.message}"
+                    toast("Erro ao abrir tema salvo: ${e.message}")
+                }
+            }
+        }
     }
 
     private fun pickCarouselSafeFaceId(): Long {
@@ -1968,7 +2188,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
                     theme = entry.theme
                     pal = theme.palettes.first()
                     displayName = theme.displayName
-                    isSelected = !hasCustomMedia && selectedTheme == theme
+                    isSelected = activeSavedId == null && !hasCustomMedia && selectedTheme == theme
                     cacheKey = "theme:${theme.name}"
                     when {
                         theme.animMode != 0 -> {
@@ -1985,6 +2205,8 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
                         }
                     }
                     holder.card.setOnClickListener {
+                        activeSavedId = null
+                        activeSavedName = null
                         if (hasCustomMedia) {
                             clearCustomMedia()
                             swStudioStepsKcal.isEnabled = true
@@ -1993,28 +2215,49 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
                     }
                     holder.card.setOnLongClickListener(null)
                 }
-                is GalleryEntry.FavoriteItem -> {
+                is GalleryEntry.SavedItem -> {
+                    val saved = entry.saved
                     theme = entry.theme
                     pal = entry.palette
-                    displayName = entry.fav.title.ifBlank { theme.displayName }
-                    badgeText = "★ ${pal.displayName}"
-                    badgeColor = ContextCompat.getColor(this@WatchfaceStudioActivity, R.color.brand_brass)
-                    isSelected = !hasCustomMedia && selectedTheme == theme && selectedPalette.id == pal.id
-                    cacheKey = "fav:${entry.fav.id}"
+                    displayName = saved.name
+                    badgeText = when (saved.kind) {
+                        StudioLibrary.Kind.GIF -> "🎞 GIF ${saved.gifTargetFrames}q"
+                        StudioLibrary.Kind.PHOTO -> "🖼 FOTO"
+                        StudioLibrary.Kind.THEME -> "★ SALVO"
+                    }
+                    badgeColor = ContextCompat.getColor(
+                        this@WatchfaceStudioActivity,
+                        if (saved.kind == StudioLibrary.Kind.GIF) R.color.brand_brass else R.color.brand_mint,
+                    )
+                    isSelected = activeSavedId == saved.id
+                    cacheKey = "saved:${saved.id}:${saved.createdAtMs}"
                     holder.card.setOnClickListener {
-                        if (hasCustomMedia) {
-                            clearCustomMedia()
-                            swStudioStepsKcal.isEnabled = true
-                        }
-                        applyFavorite(entry.fav, theme, pal)
+                        loadSavedWatchface(saved)
                     }
                     holder.card.setOnLongClickListener {
-                        val remaining = ConfigBackup.decodeFavorites(prefs.studioFavoritesRaw)
-                            .filterNot { it.id == entry.fav.id }
-                        prefs.studioFavoritesRaw = ConfigBackup.encodeFavorites(remaining)
-                        updateFavoriteCategoryChipLabel()
-                        refreshGalleryItems()
-                        toast("Favorito removido.")
+                        ChronoDialogs.showSavedWatchfaceActions(
+                            context = this@WatchfaceStudioActivity,
+                            currentName = saved.name,
+                            onRename = { newName ->
+                                StudioLibrary.rename(applicationContext, saved.id, newName)
+                                if (activeSavedId == saved.id) activeSavedName = newName
+                                savedWatchfaces = StudioLibrary.list(applicationContext)
+                                refreshGalleryItems()
+                                toast("Renomeado para '$newName' ✓")
+                            },
+                            onDelete = {
+                                StudioLibrary.delete(applicationContext, saved.id)
+                                if (activeSavedId == saved.id) {
+                                    activeSavedId = null
+                                    activeSavedName = null
+                                }
+                                thumbCache.remove(cacheKey)
+                                savedWatchfaces = StudioLibrary.list(applicationContext)
+                                updateGalleryHeaderCounts()
+                                refreshGalleryItems()
+                                toast("'${saved.name}' excluído da galeria.")
+                            },
+                        )
                         true
                     }
                 }
@@ -2036,42 +2279,53 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
                 ContextCompat.getColor(ctx, if (isSelected) R.color.brand_mint_dim else R.color.bg_surface),
             )
 
-            // Serve crisp thumbnail from LRU cache or render asynchronously on thumbExecutor
+            // Serve crisp thumbnail from LRU cache or load/render asynchronously on thumbExecutor
             val cached = thumbCache.get(cacheKey)
             if (cached != null) {
                 holder.thumb.setImageDrawable(BitmapDrawable(resources, cached).apply { isFilterBitmap = false })
             } else {
                 holder.thumb.setImageDrawable(null)
-                val cfg = when (entry) {
-                    is GalleryEntry.ThemeItem -> RetroLcdGenerator.Config(
-                        theme = theme,
-                        palette = pal,
-                        title = theme.defaultTitle,
-                        subtitle = theme.defaultSubtitle,
-                        showGhosts = theme.supportsGhosts,
-                        liveArmMode = theme.isCasioChronoStyle,
-                        enableAnimation = theme.animMode != 0,
-                        showStepsKcal = !theme.defaultHideStepsKcal,
-                    )
-                    is GalleryEntry.FavoriteItem -> RetroLcdGenerator.Config(
-                        theme = theme,
-                        palette = pal,
-                        title = entry.fav.title.ifBlank { theme.defaultTitle },
-                        subtitle = entry.fav.subtitle.ifBlank { theme.defaultSubtitle },
-                        showGhosts = entry.fav.ghosts,
-                        liveArmMode = entry.fav.liveArm,
-                        enableAnimation = entry.fav.anim && theme.animMode != 0,
-                        showStepsKcal = !theme.defaultHideStepsKcal,
-                        dateDmy = entry.fav.dateDmy,
-                        digitStyleOverride = WatchfaceThemes.DigitStyle.entries.firstOrNull { it.name == entry.fav.fontOverride },
-                        customInkArgbOverride = if (entry.fav.inkOverride != 0) entry.fav.inkOverride else null,
-                        digitEffectOverride = PhotoLayoutConfig.TextEffect.entries.firstOrNull { it.name == entry.fav.effectOverride },
-                    )
-                }
                 thumbExecutor.execute {
                     val bmp = try {
-                        val full = RetroLcdGenerator.generate(cfg).preview
-                        Bitmap.createScaledBitmap(full, 86, 160, false)
+                        when (entry) {
+                            is GalleryEntry.ThemeItem -> {
+                                val cfg = RetroLcdGenerator.Config(
+                                    theme = theme,
+                                    palette = pal,
+                                    title = theme.defaultTitle,
+                                    subtitle = theme.defaultSubtitle,
+                                    showGhosts = theme.supportsGhosts,
+                                    liveArmMode = theme.isCasioChronoStyle,
+                                    enableAnimation = theme.animMode != 0,
+                                    showStepsKcal = !theme.defaultHideStepsKcal,
+                                )
+                                val full = RetroLcdGenerator.generate(cfg).preview
+                                Bitmap.createScaledBitmap(full, 86, 160, false)
+                            }
+                            is GalleryEntry.SavedItem -> {
+                                val tf = StudioLibrary.thumbFile(applicationContext, entry.saved.id)
+                                if (tf.isFile) {
+                                    BitmapFactory.decodeFile(tf.absolutePath)
+                                } else {
+                                    val cfg = RetroLcdGenerator.Config(
+                                        theme = theme,
+                                        palette = pal,
+                                        title = entry.saved.title.ifBlank { theme.defaultTitle },
+                                        subtitle = entry.saved.subtitle.ifBlank { theme.defaultSubtitle },
+                                        showGhosts = entry.saved.ghosts,
+                                        liveArmMode = entry.saved.liveArm,
+                                        enableAnimation = entry.saved.anim && theme.animMode != 0,
+                                        showStepsKcal = entry.saved.showStepsKcal,
+                                        dateDmy = entry.saved.dateDmy,
+                                        digitStyleOverride = WatchfaceThemes.DigitStyle.entries.firstOrNull { it.name == entry.saved.fontOverride },
+                                        customInkArgbOverride = if (entry.saved.inkOverride != 0) entry.saved.inkOverride else null,
+                                        digitEffectOverride = PhotoLayoutConfig.TextEffect.entries.firstOrNull { it.name == entry.saved.effectOverride },
+                                    )
+                                    val full = RetroLcdGenerator.generate(cfg).preview
+                                    Bitmap.createScaledBitmap(full, 86, 160, false)
+                                }
+                            }
+                        }
                     } catch (_: Exception) {
                         null
                     } ?: return@execute
@@ -2104,7 +2358,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         val cfg = currentConfig(singleFrameOnly = false)
         val cachedPack = lastPack?.takeIf { !isGifActive || (it.gifFrameCount == customGifFrames.size && it.gifPeriodMs == gifPeriodMs) }
         val faceId = pickCarouselSafeFaceId().toInt()
-        val faceName = when {
+        val faceName = activeSavedName?.trim()?.take(20)?.takeIf { it.isNotBlank() } ?: when {
             isGifActive -> "GIF Studio"
             customPhoto != null -> "Foto Studio"
             else -> etStudioTitle.text?.toString()?.trim()?.take(20).orEmpty().ifBlank { cfg.theme.defaultTitle }
@@ -2165,7 +2419,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
                 .trim('_')
                 .ifBlank { "watchface" }
         }
-        val displayTitle = when {
+        val displayTitle = activeSavedName?.trim()?.take(20)?.takeIf { it.isNotBlank() } ?: when {
             gifCount > 1 -> "GIF Studio"
             customPhoto != null -> "Foto Studio"
             else -> etStudioTitle.text?.toString()?.trim()?.take(20).orEmpty().ifBlank { cfg.theme.defaultTitle }

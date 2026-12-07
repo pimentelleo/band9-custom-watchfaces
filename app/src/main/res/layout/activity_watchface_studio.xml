@@ -393,7 +393,7 @@
                 android:layout_weight="1"
                 android:gravity="center"
                 android:padding="24dp"
-                android:text="Nenhum favorito salvo ainda.\nToque em '★ Salvar' ao lado do relógio para guardar suas combinações preferidas."
+                android:text="Nenhum tema salvo ainda.\nToque em '★ Salvar' ao lado do relógio para guardar temas, fotos ou GIFs na galeria e enviar para a pulseira quando quiser."
                 android:textColor="@color/text_secondary"
                 android:textSize="13sp"
                 android:visibility="gone" />

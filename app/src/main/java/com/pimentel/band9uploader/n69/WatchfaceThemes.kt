@@ -49,13 +49,13 @@ object WatchfaceThemes {
 
     enum class ThemeCategory(val label: String) {
         ALL("Todos"),
+        FAVORITES("★ Salvos"),
         ECO_1HZ("1 Hz Eco"),
         MINIMAL("Minimal"),
         RETRO("Retrô"),
         STAGE("Arte"),
         INSTRUMENT("Tático"),
         ANIMATED("Animados"),
-        FAVORITES("★ Favoritos"),
     }
 
     enum class WdayMode(val wireCode: Int) {
