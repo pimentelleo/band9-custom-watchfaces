@@ -364,14 +364,21 @@ class ProtocolUnitTest {
         assertEquals(15, parsedWs.endMin)
         assertEquals(XiaomiProto.WRIST_SENS_HIGH, parsedWs.sensitivity)
 
-        // QuietMode (DND) & Camera Remote HID & SilentMode
-        val qmSet = XiaomiProto.buildSetQuietMode(XiaomiProto.QuietModeConfig(XiaomiProto.TIMING_SMART_ON, 23, 0, 7, 0))
-        val qmResp = XiaomiProto.Writer()
+        // DND Sync (SystemSetting.dnd_mode + TimingSetting sync + Watch -> Phone DND) & Camera Remote HID
+        val dndSyncGet = XiaomiProto.buildGetDndSyncSetting()
+        assertEquals(XiaomiProto.SYS_SYSTEM_SETTING_GET, XiaomiProto.parseFields(dndSyncGet).first { it.number == 2 }.varint.toInt())
+        val dndSyncSet = XiaomiProto.buildSetDndSyncSetting(true)
+        val dndSyncResp = XiaomiProto.Writer()
             .writeVarint(1, XiaomiProto.TYPE_SYSTEM)
-            .writeVarint(2, XiaomiProto.SYS_QUIET_MODE_GET)
-            .writeBytes(4, XiaomiProto.parseFields(qmSet).first { it.number == 4 }.bytes!!)
+            .writeVarint(2, XiaomiProto.SYS_SYSTEM_SETTING_GET)
+            .writeBytes(4, XiaomiProto.parseFields(dndSyncSet).first { it.number == 4 }.bytes!!)
             .toByteArray()
-        assertEquals(XiaomiProto.TIMING_SMART_ON, (XiaomiProto.parseWearPacket(qmResp) as XiaomiProto.IncomingCommand.QuietModeReply).config.timingMode)
+        assertTrue((XiaomiProto.parseWearPacket(dndSyncResp) as XiaomiProto.IncomingCommand.DndSyncStateReply).enabled)
+
+        val dndPushOn = XiaomiProto.buildSyncPhoneDndState(dndOn = true, epochSec = 1_765_000_000L)
+        assertTrue((XiaomiProto.parseWearPacket(dndPushOn) as XiaomiProto.IncomingCommand.WatchDndStateChanged).dndOn)
+        val dndPushOff = XiaomiProto.buildSyncPhoneDndState(dndOn = false, epochSec = 1_765_000_000L)
+        assertTrue(!(XiaomiProto.parseWearPacket(dndPushOff) as XiaomiProto.IncomingCommand.WatchDndStateChanged).dndOn)
 
         val camSet = XiaomiProto.buildSetCameraRemote(true)
         val camResp = XiaomiProto.Writer()

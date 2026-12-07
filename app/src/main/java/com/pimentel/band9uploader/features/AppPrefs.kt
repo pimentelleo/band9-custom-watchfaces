@@ -139,5 +139,9 @@ class AppPrefs(context: Context) {
         get() = sp.getInt("daily_steps_goal", 8000).coerceIn(1000, 50000)
         set(v) = sp.edit().putInt("daily_steps_goal", v.coerceIn(1000, 50000)).apply()
 
+    var dndSyncEnabled: Boolean
+        get() = sp.getBoolean("dnd_sync_enabled", false)
+        set(v) = sp.edit().putBoolean("dnd_sync_enabled", v).apply()
+
     fun hasWeatherCity(): Boolean = weatherCity.isNotBlank() && (weatherLat != 0.0 || weatherLon != 0.0)
 }

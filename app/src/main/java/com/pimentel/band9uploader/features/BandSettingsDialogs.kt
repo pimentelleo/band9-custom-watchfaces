@@ -322,113 +322,6 @@ object BandSettingsDialogs {
     }
 
     // =========================================================================
-    // 3. Native Band Quiet Mode / DND (SYS_QUIET_MODE, independent!)
-    // =========================================================================
-    fun showQuietModeDialog(
-        activity: AppCompatActivity,
-        current: XiaomiProto.QuietModeConfig,
-        onSave: (XiaomiProto.QuietModeConfig) -> Unit,
-    ) {
-        val view = LayoutInflater.from(activity).inflate(R.layout.dialog_band_settings, null)
-        view.findViewById<ImageView>(R.id.ivBandDialogIcon).setImageResource(R.drawable.ic_ui_bell)
-        view.findViewById<TextView>(R.id.tvBandDialogKicker).text = "NÃO PERTURBE · NATIVO"
-        view.findViewById<TextView>(R.id.tvBandDialogTitle).text = "Não Perturbe na pulseira"
-        val tvHint = view.findViewById<TextView>(R.id.tvBandDialogHint)
-        tvHint.visibility = View.VISIBLE
-        tvHint.text = "Configura o modo Não Perturbe nativo da Band 9 Active (independente de levantar o pulso)."
-
-        val body = view.findViewById<LinearLayout>(R.id.containerBandDialogBody)
-        val btnCancel = view.findViewById<MaterialButton>(R.id.btnBandDialogCancel)
-        val btnSave = view.findViewById<MaterialButton>(R.id.btnBandDialogSave)
-
-        var mode = current.timingMode
-        var startH = current.startHour
-        var startM = current.startMin
-        var endH = current.endHour
-        var endM = current.endMin
-
-        body.addView(sectionLabel(activity, "MODO NÃO PERTURBE", topMarginDp = 0))
-        val cgMode = ChipGroup(activity).apply { isSingleSelection = true; isSelectionRequired = true }
-        val modeOptions = listOf(
-            XiaomiProto.TIMING_OFF to "Desligado",
-            XiaomiProto.TIMING_ALL_DAY_ON to "Sempre ativo",
-            XiaomiProto.TIMING_SCHEDULED to "Agendado",
-            XiaomiProto.TIMING_SMART_ON to "Inteligente (sono)",
-        )
-
-        val timeRow = LinearLayout(activity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(activity, 8) }
-        }
-        val btnStart = MaterialButton(activity, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-            text = "Início: ${fmtHm(startH, startM)}"
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            setOnClickListener {
-                ChronoDialogs.showTimePicker24h(activity, "Início do DND", startH, startM, "dnd_start") { h, m ->
-                    startH = h; startM = m; text = "Início: ${fmtHm(h, m)}"
-                }
-            }
-        }
-        val btnEnd = MaterialButton(activity, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-            text = "Fim: ${fmtHm(endH, endM)}"
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginStart = dp(activity, 8)
-            }
-            setOnClickListener {
-                ChronoDialogs.showTimePicker24h(activity, "Fim do DND", endH, endM, "dnd_end") { h, m ->
-                    endH = h; endM = m; text = "Fim: ${fmtHm(h, m)}"
-                }
-            }
-        }
-        timeRow.addView(btnStart)
-        timeRow.addView(btnEnd)
-
-        fun refreshTimeVisibility() {
-            timeRow.visibility = if (mode == XiaomiProto.TIMING_SCHEDULED) View.VISIBLE else View.GONE
-        }
-
-        for ((valCode, label) in modeOptions) {
-            val chip = Chip(activity).apply {
-                id = View.generateViewId()
-                text = label
-                isCheckable = true
-                isChecked = mode == valCode
-                setOnClickListener {
-                    mode = valCode
-                    refreshTimeVisibility()
-                }
-            }
-            cgMode.addView(chip)
-        }
-        body.addView(cgMode)
-        body.addView(timeRow)
-        refreshTimeVisibility()
-
-        val dialog = MaterialAlertDialogBuilder(activity, R.style.ThemeOverlay_Band9_Dialog)
-            .setView(view)
-            .create()
-        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-
-        btnCancel.setOnClickListener { dialog.dismiss() }
-        btnSave.setOnClickListener {
-            onSave(
-                XiaomiProto.QuietModeConfig(
-                    timingMode = mode,
-                    startHour = startH,
-                    startMin = startM,
-                    endHour = endH,
-                    endMin = endM,
-                )
-            )
-            dialog.dismiss()
-        }
-        dialog.show()
-    }
-
-    // =========================================================================
     // 4. Heart Rate & SpO2 Background Monitoring Pickers
     // =========================================================================
     fun showHeartRatePicker(
@@ -596,17 +489,6 @@ object BandSettingsDialogs {
             XiaomiProto.TIMING_SCHEDULED -> "Agendado ${fmtHm(cfg.startHour, cfg.startMin)}–${fmtHm(cfg.endHour, cfg.endMin)} · $sens"
             XiaomiProto.TIMING_OFF -> "Desligado"
             else -> "Modo #${cfg.timingMode} · $sens"
-        }
-    }
-
-    fun formatQuietSummary(cfg: XiaomiProto.QuietModeConfig?): String {
-        if (cfg == null) return "Toque em Ler para sincronizar o estado da pulseira"
-        return when (cfg.timingMode) {
-            XiaomiProto.TIMING_OFF -> "Desligado"
-            XiaomiProto.TIMING_ALL_DAY_ON -> "Sempre ativo"
-            XiaomiProto.TIMING_SCHEDULED -> "Agendado ${fmtHm(cfg.startHour, cfg.startMin)}–${fmtHm(cfg.endHour, cfg.endMin)}"
-            XiaomiProto.TIMING_SMART_ON -> "Inteligente (ativa ao dormir)"
-            else -> "Modo #${cfg.timingMode}"
         }
     }
 

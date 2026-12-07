@@ -974,46 +974,41 @@
                                 android:textSize="12sp" />
                         </LinearLayout>
 
-                        <!-- Não Perturbe nativo (independente) -->
-                        <LinearLayout
+                        <!-- Sincronizar Não Perturbe (Celular <-> Pulseira, igual ao Mi Fitness) -->
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/swBandDndSync"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="10dp"
+                            android:text="Sincronizar Não Perturbe com o celular"
+                            android:textColor="@color/text_primary"
+                            android:textSize="13sp" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
                             android:gravity="center_vertical"
                             android:orientation="horizontal">
 
-                            <LinearLayout
+                            <TextView
+                                android:id="@+id/tvBandDndSyncHint"
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:orientation="vertical">
-
-                                <TextView
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:text="Não Perturbe (DND na pulseira)"
-                                    android:textColor="@color/text_primary"
-                                    android:textSize="13.5sp"
-                                    android:textStyle="bold" />
-
-                                <TextView
-                                    android:id="@+id/tvBandDndSummary"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:text="Toque em Ler para sincronizar o estado da pulseira"
-                                    android:textColor="@color/text_secondary"
-                                    android:textSize="11.5sp" />
-                            </LinearLayout>
+                                android:text="Espelha o Não Perturbe do celular na pulseira (ative 'Sincronizar com o celular' em Não perturbe na Band)."
+                                android:textColor="@color/text_secondary"
+                                android:textSize="11sp" />
 
                             <com.google.android.material.button.MaterialButton
-                                android:id="@+id/btnEditBandDnd"
-                                style="@style/Widget.Band9.Button.Tonal"
+                                android:id="@+id/btnGrantDndPolicy"
+                                style="@style/Widget.Band9.Button.Outlined"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="8dp"
-                                android:minHeight="36dp"
-                                android:text="Ajustar"
-                                android:textSize="12sp" />
+                                android:minHeight="32dp"
+                                android:text="Permissão DND"
+                                android:textSize="11sp"
+                                android:visibility="gone" />
                         </LinearLayout>
 
                         <!-- Câmera remota nativa (HID) -->

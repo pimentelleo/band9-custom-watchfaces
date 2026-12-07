@@ -39,13 +39,15 @@ object XiaomiProto {
     const val SYS_SET_SYSTEM_TIME = 3
     const val SYS_HID_GET = 7
     const val SYS_HID_SET = 8
+    const val SYS_SYSTEM_SETTING_GET = 14
+    const val SYS_SYSTEM_SETTING_SET = 15
     const val SYS_FIND_PHONE = 17
-    const val SYS_QUIET_MODE_GET = 22
     const val SYS_QUIET_MODE_SET = 23
     const val SYS_WRIST_SCREEN_GET = 24
     const val SYS_WRIST_SCREEN_SET = 25
     const val SYS_DISPLAY_ITEMS_GET = 29
     const val SYS_DISPLAY_ITEMS_SET = 30
+    const val SYS_SYSTEM_SETTING_REPORT = 42
     const val SYS_SILENT_MODE_GET = 43
     const val SYS_SILENT_MODE_SET_PHONE = 44
     const val SYS_SILENT_MODE_SET_WATCH = 45
@@ -361,14 +363,6 @@ object XiaomiProto {
         val sensitivity: Int = WRIST_SENS_STANDARD,
     )
 
-    data class QuietModeConfig(
-        val timingMode: Int = TIMING_OFF,
-        val startHour: Int = 22,
-        val startMin: Int = 0,
-        val endHour: Int = 7,
-        val endMin: Int = 0,
-    )
-
     fun buildGetDisplayItems(): ByteArray = Writer()
         .writeVarint(1, TYPE_SYSTEM)
         .writeVarint(2, SYS_DISPLAY_ITEMS_GET)
@@ -419,28 +413,38 @@ object XiaomiProto {
         }
         .toByteArray()
 
-    fun buildGetQuietMode(): ByteArray = Writer()
+    /** Requests native DND sync_with_phone setting (type=2, sub=14, SystemSetting.Request{items=2}). */
+    fun buildGetDndSyncSetting(): ByteArray = Writer()
         .writeVarint(1, TYPE_SYSTEM)
-        .writeVarint(2, SYS_QUIET_MODE_GET)
+        .writeVarint(2, SYS_SYSTEM_SETTING_GET)
+        .writeMessage(4) { // System
+            writeMessage(34) { // system_setting_request
+                writeVarint(1, 2) // DNDMode item
+            }
+        }
         .toByteArray()
 
-    fun buildSetQuietMode(cfg: QuietModeConfig): ByteArray = Writer()
+    /** Enables or disables native "Sincronizar com o celular" DND sync flag on the Band (type=2, sub=15). */
+    fun buildSetDndSyncSetting(enabled: Boolean): ByteArray = Writer()
+        .writeVarint(1, TYPE_SYSTEM)
+        .writeVarint(2, SYS_SYSTEM_SETTING_SET)
+        .writeMessage(4) { // System
+            writeMessage(35) { // system_setting (SystemSetting)
+                writeMessage(2) { // dnd_mode (DNDMode)
+                    writeBool(1, enabled) // sync_with_phone
+                }
+            }
+        }
+        .toByteArray()
+
+    /** Pushes the phone's current DND ON/OFF state to the Band (type=2, sub=23, TimingSetting + timestamp). */
+    fun buildSyncPhoneDndState(dndOn: Boolean, epochSec: Long = System.currentTimeMillis() / 1000L): ByteArray = Writer()
         .writeVarint(1, TYPE_SYSTEM)
         .writeVarint(2, SYS_QUIET_MODE_SET)
         .writeMessage(4) { // System
             writeMessage(11) { // timing_setting (TimingSetting)
-                writeVarint(1, cfg.timingMode)
-                if (cfg.timingMode == TIMING_SCHEDULED) {
-                    writeMessage(2) { // start_time (Time)
-                        writeVarint(1, cfg.startHour.coerceIn(0, 23))
-                        writeVarint(2, cfg.startMin.coerceIn(0, 59))
-                    }
-                    writeMessage(3) { // end_time (Time)
-                        writeVarint(1, cfg.endHour.coerceIn(0, 23))
-                        writeVarint(2, cfg.endMin.coerceIn(0, 59))
-                    }
-                    writeVarint(4, 0x7F) // repeat_days = every day
-                }
+                writeVarint(1, if (dndOn) TIMING_ALL_DAY_ON else TIMING_OFF)
+                writeVarint(5, epochSec.coerceAtLeast(0L))
             }
         }
         .toByteArray()
@@ -1126,8 +1130,8 @@ object XiaomiProto {
         data class FindPhone(val start: Boolean) : IncomingCommand()
         data class DisplayItemsReply(val items: List<BandAppItem>) : IncomingCommand()
         data class WristScreenReply(val config: WristScreenConfig) : IncomingCommand()
-        data class QuietModeReply(val config: QuietModeConfig, val rawHex: String = "") : IncomingCommand()
-        data class QuietModeSetAck(val errorCode: Int, val rawHex: String = "") : IncomingCommand()
+        data class DndSyncStateReply(val enabled: Boolean) : IncomingCommand()
+        data class WatchDndStateChanged(val dndOn: Boolean) : IncomingCommand()
         data class CameraRemoteReply(val enabled: Boolean) : IncomingCommand()
         data object WatchSilentModeRequest : IncomingCommand()
         data class WatchSilentModeSet(val muted: Boolean) : IncomingCommand()
@@ -1208,13 +1212,7 @@ object XiaomiProto {
 
             TYPE_SYSTEM -> {
                 if (subtype == SYS_SILENT_MODE_GET) return IncomingCommand.WatchSilentModeRequest
-                val sysBytes = top.firstBytes(4)
-                if (sysBytes == null) {
-                    if (subtype == SYS_QUIET_MODE_SET) {
-                        return IncomingCommand.QuietModeSetAck(errorCode = topErr ?: 0, rawHex = "")
-                    }
-                    return IncomingCommand.Unknown(type, subtype, topErr)
-                }
+                val sysBytes = top.firstBytes(4) ?: return IncomingCommand.Unknown(type, subtype, topErr)
                 val sys = parseFields(sysBytes)
                 when (subtype) {
                     SYS_GET_DEVICE_STATUS -> {
@@ -1277,26 +1275,16 @@ object XiaomiProto {
                             )
                         )
                     }
-                    SYS_QUIET_MODE_GET -> {
-                        val hex = sysBytes.joinToString("") { "%02x".format(it) }
-                        val qmBytes = sys.firstBytes(11) ?: return IncomingCommand.Unknown(type, subtype, topErr)
-                        val qm = parseFields(qmBytes)
-                        val st = qm.firstBytes(2)?.let { parseFields(it) }
-                        val en = qm.firstBytes(3)?.let { parseFields(it) }
-                        return IncomingCommand.QuietModeReply(
-                            config = QuietModeConfig(
-                                timingMode = qm.firstVarint(1, TIMING_OFF),
-                                startHour = st?.firstVarint(1, 22) ?: 22,
-                                startMin = st?.firstVarint(2, 0) ?: 0,
-                                endHour = en?.firstVarint(1, 7) ?: 7,
-                                endMin = en?.firstVarint(2, 0) ?: 0,
-                            ),
-                            rawHex = hex,
-                        )
+                    SYS_SYSTEM_SETTING_GET, SYS_SYSTEM_SETTING_REPORT -> {
+                        val ssBytes = sys.firstBytes(35) ?: return IncomingCommand.Unknown(type, subtype, topErr)
+                        val dndBytes = parseFields(ssBytes).firstBytes(2) ?: return IncomingCommand.Unknown(type, subtype, topErr)
+                        val syncOn = parseFields(dndBytes).firstVarint(1, 0) != 0
+                        return IncomingCommand.DndSyncStateReply(enabled = syncOn)
                     }
                     SYS_QUIET_MODE_SET -> {
-                        val hex = sysBytes.joinToString("") { "%02x".format(it) }
-                        return IncomingCommand.QuietModeSetAck(errorCode = topErr ?: 0, rawHex = hex)
+                        val qmBytes = sys.firstBytes(11) ?: return IncomingCommand.Unknown(type, subtype, topErr)
+                        val mode = parseFields(qmBytes).firstVarint(1, TIMING_OFF)
+                        return IncomingCommand.WatchDndStateChanged(dndOn = mode == TIMING_ALL_DAY_ON)
                     }
                     SYS_HID_GET -> {
                         val hidBytes = sys.firstBytes(15) ?: return IncomingCommand.Unknown(type, subtype, topErr)

@@ -118,8 +118,9 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
     private lateinit var btnEditBandMenu: MaterialButton
     private lateinit var tvBandWristSummary: TextView
     private lateinit var btnEditBandWrist: MaterialButton
-    private lateinit var tvBandDndSummary: TextView
-    private lateinit var btnEditBandDnd: MaterialButton
+    private lateinit var swBandDndSync: MaterialSwitch
+    private lateinit var tvBandDndSyncHint: TextView
+    private lateinit var btnGrantDndPolicy: MaterialButton
     private lateinit var swBandCameraRemote: MaterialSwitch
     private lateinit var tvBandCameraHint: TextView
     private lateinit var btnPairCameraHid: MaterialButton
@@ -377,8 +378,9 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         btnEditBandMenu = findViewById(R.id.btnEditBandMenu)
         tvBandWristSummary = findViewById(R.id.tvBandWristSummary)
         btnEditBandWrist = findViewById(R.id.btnEditBandWrist)
-        tvBandDndSummary = findViewById(R.id.tvBandDndSummary)
-        btnEditBandDnd = findViewById(R.id.btnEditBandDnd)
+        swBandDndSync = findViewById(R.id.swBandDndSync)
+        tvBandDndSyncHint = findViewById(R.id.tvBandDndSyncHint)
+        btnGrantDndPolicy = findViewById(R.id.btnGrantDndPolicy)
         swBandCameraRemote = findViewById(R.id.swBandCameraRemote)
         tvBandCameraHint = findViewById(R.id.tvBandCameraHint)
         btnPairCameraHid = findViewById(R.id.btnPairCameraHid)
@@ -622,12 +624,21 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
                 toast("Levantar pulso salvo na pulseira ✓")
             }
         }
-        btnEditBandDnd.setOnClickListener {
-            val svc = service ?: return@setOnClickListener
-            val cur = svc.quietModeConfig ?: XiaomiProto.QuietModeConfig()
-            com.pimentel.band9uploader.features.BandSettingsDialogs.showQuietModeDialog(this, cur) { updated ->
-                svc.bleClient.setQuietMode(updated)
-                toast("Não Perturbe salvo na pulseira ✓")
+        swBandDndSync.setOnCheckedChangeListener { _, checked ->
+            if (hydratingBandSwitches) return@setOnCheckedChangeListener
+            val svc = service
+            if (svc != null) {
+                svc.setDndSyncPreference(checked)
+            } else {
+                prefs.dndSyncEnabled = checked
+            }
+            renderBandNativeSettings(service)
+        }
+        btnGrantDndPolicy.setOnClickListener {
+            try {
+                startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+            } catch (_: Exception) {
+                toast("Abra Configurações > Acesso a Não Perturbe e libere o Band 9 Companion.")
             }
         }
         swBandCameraRemote.setOnCheckedChangeListener { _, checked ->
@@ -1224,7 +1235,6 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         btnRefreshBandSettings.isEnabled = ready
         btnEditBandMenu.isEnabled = ready
         btnEditBandWrist.isEnabled = ready
-        btnEditBandDnd.isEnabled = ready
         swBandCameraRemote.isEnabled = ready
         btnPairCameraHid.isEnabled = ready
         btnEditBandHr.isEnabled = ready
@@ -1311,19 +1321,29 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
             "$mainCount principais · $moreCount em Mais · $hiddenCount ocultos"
         }
         tvBandWristSummary.text = com.pimentel.band9uploader.features.BandSettingsDialogs.formatWristSummary(s?.wristScreenConfig)
-        tvBandDndSummary.text = com.pimentel.band9uploader.features.BandSettingsDialogs.formatQuietSummary(s?.quietModeConfig)
         tvBandStepsGoalSummary.text = com.pimentel.band9uploader.features.BandSettingsDialogs.formatStepsGoalSummary(prefs.dailyStepsGoal)
         tvBandHrSummary.text = com.pimentel.band9uploader.features.BandSettingsDialogs.formatHrSummary(s?.heartRateConfig)
         tvBandSpo2Summary.text = com.pimentel.band9uploader.features.BandSettingsDialogs.formatSpo2Summary(s?.spo2Config)
 
         hydratingBandSwitches = true
         try {
+            swBandDndSync.isChecked = prefs.dndSyncEnabled
             s?.cameraRemoteEnabled?.let { swBandCameraRemote.isChecked = it }
             s?.stressConfig?.let { swBandStress.isChecked = it.enabled }
             s?.standingReminderConfig?.let { swBandStanding.isChecked = it.enabled }
         } finally {
             hydratingBandSwitches = false
         }
+
+        val nm = getSystemService(android.app.NotificationManager::class.java)
+        val phoneDndOn = nm != null && nm.currentInterruptionFilter != android.app.NotificationManager.INTERRUPTION_FILTER_ALL
+        val policyOk = nm?.isNotificationPolicyAccessGranted == true
+        tvBandDndSyncHint.text = when {
+            !prefs.dndSyncEnabled -> "Espelha o Não Perturbe do celular na pulseira (ative 'Sincronizar com o celular' na Band)."
+            policyOk -> "✓ Bidirecional ativo · Celular agora: ${if (phoneDndOn) "Não Perturbe LIGADO" else "Normal"}."
+            else -> "Celular -> Pulseira ativo (${if (phoneDndOn) "DND LIGADO" else "Normal"}). Libere 'Permissão DND' para pulseira -> celular."
+        }
+        btnGrantDndPolicy.visibility = if (prefs.dndSyncEnabled && !policyOk) View.VISIBLE else View.GONE
 
         val camEnabled = s?.cameraRemoteEnabled == true
         val bonded = s?.bleClient?.currentBondState() == android.bluetooth.BluetoothDevice.BOND_BONDED

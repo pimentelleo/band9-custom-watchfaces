@@ -58,7 +58,8 @@ class Band9BleClient(
         fun onAlarmsUpdated(alarms: List<XiaomiProto.BandAlarm>, maxAlarms: Int)
         fun onDisplayItemsUpdated(items: List<XiaomiProto.BandAppItem>)
         fun onWristScreenUpdated(config: XiaomiProto.WristScreenConfig)
-        fun onQuietModeUpdated(config: XiaomiProto.QuietModeConfig)
+        fun onDndSyncSettingUpdated(enabled: Boolean)
+        fun onWatchDndStateChanged(dndOn: Boolean)
         fun onCameraRemoteUpdated(enabled: Boolean)
         fun onHeartRateConfigUpdated(config: XiaomiProto.HeartRateConfig)
         fun onSpo2ConfigUpdated(config: XiaomiProto.Spo2Config)
@@ -603,7 +604,7 @@ class Band9BleClient(
     fun requestBandSettings() = sendIfReady(null) {
         sendEncryptedProto(XiaomiProto.buildGetDisplayItems())
         sendEncryptedProto(XiaomiProto.buildGetWristScreen())
-        sendEncryptedProto(XiaomiProto.buildGetQuietMode())
+        sendEncryptedProto(XiaomiProto.buildGetDndSyncSetting())
         sendEncryptedProto(XiaomiProto.buildGetCameraRemote())
         sendEncryptedProto(XiaomiProto.buildGetHeartRateConfig())
         sendEncryptedProto(XiaomiProto.buildGetSpo2Config())
@@ -623,10 +624,19 @@ class Band9BleClient(
             bleHandler.postDelayed({ if (isAuthenticated) sendEncryptedProto(XiaomiProto.buildGetWristScreen()) }, 500L)
         }
 
-    fun setQuietMode(cfg: XiaomiProto.QuietModeConfig) =
-        sendIfReady("Salvando Não Perturbe nativo na pulseira...") {
-            sendEncryptedProto(XiaomiProto.buildSetQuietMode(cfg))
-            bleHandler.postDelayed({ if (isAuthenticated) sendEncryptedProto(XiaomiProto.buildGetQuietMode()) }, 500L)
+    fun setDndSyncEnabled(enabled: Boolean, currentPhoneDndOn: Boolean) =
+        sendIfReady(if (enabled) "Ativando sincronização de DND com o celular..." else "Desativando sincronização de DND com o celular...") {
+            sendEncryptedProto(XiaomiProto.buildSetDndSyncSetting(enabled))
+            if (enabled) {
+                bleHandler.postDelayed({
+                    if (isAuthenticated) sendEncryptedProto(XiaomiProto.buildSyncPhoneDndState(currentPhoneDndOn))
+                }, 250L)
+            }
+        }
+
+    fun syncPhoneDndToBand(dndOn: Boolean) =
+        sendIfReady(if (dndOn) "Sincronizando DND: ATIVADO na pulseira" else "Sincronizando DND: DESATIVADO na pulseira") {
+            sendEncryptedProto(XiaomiProto.buildSyncPhoneDndState(dndOn))
         }
 
     fun setCameraRemote(enabled: Boolean) =
@@ -1169,13 +1179,14 @@ class Band9BleClient(
                 mainHandler.post { listener.onWristScreenUpdated(cmd.config) }
             }
 
-            is XiaomiProto.IncomingCommand.QuietModeReply -> {
-                log("DND lido da pulseira: mode=${cmd.config.timingMode} (${cmd.config.startHour}:${"%02d".format(cmd.config.startMin)}-${cmd.config.endHour}:${"%02d".format(cmd.config.endMin)}) [raw=${cmd.rawHex}]")
-                mainHandler.post { listener.onQuietModeUpdated(cmd.config) }
+            is XiaomiProto.IncomingCommand.DndSyncStateReply -> {
+                log("Sincronização DND reportada pela pulseira: ${if (cmd.enabled) "ATIVA" else "DESATIVADA"}")
+                mainHandler.post { listener.onDndSyncSettingUpdated(cmd.enabled) }
             }
 
-            is XiaomiProto.IncomingCommand.QuietModeSetAck -> {
-                log("DND SET resposta da pulseira: err=${cmd.errorCode} [raw=${cmd.rawHex}]")
+            is XiaomiProto.IncomingCommand.WatchDndStateChanged -> {
+                log(if (cmd.dndOn) "Pulseira ativou Não Perturbe." else "Pulseira desativou Não Perturbe.")
+                mainHandler.post { listener.onWatchDndStateChanged(cmd.dndOn) }
             }
 
             is XiaomiProto.IncomingCommand.CameraRemoteReply -> {

@@ -138,7 +138,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
         private set
     var wristScreenConfig: XiaomiProto.WristScreenConfig? = null
         private set
-    var quietModeConfig: XiaomiProto.QuietModeConfig? = null
+    var bandReportedDndSync: Boolean? = null
         private set
     var cameraRemoteEnabled: Boolean? = null
         private set
@@ -162,6 +162,78 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
     private var lastWeatherBlePushMs = 0L
     private var expectingManualConnect = false
     private var receiversRegistered = false
+    private var dndReceiverRegistered = false
+    private var lastSyncedPhoneDnd: Boolean? = null
+    private var lastWatchTriggeredDndMs = 0L
+
+    private val dndReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action != NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED) return
+            if (!prefs.dndSyncEnabled || !bleClient.isAuthenticated) return
+            val phoneDnd = isPhoneInDnd()
+            if (System.currentTimeMillis() - lastWatchTriggeredDndMs < 1_500L) {
+                lastSyncedPhoneDnd = phoneDnd
+                notifyUiState()
+                return
+            }
+            if (lastSyncedPhoneDnd != phoneDnd) {
+                lastSyncedPhoneDnd = phoneDnd
+                bleClient.syncPhoneDndToBand(phoneDnd)
+            }
+            notifyUiState()
+        }
+    }
+
+    fun isPhoneInDnd(): Boolean {
+        val nm = getSystemService(NotificationManager::class.java) ?: return false
+        return nm.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL
+    }
+
+    fun hasDndPolicyAccess(): Boolean {
+        val nm = getSystemService(NotificationManager::class.java) ?: return false
+        return nm.isNotificationPolicyAccessGranted
+    }
+
+    private fun startDndObserverIfNeeded() {
+        if (!prefs.dndSyncEnabled || !bleClient.isAuthenticated) {
+            stopDndObserver()
+            return
+        }
+        if (!dndReceiverRegistered) {
+            ContextCompat.registerReceiver(
+                this,
+                dndReceiver,
+                IntentFilter(NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED),
+                ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+            dndReceiverRegistered = true
+        }
+    }
+
+    private fun stopDndObserver() {
+        if (!dndReceiverRegistered) return
+        try {
+            unregisterReceiver(dndReceiver)
+        } catch (_: Exception) {
+        }
+        dndReceiverRegistered = false
+        lastSyncedPhoneDnd = null
+    }
+
+    fun setDndSyncPreference(enabled: Boolean) {
+        prefs.dndSyncEnabled = enabled
+        if (bleClient.isAuthenticated) {
+            val phoneDnd = isPhoneInDnd()
+            if (enabled) {
+                startDndObserverIfNeeded()
+                lastSyncedPhoneDnd = phoneDnd
+            } else {
+                stopDndObserver()
+            }
+            bleClient.setDndSyncEnabled(enabled, phoneDnd)
+        }
+        notifyUiState()
+    }
 
     private val systemReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -383,6 +455,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
         mediaBridge.stop()
         callMonitor.stop()
         calendarSyncManager.stop()
+        stopDndObserver()
         if (receiversRegistered) {
             try {
                 unregisterReceiver(systemReceiver)
@@ -424,6 +497,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
         mediaBridge.stop()
         callMonitor.stop()
         calendarSyncManager.stop()
+        stopDndObserver()
         bleClient.disconnect()
         stopForeground(STOP_FOREGROUND_REMOVE)
     }
@@ -481,6 +555,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
 
     fun forwardNotification(uid: Int, packageName: String, appName: String, title: String, body: String, whenMs: Long, key: String?) {
         if (!prefs.notificationsEnabled || !bleClient.isAuthenticated) return
+        if (prefs.dndSyncEnabled && isPhoneInDnd()) return
         bleClient.sendNotification(uid, packageName, appName, title, body, whenMs, key)
     }
 
@@ -591,12 +666,18 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
             if (prefs.musicEnabled) mediaBridge.start()
             if (prefs.callsEnabled) callMonitor.start()
             if (prefs.calendarEnabled) calendarSyncManager.start()
+            if (prefs.dndSyncEnabled) startDndObserverIfNeeded()
             // Single clean post-auth sync burst (event-driven, zero polling!)
             bleClient.syncTime()
             bleClient.requestBatteryAndInfo()
             bleClient.requestBasicFitness()
             bleClient.requestAlarms()
             bleClient.requestBandSettings()
+            if (prefs.dndSyncEnabled) {
+                val phoneDnd = isPhoneInDnd()
+                lastSyncedPhoneDnd = phoneDnd
+                bleClient.setDndSyncEnabled(true, phoneDnd)
+            }
             bleClient.requestWatchfaceList()
             if (prefs.musicEnabled) mediaBridge.emitCurrent(force = true)
             if (prefs.weatherEnabled && (prefs.hasWeatherCity() || prefs.weatherAutoLocation)) {
@@ -613,6 +694,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
             mediaBridge.stop()
             callMonitor.stop()
             calendarSyncManager.stop()
+            stopDndObserver()
             if (state == Band9BleClient.State.DISCONNECTED && detail.contains("Auth Key", ignoreCase = true)) {
                 prefs.wantConnected = false
             }
@@ -657,9 +739,30 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
         notifyUiState()
     }
 
-    override fun onQuietModeUpdated(config: XiaomiProto.QuietModeConfig) {
-        quietModeConfig = config
+    override fun onDndSyncSettingUpdated(enabled: Boolean) {
+        bandReportedDndSync = enabled
         notifyUiState()
+    }
+
+    override fun onWatchDndStateChanged(dndOn: Boolean) {
+        if (!prefs.dndSyncEnabled) return
+        val nm = getSystemService(NotificationManager::class.java) ?: return
+        if (!nm.isNotificationPolicyAccessGranted) {
+            onLog("DND da pulseira mudou — conceda 'Permissão DND' para espelhar no celular.")
+            return
+        }
+        try {
+            lastWatchTriggeredDndMs = System.currentTimeMillis()
+            lastSyncedPhoneDnd = dndOn
+            nm.setInterruptionFilter(
+                if (dndOn) NotificationManager.INTERRUPTION_FILTER_PRIORITY
+                else NotificationManager.INTERRUPTION_FILTER_ALL
+            )
+            onLog(if (dndOn) "DND sincronizado: Não Perturbe ATIVADO no celular ✓" else "DND sincronizado: Não Perturbe DESATIVADO no celular ✓")
+            notifyUiState()
+        } catch (e: SecurityException) {
+            onLog("Aviso DND celular: ${e.message}")
+        }
     }
 
     override fun onCameraRemoteUpdated(enabled: Boolean) {
