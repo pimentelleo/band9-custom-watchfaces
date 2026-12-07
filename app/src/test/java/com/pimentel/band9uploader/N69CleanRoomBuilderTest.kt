@@ -172,6 +172,99 @@ class N69CleanRoomBuilderTest {
     }
 
     @Test
+    fun photoLayoutConfigStaysInBoundsAcrossAllPresetsAndExtremeSliderPositions() {
+        val engineTemplate = loadEngineAsset()
+        val cases = listOf(
+            com.pimentel.band9uploader.n69.PhotoLayoutConfig.forPreset(com.pimentel.band9uploader.n69.PhotoLayoutConfig.Preset.BOTTOM),
+            com.pimentel.band9uploader.n69.PhotoLayoutConfig.forPreset(com.pimentel.band9uploader.n69.PhotoLayoutConfig.Preset.TOP),
+            com.pimentel.band9uploader.n69.PhotoLayoutConfig.forPreset(com.pimentel.band9uploader.n69.PhotoLayoutConfig.Preset.EDITORIAL),
+            com.pimentel.band9uploader.n69.PhotoLayoutConfig.forPreset(com.pimentel.band9uploader.n69.PhotoLayoutConfig.Preset.CENTER),
+            // Extreme upper-right / lower-left sliders + all widgets enabled (including % and KCAL)
+            com.pimentel.band9uploader.n69.PhotoLayoutConfig(
+                clockStyle = com.pimentel.band9uploader.n69.PhotoLayoutConfig.ClockStyle.STACKED_XXL,
+                clockX = 999, clockY = 999,
+                showDate = true, showWday = true, dateX = 999, dateY = 999,
+                showBattery = true, showBattPercent = true, battX = 999, battY = 0,
+                showSteps = true, showKcal = true, stepsX = 999, stepsY = 999,
+                inkStyle = com.pimentel.band9uploader.n69.PhotoLayoutConfig.InkStyle.DARK,
+                scrimStyle = com.pimentel.band9uploader.n69.PhotoLayoutConfig.ScrimStyle.CARD,
+            ),
+            // Minimal clock-only photo (hide date, wday, battery, steps)
+            com.pimentel.band9uploader.n69.PhotoLayoutConfig(
+                clockStyle = com.pimentel.band9uploader.n69.PhotoLayoutConfig.ClockStyle.HORIZONTAL,
+                clockX = -50, clockY = -50,
+                showDate = false, showWday = false,
+                showBattery = false, showSteps = false,
+                inkStyle = com.pimentel.band9uploader.n69.PhotoLayoutConfig.InkStyle.THEME,
+                scrimStyle = com.pimentel.band9uploader.n69.PhotoLayoutConfig.ScrimStyle.NONE,
+            ),
+        )
+
+        cases.forEachIndexed { idx, pl ->
+            val spec = pl.toLayoutSpec()
+            for (i in 0 until 4) {
+                assertTrue("case $idx time[$i] x out of bounds", spec.timeX[i] in 0..(172 - spec.timeW))
+                assertTrue("case $idx time[$i] y out of bounds", spec.timeY[i] in 0..(320 - spec.timeH))
+            }
+            if (pl.showDate) {
+                for (i in 0 until 4) {
+                    assertTrue("case $idx date[$i] x out of bounds", spec.dateX[i] in 0..(172 - 9))
+                    assertTrue("case $idx date[$i] y out of bounds", spec.dateYArr[i] in 0..(320 - 14))
+                }
+            }
+            if (pl.showWday) {
+                assertTrue("case $idx wday x out of bounds", spec.wdaySpriteX in 0..(172 - 38))
+                assertTrue("case $idx wday y out of bounds", spec.wdaySpriteY in 0..(320 - 14))
+            }
+            if (pl.showBattery) {
+                assertTrue("case $idx battIcon x out of bounds", spec.battIconX in 0..(172 - 24))
+                assertTrue("case $idx battIcon y out of bounds", spec.battIconY in 0..(320 - 14))
+                if (pl.showBattPercent) {
+                    assertTrue("case $idx battPct x out of bounds", spec.battX[2] + 13 <= 164)
+                }
+            } else {
+                assertEquals(0, spec.warnW)
+                assertEquals(0, spec.warnH)
+            }
+            if (pl.showSteps) {
+                assertTrue("case $idx steps x out of bounds", spec.stepsX in 0..(172 - 60))
+                assertTrue("case $idx steps y out of bounds", spec.stepsY in 0..(320 - 48))
+            }
+
+            // Build an actual clean-room N69 binary for this custom photo layout
+            val bin = N69CleanRoomBuilder.buildFromEncodedSprites(
+                engineTemplate = engineTemplate,
+                sprites = makeEncodedSprites(spec.timeW, spec.timeH),
+                faceId = 92 + idx,
+                displayTitle = "Foto Custom $idx",
+                inkArgb = pl.resolveColors(WatchfaceThemes.ThemeStyle.CHRONO_ATELIER.palettes.first()).accent,
+                layoutSpec = spec,
+                wdayMode = if (pl.showWday) WatchfaceThemes.WdayMode.PTBR_SPRITE else WatchfaceThemes.WdayMode.OFF,
+                barMode = WatchfaceThemes.BarMode.OFF,
+                animMode = 0,
+                blinkColon = false,
+                dateDmy = true,
+                hideSteps = !pl.showSteps,
+                hideKcal = !(pl.showSteps && pl.showKcal),
+                hideDate = !pl.showDate,
+                hideLeadingZeros = true,
+                hideBattNum = !pl.showBattery || !pl.showBattPercent,
+                hideBattIcon = !pl.showBattery,
+            )
+            val parsed = N69Watchface.parse("photo_$idx.bin", bin)
+            assertEquals(N69Watchface.Format.N69_CDAB3412, parsed.format)
+            if (!pl.showDate && !pl.showBattery && !pl.showSteps) {
+                val bb = ByteBuffer.wrap(bin).order(ByteOrder.LITTLE_ENDIAN)
+                val appSo = bin.copyOfRange(bb.getInt(0x104), bb.getInt(0x104) + bb.getInt(0x108))
+                val cfgOff = findU32(appSo, 0x39424657)
+                // HIDE_STEPS(2)|HIDE_KCAL(4)|DATE_DMY(8)|HIDE_LZ(16)|HIDE_DATE(32)|HIDE_BATT_NUM(64)|HIDE_BATT_ICON(128) = 0xFE
+                assertEquals(0xFE, appSo[cfgOff + 0x8B].toInt() and 0xFF)
+                assertEquals(0, appSo[cfgOff + 0x8C].toInt() and 0xFF) // WDAY_OFF
+            }
+        }
+    }
+
+    @Test
     fun all39ThemesHaveBespokeInBoundsLayoutSpecsAndBuildValidN69() {
         val engineTemplate = loadEngineAsset()
         val themes = WatchfaceThemes.ThemeStyle.values()

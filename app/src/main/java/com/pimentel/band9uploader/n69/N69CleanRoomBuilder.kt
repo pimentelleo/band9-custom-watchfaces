@@ -132,8 +132,10 @@ object N69CleanRoomBuilder {
             dateDmy = dateDmy,
             hideSteps = pack.hideSteps,
             hideKcal = pack.hideKcal,
+            hideDate = pack.hideDate,
             hideLeadingZeros = pack.hideLeadingZeros,
             hideBattNum = pack.hideBattNum,
+            hideBattIcon = pack.hideBattIcon,
             stepsGoal = stepsGoal,
         )
     }

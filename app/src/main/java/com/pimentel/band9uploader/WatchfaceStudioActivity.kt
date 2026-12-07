@@ -5,7 +5,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.ImageDecoder
+import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
@@ -35,10 +38,12 @@ import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.progressindicator.LinearProgressIndicator
+import com.google.android.material.slider.Slider
 import com.google.android.material.textfield.TextInputEditText
 import com.pimentel.band9uploader.features.AppPrefs
 import com.pimentel.band9uploader.features.ConfigBackup
 import com.pimentel.band9uploader.n69.N69CleanRoomBuilder
+import com.pimentel.band9uploader.n69.PhotoLayoutConfig
 import com.pimentel.band9uploader.n69.RetroLcdGenerator
 import com.pimentel.band9uploader.n69.WatchfaceThemes
 import com.pimentel.band9uploader.protocol.Band9BleClient
@@ -106,6 +111,40 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
     private lateinit var tvStudioColorsHeading: TextView
     private lateinit var chipGroupPresets: ChipGroup
 
+    private lateinit var cardStudioPhotoEditor: View
+    private lateinit var cardStudioBehavior: View
+    private lateinit var cardStudioText: View
+    private lateinit var chipGroupPhotoPresets: ChipGroup
+    private lateinit var chipGroupPhotoClockStyle: ChipGroup
+    private lateinit var chipGroupPhotoInk: ChipGroup
+    private lateinit var chipGroupPhotoScrim: ChipGroup
+    private lateinit var tvPhotoClockYVal: TextView
+    private lateinit var sliderPhotoClockY: Slider
+    private lateinit var tvPhotoClockXVal: TextView
+    private lateinit var sliderPhotoClockX: Slider
+    private lateinit var swPhotoDate: MaterialSwitch
+    private lateinit var swPhotoWday: MaterialSwitch
+    private lateinit var boxPhotoDateSliders: View
+    private lateinit var tvPhotoDateYVal: TextView
+    private lateinit var sliderPhotoDateY: Slider
+    private lateinit var tvPhotoDateXVal: TextView
+    private lateinit var sliderPhotoDateX: Slider
+    private lateinit var swPhotoBatt: MaterialSwitch
+    private lateinit var swPhotoBattPct: MaterialSwitch
+    private lateinit var boxPhotoBattSliders: View
+    private lateinit var tvPhotoBattYVal: TextView
+    private lateinit var sliderPhotoBattY: Slider
+    private lateinit var tvPhotoBattXVal: TextView
+    private lateinit var sliderPhotoBattX: Slider
+    private lateinit var swPhotoSteps: MaterialSwitch
+    private lateinit var swPhotoKcal: MaterialSwitch
+    private lateinit var boxPhotoStepsSliders: View
+    private lateinit var tvPhotoStepsYVal: TextView
+    private lateinit var sliderPhotoStepsY: Slider
+    private lateinit var boxPhotoStepsX: View
+    private lateinit var tvPhotoStepsXVal: TextView
+    private lateinit var sliderPhotoStepsX: Slider
+
     private lateinit var swStudioLiveArm: MaterialSwitch
     private lateinit var swStudioAnim: MaterialSwitch
     private lateinit var swStudioStepsKcal: MaterialSwitch
@@ -127,7 +166,9 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
     private var userEditedTitle = false
     private var userEditedSubtitle = false
     private var programmaticTextUpdate = false
+    private var hydratingPhotoControls = false
     private var customPhoto: Bitmap? = null
+    private var photoLayout = PhotoLayoutConfig()
     private var lastPack: RetroLcdGenerator.GeneratedPack? = null
     private var pendingExportBytes: ByteArray? = null
 
@@ -189,8 +230,10 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         applyEdgeToEdgeInsets()
         setupGallery()
         setupCategoryChips()
+        setupPhotoEditorControls()
         setupListeners()
         updateEngineBadge()
+        tabStudioThemes.text = "Temas (${WatchfaceThemes.ThemeStyle.entries.size})"
         selectTab(0)
         selectTheme(selectedTheme, resetPalette = true)
 
@@ -262,6 +305,40 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         tvStudioEmptyFavs = findViewById(R.id.tvStudioEmptyFavs)
         tvStudioColorsHeading = findViewById(R.id.tvStudioColorsHeading)
         chipGroupPresets = findViewById(R.id.chipGroupPresets)
+
+        cardStudioPhotoEditor = findViewById(R.id.cardStudioPhotoEditor)
+        cardStudioBehavior = findViewById(R.id.cardStudioBehavior)
+        cardStudioText = findViewById(R.id.cardStudioText)
+        chipGroupPhotoPresets = findViewById(R.id.chipGroupPhotoPresets)
+        chipGroupPhotoClockStyle = findViewById(R.id.chipGroupPhotoClockStyle)
+        chipGroupPhotoInk = findViewById(R.id.chipGroupPhotoInk)
+        chipGroupPhotoScrim = findViewById(R.id.chipGroupPhotoScrim)
+        tvPhotoClockYVal = findViewById(R.id.tvPhotoClockYVal)
+        sliderPhotoClockY = findViewById(R.id.sliderPhotoClockY)
+        tvPhotoClockXVal = findViewById(R.id.tvPhotoClockXVal)
+        sliderPhotoClockX = findViewById(R.id.sliderPhotoClockX)
+        swPhotoDate = findViewById(R.id.swPhotoDate)
+        swPhotoWday = findViewById(R.id.swPhotoWday)
+        boxPhotoDateSliders = findViewById(R.id.boxPhotoDateSliders)
+        tvPhotoDateYVal = findViewById(R.id.tvPhotoDateYVal)
+        sliderPhotoDateY = findViewById(R.id.sliderPhotoDateY)
+        tvPhotoDateXVal = findViewById(R.id.tvPhotoDateXVal)
+        sliderPhotoDateX = findViewById(R.id.sliderPhotoDateX)
+        swPhotoBatt = findViewById(R.id.swPhotoBatt)
+        swPhotoBattPct = findViewById(R.id.swPhotoBattPct)
+        boxPhotoBattSliders = findViewById(R.id.boxPhotoBattSliders)
+        tvPhotoBattYVal = findViewById(R.id.tvPhotoBattYVal)
+        sliderPhotoBattY = findViewById(R.id.sliderPhotoBattY)
+        tvPhotoBattXVal = findViewById(R.id.tvPhotoBattXVal)
+        sliderPhotoBattX = findViewById(R.id.sliderPhotoBattX)
+        swPhotoSteps = findViewById(R.id.swPhotoSteps)
+        swPhotoKcal = findViewById(R.id.swPhotoKcal)
+        boxPhotoStepsSliders = findViewById(R.id.boxPhotoStepsSliders)
+        tvPhotoStepsYVal = findViewById(R.id.tvPhotoStepsYVal)
+        sliderPhotoStepsY = findViewById(R.id.sliderPhotoStepsY)
+        boxPhotoStepsX = findViewById(R.id.boxPhotoStepsX)
+        tvPhotoStepsXVal = findViewById(R.id.tvPhotoStepsXVal)
+        sliderPhotoStepsX = findViewById(R.id.sliderPhotoStepsX)
 
         swStudioLiveArm = findViewById(R.id.swStudioLiveArm)
         swStudioAnim = findViewById(R.id.swStudioAnim)
@@ -415,6 +492,10 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
                 isChecked = pal.id == selectedPalette.id
                 setOnClickListener {
                     selectedPalette = pal
+                    if (customPhoto != null && photoLayout.inkStyle != PhotoLayoutConfig.InkStyle.THEME) {
+                        photoLayout = photoLayout.copy(inkStyle = PhotoLayoutConfig.InkStyle.THEME)
+                        hydratePhotoEditorControls()
+                    }
                     renderLivePreview()
                 }
             }
@@ -434,10 +515,8 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         btnStudioClearPhoto.setOnClickListener {
             customPhoto = null
             btnStudioClearPhoto.visibility = View.GONE
-            swStudioStepsKcal.isEnabled = true
-            swStudioLiveArm.visibility = if (selectedTheme.isCasioChronoStyle) View.VISIBLE else View.GONE
-            swStudioAnim.visibility = if (selectedTheme.animMode != 0) View.VISIBLE else View.GONE
-            renderLivePreview()
+            syncPhotoEditorVisibility()
+            selectTheme(selectedTheme, resetPalette = false)
         }
 
         swStudioLiveArm.setOnCheckedChangeListener { _, _ -> if (!programmaticTextUpdate) renderLivePreview() }
@@ -472,16 +551,285 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
 
     private fun loadPhotoFromUri(uri: Uri) {
         try {
-            val bmp = contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
-                ?: error("Imagem inválida.")
-            customPhoto = bmp
+            val source = ImageDecoder.createSource(contentResolver, uri)
+            val decoded = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                val w = info.size.width.coerceAtLeast(1)
+                val h = info.size.height.coerceAtLeast(1)
+                val scale = maxOf(172f / w, 320f / h)
+                val tw = (w * scale).toInt().coerceAtLeast(172)
+                val th = (h * scale).toInt().coerceAtLeast(320)
+                decoder.setTargetSize(tw, th)
+            }
+            // Pre-crop once to exact 172x320 so live position slider drags stay silky smooth (~10ms)
+            val cropped = Bitmap.createBitmap(172, 320, Bitmap.Config.ARGB_8888)
+            val c = Canvas(cropped)
+            val scale = maxOf(172f / decoded.width, 320f / decoded.height)
+            val sw = (172f / scale).toInt().coerceAtMost(decoded.width)
+            val sh = (320f / scale).toInt().coerceAtMost(decoded.height)
+            val sx = (decoded.width - sw) / 2
+            val sy = (decoded.height - sh) / 2
+            c.drawBitmap(decoded, Rect(sx, sy, sx + sw, sy + sh), Rect(0, 0, 172, 320), Paint(Paint.FILTER_BITMAP_FLAG))
+            if (decoded != cropped) decoded.recycle()
+
+            customPhoto = cropped
             btnStudioClearPhoto.visibility = View.VISIBLE
-            swStudioStepsKcal.isEnabled = false
-            swStudioLiveArm.visibility = View.GONE
-            swStudioAnim.visibility = View.GONE
+            syncPhotoEditorVisibility()
+            hydratePhotoEditorControls()
+            selectTab(2)
             renderLivePreview()
         } catch (e: Exception) {
             toast("Erro ao carregar foto: ${e.message}")
+        }
+    }
+
+    private fun syncPhotoEditorVisibility() {
+        val isPhoto = customPhoto != null
+        cardStudioPhotoEditor.visibility = if (isPhoto) View.VISIBLE else View.GONE
+        cardStudioBehavior.visibility = if (isPhoto) View.GONE else View.VISIBLE
+        cardStudioText.visibility = if (isPhoto) View.GONE else View.VISIBLE
+        tabStudioAdjust.text = if (isPhoto) "Foto & Pos." else "Ajustes"
+    }
+
+    private fun setSliderRangeAndValue(slider: Slider, minVal: Int, maxVal: Int, value: Int) {
+        val step = slider.stepSize.takeIf { it > 0f } ?: 1f
+        val safeMin = minVal.toFloat()
+        val safeMax = (maxVal - ((maxVal - minVal) % step.toInt())).coerceAtLeast(minVal + step.toInt()).toFloat()
+        val clamped = value.toFloat().coerceIn(safeMin, safeMax)
+        val snapped = safeMin + kotlin.math.round((clamped - safeMin) / step) * step
+        val finalVal = snapped.coerceIn(safeMin, safeMax)
+        // Always adjust value safely before shrinking/expanding bounds so Material Slider never throws
+        if (slider.value > safeMax) slider.value = slider.valueFrom
+        if (safeMin > slider.valueTo) {
+            slider.valueTo = safeMax
+            slider.valueFrom = safeMin
+        } else {
+            slider.valueFrom = safeMin
+            slider.valueTo = safeMax
+        }
+        slider.value = finalVal
+    }
+
+    private fun setupPhotoEditorControls() {
+        chipGroupPhotoPresets.removeAllViews()
+        PhotoLayoutConfig.Preset.entries.forEach { preset ->
+            val chip = Chip(this).apply {
+                id = View.generateViewId()
+                text = preset.label
+                isCheckable = false
+                setOnClickListener {
+                    photoLayout = PhotoLayoutConfig.forPreset(preset, photoLayout)
+                    hydratePhotoEditorControls()
+                    renderLivePreview()
+                }
+            }
+            chipGroupPhotoPresets.addView(chip)
+        }
+
+        chipGroupPhotoClockStyle.removeAllViews()
+        PhotoLayoutConfig.ClockStyle.entries.forEach { st ->
+            val chip = Chip(this).apply {
+                id = View.generateViewId()
+                tag = st
+                text = st.label
+                isCheckable = true
+                setOnClickListener {
+                    if (hydratingPhotoControls) return@setOnClickListener
+                    val centeredX = (172 - st.blockW) / 2
+                    photoLayout = photoLayout.copy(clockStyle = st, clockX = centeredX)
+                    hydratePhotoEditorControls()
+                    renderLivePreview()
+                }
+            }
+            chipGroupPhotoClockStyle.addView(chip)
+        }
+
+        chipGroupPhotoInk.removeAllViews()
+        PhotoLayoutConfig.InkStyle.entries.forEach { ink ->
+            val chip = Chip(this).apply {
+                id = View.generateViewId()
+                tag = ink
+                text = ink.label
+                isCheckable = true
+                setOnClickListener {
+                    if (hydratingPhotoControls) return@setOnClickListener
+                    photoLayout = photoLayout.copy(inkStyle = ink)
+                    renderLivePreview()
+                }
+            }
+            chipGroupPhotoInk.addView(chip)
+        }
+
+        chipGroupPhotoScrim.removeAllViews()
+        PhotoLayoutConfig.ScrimStyle.entries.forEach { sc ->
+            val chip = Chip(this).apply {
+                id = View.generateViewId()
+                tag = sc
+                text = sc.label
+                isCheckable = true
+                setOnClickListener {
+                    if (hydratingPhotoControls) return@setOnClickListener
+                    photoLayout = photoLayout.copy(scrimStyle = sc)
+                    renderLivePreview()
+                }
+            }
+            chipGroupPhotoScrim.addView(chip)
+        }
+
+        fun scheduleFastPreview() {
+            previewHandler.removeCallbacks(debouncedPreviewRunnable)
+            previewHandler.postDelayed(debouncedPreviewRunnable, 28L)
+        }
+
+        sliderPhotoClockY.addOnChangeListener { _, v, fromUser ->
+            tvPhotoClockYVal.text = "${v.toInt()} px"
+            if (!hydratingPhotoControls && fromUser) {
+                photoLayout = photoLayout.copy(clockY = v.toInt())
+                scheduleFastPreview()
+            }
+        }
+        sliderPhotoClockX.addOnChangeListener { _, v, fromUser ->
+            tvPhotoClockXVal.text = "${v.toInt()} px"
+            if (!hydratingPhotoControls && fromUser) {
+                photoLayout = photoLayout.copy(clockX = v.toInt())
+                scheduleFastPreview()
+            }
+        }
+        sliderPhotoDateY.addOnChangeListener { _, v, fromUser ->
+            tvPhotoDateYVal.text = "${v.toInt()} px"
+            if (!hydratingPhotoControls && fromUser) {
+                photoLayout = photoLayout.copy(dateY = v.toInt())
+                scheduleFastPreview()
+            }
+        }
+        sliderPhotoDateX.addOnChangeListener { _, v, fromUser ->
+            tvPhotoDateXVal.text = "${v.toInt()} px"
+            if (!hydratingPhotoControls && fromUser) {
+                photoLayout = photoLayout.copy(dateX = v.toInt())
+                scheduleFastPreview()
+            }
+        }
+        sliderPhotoBattY.addOnChangeListener { _, v, fromUser ->
+            tvPhotoBattYVal.text = "${v.toInt()} px"
+            if (!hydratingPhotoControls && fromUser) {
+                photoLayout = photoLayout.copy(battY = v.toInt())
+                scheduleFastPreview()
+            }
+        }
+        sliderPhotoBattX.addOnChangeListener { _, v, fromUser ->
+            tvPhotoBattXVal.text = "${v.toInt()} px"
+            if (!hydratingPhotoControls && fromUser) {
+                photoLayout = photoLayout.copy(battX = v.toInt())
+                scheduleFastPreview()
+            }
+        }
+        sliderPhotoStepsY.addOnChangeListener { _, v, fromUser ->
+            tvPhotoStepsYVal.text = "${v.toInt()} px"
+            if (!hydratingPhotoControls && fromUser) {
+                photoLayout = photoLayout.copy(stepsY = v.toInt())
+                scheduleFastPreview()
+            }
+        }
+        sliderPhotoStepsX.addOnChangeListener { _, v, fromUser ->
+            tvPhotoStepsXVal.text = "${v.toInt()} px"
+            if (!hydratingPhotoControls && fromUser) {
+                photoLayout = photoLayout.copy(stepsX = v.toInt())
+                scheduleFastPreview()
+            }
+        }
+
+        swPhotoDate.setOnCheckedChangeListener { _, checked ->
+            if (hydratingPhotoControls) return@setOnCheckedChangeListener
+            photoLayout = photoLayout.copy(showDate = checked)
+            hydratePhotoEditorControls()
+            renderLivePreview()
+        }
+        swPhotoWday.setOnCheckedChangeListener { _, checked ->
+            if (hydratingPhotoControls) return@setOnCheckedChangeListener
+            photoLayout = photoLayout.copy(showWday = checked)
+            hydratePhotoEditorControls()
+            renderLivePreview()
+        }
+        swPhotoBatt.setOnCheckedChangeListener { _, checked ->
+            if (hydratingPhotoControls) return@setOnCheckedChangeListener
+            photoLayout = photoLayout.copy(showBattery = checked)
+            hydratePhotoEditorControls()
+            renderLivePreview()
+        }
+        swPhotoBattPct.setOnCheckedChangeListener { _, checked ->
+            if (hydratingPhotoControls) return@setOnCheckedChangeListener
+            val adjustedX = if (checked) photoLayout.battX.coerceAtMost(98) else photoLayout.battX
+            photoLayout = photoLayout.copy(showBattPercent = checked, battX = adjustedX)
+            hydratePhotoEditorControls()
+            renderLivePreview()
+        }
+        swPhotoSteps.setOnCheckedChangeListener { _, checked ->
+            if (hydratingPhotoControls) return@setOnCheckedChangeListener
+            photoLayout = photoLayout.copy(showSteps = checked, showKcal = if (checked) photoLayout.showKcal else false)
+            hydratePhotoEditorControls()
+            renderLivePreview()
+        }
+        swPhotoKcal.setOnCheckedChangeListener { _, checked ->
+            if (hydratingPhotoControls) return@setOnCheckedChangeListener
+            photoLayout = photoLayout.copy(showKcal = checked)
+            hydratePhotoEditorControls()
+            renderLivePreview()
+        }
+        hydratePhotoEditorControls()
+    }
+
+    private fun hydratePhotoEditorControls() {
+        hydratingPhotoControls = true
+        try {
+            val pl = photoLayout
+            for (i in 0 until chipGroupPhotoClockStyle.childCount) {
+                val c = chipGroupPhotoClockStyle.getChildAt(i) as? Chip ?: continue
+                c.isChecked = c.tag == pl.clockStyle
+            }
+            for (i in 0 until chipGroupPhotoInk.childCount) {
+                val c = chipGroupPhotoInk.getChildAt(i) as? Chip ?: continue
+                c.isChecked = c.tag == pl.inkStyle
+            }
+            for (i in 0 until chipGroupPhotoScrim.childCount) {
+                val c = chipGroupPhotoScrim.getChildAt(i) as? Chip ?: continue
+                c.isChecked = c.tag == pl.scrimStyle
+            }
+
+            setSliderRangeAndValue(sliderPhotoClockY, 8, pl.maxClockY(), pl.resolvedClockY())
+            tvPhotoClockYVal.text = "${sliderPhotoClockY.value.toInt()} px"
+            setSliderRangeAndValue(sliderPhotoClockX, 6, pl.maxClockX(), pl.resolvedClockX())
+            tvPhotoClockXVal.text = "${sliderPhotoClockX.value.toInt()} px"
+
+            swPhotoDate.isChecked = pl.showDate
+            swPhotoWday.isChecked = pl.showWday
+            boxPhotoDateSliders.visibility = if (pl.showDate || pl.showWday) View.VISIBLE else View.GONE
+            setSliderRangeAndValue(sliderPhotoDateY, 6, 298, pl.resolvedDateY())
+            tvPhotoDateYVal.text = "${sliderPhotoDateY.value.toInt()} px"
+            setSliderRangeAndValue(sliderPhotoDateX, 6, pl.maxDateX(), pl.resolvedDateX())
+            tvPhotoDateXVal.text = "${sliderPhotoDateX.value.toInt()} px"
+
+            swPhotoBatt.isChecked = pl.showBattery
+            swPhotoBattPct.isChecked = pl.showBattPercent
+            swPhotoBattPct.visibility = if (pl.showBattery) View.VISIBLE else View.GONE
+            boxPhotoBattSliders.visibility = if (pl.showBattery) View.VISIBLE else View.GONE
+            setSliderRangeAndValue(sliderPhotoBattY, 6, 298, pl.resolvedBattY())
+            tvPhotoBattYVal.text = "${sliderPhotoBattY.value.toInt()} px"
+            setSliderRangeAndValue(sliderPhotoBattX, 6, pl.maxBattX(), pl.resolvedBattX())
+            tvPhotoBattXVal.text = "${sliderPhotoBattX.value.toInt()} px"
+
+            swPhotoSteps.isChecked = pl.showSteps
+            swPhotoKcal.isChecked = pl.showKcal
+            swPhotoKcal.visibility = if (pl.showSteps) View.VISIBLE else View.GONE
+            boxPhotoStepsSliders.visibility = if (pl.showSteps) View.VISIBLE else View.GONE
+            boxPhotoStepsX.visibility = if (pl.showSteps && !pl.showKcal) View.VISIBLE else View.GONE
+            setSliderRangeAndValue(sliderPhotoStepsY, 6, 266, pl.resolvedStepsY())
+            tvPhotoStepsYVal.text = "${sliderPhotoStepsY.value.toInt()} px"
+            if (!pl.showKcal) {
+                setSliderRangeAndValue(sliderPhotoStepsX, 6, pl.maxStepsX(), pl.resolvedStepsX())
+                tvPhotoStepsXVal.text = "${sliderPhotoStepsX.value.toInt()} px"
+            }
+        } finally {
+            hydratingPhotoControls = false
         }
     }
 
@@ -524,6 +872,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         showStepsKcal = swStudioStepsKcal.isChecked && customPhoto == null,
         stepsGoal = prefs.dailyStepsGoal,
         customPhoto = customPhoto,
+        photoLayout = photoLayout,
     )
 
     private fun scheduleDebouncedPreview() {
@@ -538,8 +887,12 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         lastPack = pack
 
         // Sync sticky stage metadata & live power badge
-        tvStudioActiveTheme.text = if (customPhoto != null) "Foto da Galeria" else selectedTheme.displayName
-        tvStudioActivePalette.text = if (customPhoto != null) "255 cores · Doc translúcido" else selectedPalette.displayName
+        tvStudioActiveTheme.text = if (customPhoto != null) "Foto (${selectedTheme.displayName})" else selectedTheme.displayName
+        tvStudioActivePalette.text = if (customPhoto != null) {
+            "255 cores · ${photoLayout.inkStyle.label} · ${photoLayout.scrimStyle.label}"
+        } else {
+            selectedPalette.displayName
+        }
         tvStudioLayoutTag.text = pack.layoutSpec.label
 
         val isFastTimer = pack.activeAnimMode != 0 ||

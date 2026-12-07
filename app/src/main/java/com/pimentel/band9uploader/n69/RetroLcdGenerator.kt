@@ -32,6 +32,7 @@ object RetroLcdGenerator {
         val showStepsKcal: Boolean = !theme.defaultHideStepsKcal,
         val stepsGoal: Int = 8000,
         val customPhoto: Bitmap? = null,
+        val photoLayout: PhotoLayoutConfig = PhotoLayoutConfig(),
     )
 
     data class GeneratedPack(
@@ -47,8 +48,10 @@ object RetroLcdGenerator {
         val barMode: BarMode,
         val hideSteps: Boolean,
         val hideKcal: Boolean,
+        val hideDate: Boolean = false,
         val hideLeadingZeros: Boolean,
         val hideBattNum: Boolean,
+        val hideBattIcon: Boolean = false,
         val blinkColon: Boolean,
         val customAnimRects: List<Dial15LiveHook.AnimRect>? = null,
         val previewAlt: Bitmap? = null,
@@ -153,12 +156,13 @@ object RetroLcdGenerator {
         val p = cfg.palette
         val style = cfg.theme.digitStyle
         val isPhoto = cfg.customPhoto != null
+        val pl = cfg.photoLayout
         val layoutMode = if (isPhoto) WatchfaceThemes.LayoutMode.PHOTO_CLEAN else cfg.theme.layoutMode
-        val layout = if (isPhoto) WatchfaceThemes.LayoutMode.PHOTO_CLEAN.toSpec() else cfg.theme.layoutSpec
+        val layout = if (isPhoto) pl.toLayoutSpec() else cfg.theme.layoutSpec
         val activeAnim = if (!isPhoto && cfg.enableAnimation) cfg.theme.animMode else 0
 
         val wdayMode = when {
-            isPhoto -> WdayMode.PTBR_SPRITE
+            isPhoto -> if (pl.showWday) WdayMode.PTBR_SPRITE else WdayMode.OFF
             !cfg.liveArmMode && cfg.theme.defaultWdayMode == WdayMode.CASIO_RULER -> WdayMode.PTBR_SPRITE
             else -> cfg.theme.defaultWdayMode
         }
@@ -167,19 +171,22 @@ object RetroLcdGenerator {
             !cfg.liveArmMode && cfg.theme.defaultBarMode == BarMode.SEC60 -> BarMode.BATTERY
             else -> cfg.theme.defaultBarMode
         }
-        val hideSteps = isPhoto || !layout.hasStepsArea || !cfg.showStepsKcal
-        val hideKcal = isPhoto || !layout.hasStepsArea || !cfg.showStepsKcal || layout.singleStepsColumn
+        val hideSteps = if (isPhoto) !pl.showSteps else (!layout.hasStepsArea || !cfg.showStepsKcal)
+        val hideKcal = if (isPhoto) !(pl.showSteps && pl.showKcal) else (!layout.hasStepsArea || !cfg.showStepsKcal || layout.singleStepsColumn)
+        val hideDate = if (isPhoto) !pl.showDate else false
+        val hideBattIcon = if (isPhoto) !pl.showBattery else false
         val hideLeadingZeros = isPhoto || cfg.theme.defaultHideLeadingZeros
-        val hideBattNum = layout.hideBattNum
+        val hideBattNum = if (isPhoto) (!pl.showBattery || !pl.showBattPercent) else layout.hideBattNum
         val blinkColon = layout.showColon && !layout.forceStaticColon && !isPhoto && (cfg.liveArmMode || barMode == BarMode.SEC60)
 
         val frames = LinkedHashMap<String, Bitmap>()
 
-        val inkColor = if (isPhoto) Color.WHITE else p.ink
-        val coreColor = if (isPhoto) Color.WHITE else p.inkCore
-        val dropColor = if (isPhoto) 0xFF101418.toInt() else p.dropShadow
-        val ghostColor = if (isPhoto) 0xFF333C46.toInt() else p.ghost
-        val liveBarColor = if (isPhoto) 0xFF34D399.toInt() else p.liveBarInk
+        val photoColors = if (isPhoto) pl.resolveColors(p) else null
+        val inkColor = photoColors?.ink ?: p.ink
+        val coreColor = photoColors?.core ?: p.inkCore
+        val dropColor = photoColors?.shadow ?: p.dropShadow
+        val ghostColor = photoColors?.ghost ?: p.ghost
+        val liveBarColor = photoColors?.accent ?: p.liveBarInk
         // High-contrast low-battery warning color (amber on red themes, crimson everywhere else)
         val warnColor = if (p.id.contains("red") || p.id.contains("crimson") || p.id.contains("firewall")) {
             0xFFF59E0B.toInt()
@@ -191,7 +198,7 @@ object RetroLcdGenerator {
             2 -> p.accentPrimary
             else -> liveBarColor
         }
-        val useDrop = cfg.theme != ThemeStyle.MINIMAL_NOTHING &&
+        val useDrop = isPhoto || (cfg.theme != ThemeStyle.MINIMAL_NOTHING &&
             cfg.theme != ThemeStyle.EINK_PAPER &&
             cfg.theme != ThemeStyle.UKIYOE_ZEN &&
             cfg.theme != ThemeStyle.METRO_SWISS &&
@@ -203,7 +210,7 @@ object RetroLcdGenerator {
             cfg.theme != ThemeStyle.ULTRA_ECO_1HZ &&
             cfg.theme != ThemeStyle.SYNTH_OP1 &&
             cfg.theme != ThemeStyle.BOARDING_PASS &&
-            cfg.theme != ThemeStyle.BRASIL_MODERN
+            cfg.theme != ThemeStyle.BRASIL_MODERN)
         val customAnimRects = if (activeAnim != 0 && cfg.theme.customAnimRects.size == 5) {
             cfg.theme.customAnimRects
         } else {
@@ -218,10 +225,13 @@ object RetroLcdGenerator {
             barMode = barMode,
             hideSteps = hideSteps,
             hideKcal = hideKcal,
+            hideDate = hideDate,
             hideBattNum = hideBattNum,
+            hideBattIcon = hideBattIcon,
             blinkColon = blinkColon,
             inkColor = inkColor,
             dropColor = dropColor,
+            photoColors = photoColors,
         )
         frames["dl15_bg"] = bg
 
@@ -243,7 +253,7 @@ object RetroLcdGenerator {
         frames["dl15_date_10"] = renderDateSlash(inkColor, digitShadow)
 
         // 7 themed PT-BR weekday sprites (DOM..SÁB) for Engine v2
-        val wdayAccent = if (isPhoto) 0xFF34D399.toInt() else p.accentPrimary
+        val wdayAccent = photoColors?.accent ?: p.accentPrimary
         for (dayIdx in 0..6) {
             frames["wf_wday_$dayIdx"] = DigitRenderers.renderWeekdaySprite(
                 style = style,
@@ -258,8 +268,8 @@ object RetroLcdGenerator {
             frames["dl15_battery_icon_$lvl"] = renderBatteryIcon(cfg.theme, lvl, inkColor, digitShadow, ghostColor, warnColor)
         }
 
-        val lblSteps = renderLabel(cfg.theme, "STEPS", 50, 20, 2, 14, inkColor, digitShadow, p.accentPrimary)
-        val lblKcal = renderLabel(cfg.theme, "KCAL", 36, 20, 4, 16, inkColor, digitShadow, p.accentPrimary)
+        val lblSteps = renderLabel(cfg.theme, "STEPS", 50, 20, 2, 14, inkColor, digitShadow, wdayAccent)
+        val lblKcal = renderLabel(cfg.theme, "KCAL", 36, 20, 4, 16, inkColor, digitShadow, wdayAccent)
         frames["dl15_steps_en"] = lblSteps
         frames["dl15_steps_zh"] = lblSteps
         frames["dl15_kcal_en"] = lblKcal
@@ -292,8 +302,10 @@ object RetroLcdGenerator {
         }
 
         // Date (DD/MM -> 06/12)
-        "0612".forEachIndexed { i, ch ->
-            c.drawBitmap(frames["dl15_date_$ch"]!!, layout.dateX[i].toFloat(), layout.dateYArr[i].toFloat(), null)
+        if (!hideDate) {
+            "0612".forEachIndexed { i, ch ->
+                c.drawBitmap(frames["dl15_date_$ch"]!!, layout.dateX[i].toFloat(), layout.dateYArr[i].toFloat(), null)
+            }
         }
 
         // Battery % + Icon (85%)
@@ -305,7 +317,9 @@ object RetroLcdGenerator {
                 }
             }
         }
-        c.drawBitmap(frames["dl15_battery_icon_8"]!!, layout.battIconX.toFloat(), layout.battIconY.toFloat(), null)
+        if (!hideBattIcon) {
+            c.drawBitmap(frames["dl15_battery_icon_8"]!!, layout.battIconX.toFloat(), layout.battIconY.toFloat(), null)
+        }
 
         val livePaint = Paint().apply { isAntiAlias = false; color = liveBarColor }
 
@@ -400,8 +414,10 @@ object RetroLcdGenerator {
             barMode = barMode,
             hideSteps = hideSteps,
             hideKcal = hideKcal,
+            hideDate = hideDate,
             hideLeadingZeros = hideLeadingZeros,
             hideBattNum = hideBattNum,
+            hideBattIcon = hideBattIcon,
             blinkColon = blinkColon,
             customAnimRects = customAnimRects,
             previewAlt = previewAlt,
@@ -419,17 +435,21 @@ object RetroLcdGenerator {
         barMode: BarMode,
         hideSteps: Boolean,
         hideKcal: Boolean,
+        hideDate: Boolean,
         hideBattNum: Boolean,
+        hideBattIcon: Boolean,
         blinkColon: Boolean,
         inkColor: Int,
         dropColor: Int,
+        photoColors: PhotoLayoutConfig.ResolvedColors?,
     ): Bitmap {
         val p = cfg.palette
         val theme = cfg.theme
         val bmp = Bitmap.createBitmap(172, 320, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
         val paint = Paint().apply { isAntiAlias = false }
-        val useDrop = theme != ThemeStyle.MINIMAL_NOTHING &&
+        val isPhoto = cfg.customPhoto != null
+        val useDrop = isPhoto || (theme != ThemeStyle.MINIMAL_NOTHING &&
             theme != ThemeStyle.EINK_PAPER &&
             theme != ThemeStyle.UKIYOE_ZEN &&
             theme != ThemeStyle.METRO_SWISS &&
@@ -441,23 +461,15 @@ object RetroLcdGenerator {
             theme != ThemeStyle.ULTRA_ECO_1HZ &&
             theme != ThemeStyle.SYNTH_OP1 &&
             theme != ThemeStyle.BOARDING_PASS &&
-            theme != ThemeStyle.BRASIL_MODERN
+            theme != ThemeStyle.BRASIL_MODERN)
 
         if (cfg.customPhoto != null) {
-            drawCenterCropPhoto(canvas, cfg.customPhoto, 172, 320)
-            val grad = Paint().apply {
-                isAntiAlias = true
-                shader = LinearGradient(
-                    0f, 188f, 0f, 320f,
-                    intArrayOf(0x000A0D12, 0xCC0A0D12.toInt(), 0xE60A0D12.toInt()),
-                    floatArrayOf(0f, 0.22f, 1f),
-                    Shader.TileMode.CLAMP,
-                )
+            if (cfg.customPhoto.width == 172 && cfg.customPhoto.height == 320) {
+                canvas.drawBitmap(cfg.customPhoto, 0f, 0f, null)
+            } else {
+                drawCenterCropPhoto(canvas, cfg.customPhoto, 172, 320)
             }
-            canvas.drawRect(0f, 188f, 172f, 320f, grad)
-            paint.style = Paint.Style.STROKE; paint.color = 0x55FFFFFF
-            canvas.drawRoundRect(RectF(6f, 204f, 166f, 312f), 16f, 16f, paint)
-            paint.style = Paint.Style.FILL
+            drawPhotoScrim(canvas, cfg.photoLayout, layout, photoColors, hideDate, hideBattIcon, hideSteps, hideKcal)
         } else {
             canvas.drawColor(p.bgOuter)
             val handledBespoke = MinimalEditorialThemes.drawBackground(bmp, canvas, theme, p, cfg, barMode, hideSteps) ||
@@ -539,28 +551,30 @@ object RetroLcdGenerator {
         }
 
         // Date separator: '/' for horizontal DD/MM, subtle horizontal bar for stacked vertical DD/MM!
-        if (layout.dateYArr[0] == layout.dateYArr[2]) {
-            val gapX = layout.dateX[1] + 10
-            val dy0 = layout.dateYArr[0] + 1
-            val slashPts = (0..9).map { k -> (gapX + 4 - k / 2) to (dy0 + k) }
-            if (useDrop) {
-                for ((sx, sy) in slashPts) {
-                    if (sy + 1 < 320 && sx + 2 < 172) {
-                        bmp.setPixel(sx + 1, sy + 1, dropColor)
-                        bmp.setPixel(sx + 2, sy + 1, dropColor)
+        if (!hideDate) {
+            if (layout.dateYArr[0] == layout.dateYArr[2]) {
+                val gapX = layout.dateX[1] + 10
+                val dy0 = layout.dateYArr[0] + 1
+                val slashPts = (0..9).map { k -> (gapX + 4 - k / 2) to (dy0 + k) }
+                if (useDrop) {
+                    for ((sx, sy) in slashPts) {
+                        if (sy + 1 < 320 && sx + 2 < 172) {
+                            bmp.setPixel(sx + 1, sy + 1, dropColor)
+                            bmp.setPixel(sx + 2, sy + 1, dropColor)
+                        }
                     }
                 }
-            }
-            for ((sx, sy) in slashPts) {
-                if (sy < 320 && sx + 1 < 172) {
-                    bmp.setPixel(sx, sy, inkColor)
-                    bmp.setPixel(sx + 1, sy, inkColor)
+                for ((sx, sy) in slashPts) {
+                    if (sy < 320 && sx + 1 < 172) {
+                        bmp.setPixel(sx, sy, inkColor)
+                        bmp.setPixel(sx + 1, sy, inkColor)
+                    }
                 }
+            } else {
+                paint.style = Paint.Style.FILL; paint.color = photoColors?.accent ?: p.accentPrimary
+                val sepY = (layout.dateYArr[0] + 16).toFloat()
+                canvas.drawRect(layout.dateX[0].toFloat(), sepY, (layout.dateX[1] + 10).toFloat(), sepY + 1.5f, paint)
             }
-        } else {
-            paint.style = Paint.Style.FILL; paint.color = p.accentPrimary
-            val sepY = (layout.dateYArr[0] + 16).toFloat()
-            canvas.drawRect(layout.dateX[0].toFloat(), sepY, (layout.dateX[1] + 10).toFloat(), sepY + 1.5f, paint)
         }
 
         // Battery '%' sign (only when numeric battery % is shown!)
@@ -571,6 +585,119 @@ object RetroLcdGenerator {
         }
 
         return bmp
+    }
+
+    private fun drawPhotoScrim(
+        canvas: Canvas,
+        pl: PhotoLayoutConfig,
+        layout: WatchfaceThemes.ThemeLayoutSpec,
+        colors: PhotoLayoutConfig.ResolvedColors?,
+        hideDate: Boolean,
+        hideBattIcon: Boolean,
+        hideSteps: Boolean,
+        hideKcal: Boolean,
+    ) {
+        if (pl.scrimStyle == PhotoLayoutConfig.ScrimStyle.NONE) return
+        val darkScrim = colors?.isLightInk != false
+        val baseRgb = if (darkScrim) 0x0A0D12 else 0xF4F6F9
+        val borderArgb = if (darkScrim) 0x55FFFFFF else 0x55111827
+
+        val cx = pl.resolvedClockX().toFloat()
+        val cy = pl.resolvedClockY().toFloat()
+        val cw = pl.clockStyle.blockW.toFloat()
+        val ch = pl.clockStyle.blockH.toFloat()
+
+        if (pl.scrimStyle == PhotoLayoutConfig.ScrimStyle.GRADIENT) {
+            val centerY = cy + ch / 2f
+            val gradPaint = Paint().apply { isAntiAlias = true }
+            when {
+                centerY < 115f -> {
+                    val endY = (cy + ch + 38f).coerceAtMost(320f)
+                    gradPaint.shader = LinearGradient(
+                        0f, 0f, 0f, endY,
+                        intArrayOf((0xD8 shl 24) or baseRgb, (0xAA shl 24) or baseRgb, baseRgb),
+                        floatArrayOf(0f, 0.72f, 1f),
+                        Shader.TileMode.CLAMP,
+                    )
+                    canvas.drawRect(0f, 0f, 172f, endY, gradPaint)
+                }
+                centerY > 205f -> {
+                    val startY = (cy - 32f).coerceAtLeast(0f)
+                    gradPaint.shader = LinearGradient(
+                        0f, startY, 0f, 320f,
+                        intArrayOf(baseRgb, (0xB0 shl 24) or baseRgb, (0xE0 shl 24) or baseRgb),
+                        floatArrayOf(0f, 0.28f, 1f),
+                        Shader.TileMode.CLAMP,
+                    )
+                    canvas.drawRect(0f, startY, 172f, 320f, gradPaint)
+                }
+                else -> {
+                    val topY = (cy - 26f).coerceAtLeast(0f)
+                    val botY = (cy + ch + 26f).coerceAtMost(320f)
+                    gradPaint.shader = LinearGradient(
+                        0f, topY, 0f, botY,
+                        intArrayOf(baseRgb, (0xB8 shl 24) or baseRgb, (0xB8 shl 24) or baseRgb, baseRgb),
+                        floatArrayOf(0f, 0.22f, 0.78f, 1f),
+                        Shader.TileMode.CLAMP,
+                    )
+                    canvas.drawRect(0f, topY, 172f, botY, gradPaint)
+                }
+            }
+            // Also give bottom edge a light readability fade if Date/Battery/Steps sit near the bottom away from clock
+            val hasBottomWidget = ((!hideDate || pl.showWday) && pl.resolvedDateY() >= 250) ||
+                (!hideBattIcon && pl.resolvedBattY() >= 250) ||
+                (!hideSteps && pl.resolvedStepsY() >= 210)
+            if (hasBottomWidget && centerY <= 205f) {
+                gradPaint.shader = LinearGradient(
+                    0f, 250f, 0f, 320f,
+                    intArrayOf(baseRgb, (0xCC shl 24) or baseRgb),
+                    null,
+                    Shader.TileMode.CLAMP,
+                )
+                canvas.drawRect(0f, 250f, 172f, 320f, gradPaint)
+            }
+            val hasTopWidget = ((!hideDate || pl.showWday) && pl.resolvedDateY() <= 45) ||
+                (!hideBattIcon && pl.resolvedBattY() <= 45) ||
+                (!hideSteps && pl.resolvedStepsY() <= 45)
+            if (hasTopWidget && centerY >= 115f) {
+                gradPaint.shader = LinearGradient(
+                    0f, 0f, 0f, 64f,
+                    intArrayOf((0xC8 shl 24) or baseRgb, baseRgb),
+                    null,
+                    Shader.TileMode.CLAMP,
+                )
+                canvas.drawRect(0f, 0f, 172f, 64f, gradPaint)
+            }
+            return
+        }
+
+        // PhotoLayoutConfig.ScrimStyle.CARD: translucent glass card around the clock + compact pills for separate widgets
+        val fillPaint = Paint().apply { isAntiAlias = true; style = Paint.Style.FILL; color = (0xA8 shl 24) or baseRgb }
+        val strokePaint = Paint().apply { isAntiAlias = true; style = Paint.Style.STROKE; strokeWidth = 1f; color = borderArgb }
+        fun drawGlass(left: Float, top: Float, right: Float, bottom: Float, radius: Float) {
+            val r = RectF(left.coerceAtLeast(3f), top.coerceAtLeast(3f), right.coerceAtMost(169f), bottom.coerceAtMost(317f))
+            canvas.drawRoundRect(r, radius, radius, fillPaint)
+            canvas.drawRoundRect(r, radius, radius, strokePaint)
+        }
+        drawGlass(cx - 8f, cy - 8f, cx + cw + 8f, cy + ch + 8f, 14f)
+
+        val clockRect = RectF(cx - 8f, cy - 8f, cx + cw + 8f, cy + ch + 8f)
+        if (!hideDate || pl.showWday) {
+            val dr = RectF(pl.resolvedDateX() - 6f, pl.resolvedDateY() - 4f, pl.resolvedDateX() + pl.dateBlockWidth() + 6f, pl.resolvedDateY() + 18f)
+            if (!RectF.intersects(clockRect, dr)) drawGlass(dr.left, dr.top, dr.right, dr.bottom, 8f)
+        }
+        if (!hideBattIcon) {
+            val br = RectF(pl.resolvedBattX() - 5f, pl.resolvedBattY() - 4f, pl.resolvedBattX() + pl.battBlockWidth() + 5f, pl.resolvedBattY() + 18f)
+            if (!RectF.intersects(clockRect, br)) drawGlass(br.left, br.top, br.right, br.bottom, 8f)
+        }
+        if (!hideSteps) {
+            val sr = if (!hideKcal) {
+                RectF(8f, layout.stepsY - 5f, 164f, layout.stepsY + 49f)
+            } else {
+                RectF(layout.stepsX - 6f, layout.stepsY - 5f, layout.stepsX + 66f, layout.stepsY + 49f)
+            }
+            if (!RectF.intersects(clockRect, sr)) drawGlass(sr.left, sr.top, sr.right, sr.bottom, 10f)
+        }
     }
 
     private fun drawLiveRowsBackground(
