@@ -77,6 +77,7 @@ data class PhotoLayoutConfig(
 
     enum class PhotoBarMode(val label: String, val engineBarMode: BarMode) {
         OFF("Nenhuma", BarMode.OFF),
+        SEC60("Segundos 60s", BarMode.SEC60),
         STEPS_GOAL("Meta passos", BarMode.STEPS_GOAL),
         BATTERY("Bateria", BarMode.BATTERY),
     }

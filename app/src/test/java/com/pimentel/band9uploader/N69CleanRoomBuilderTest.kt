@@ -174,7 +174,7 @@ class N69CleanRoomBuilderTest {
         val red   = 0xFFFF0000.toInt()
         val green = 0xFF00FF00.toInt()
         val blue  = 0xFF0000FF.toInt()
-        val black = 0xFF000000.toInt()
+        val clear = 0x00000000
 
         // Frame 0: all Red
         assertEquals(red, decoded.frames[0].argb[0])
@@ -187,12 +187,24 @@ class N69CleanRoomBuilderTest {
         assertEquals(red, decoded.frames[1].argb[2 * 4 + 2])
         assertEquals(200, decoded.frames[1].delayMs)
 
-        // Frame 2: (0,0)=Blue, (1,1)=Blue, (2,2)=Black (restored by Frame 1's disposal=2!), (3,3)=Red
+        // Frame 2: (0,0)=Blue, (1,1)=Blue, (2,2)=Transparent (0x00000000 restored by Frame 1's disposal=2!), (3,3)=Red
         assertEquals(blue, decoded.frames[2].argb[0])
         assertEquals(blue, decoded.frames[2].argb[1 * 4 + 1])
-        assertEquals(black, decoded.frames[2].argb[2 * 4 + 2])
+        assertEquals(clear, decoded.frames[2].argb[2 * 4 + 2])
         assertEquals(red, decoded.frames[2].argb[3 * 4 + 3])
         assertEquals(250, decoded.frames[2].delayMs)
+
+        // Downscaled transparent GIF keeps straight-alpha (transparent pixels remain 0x00000000, no black halo!)
+        val downscaled = GifFrameExtractor.downsampleCanvas(decoded.frames[2].argb, 4, 4, 2, 2)
+        // Bottom-right 2x2 quadrant has 1 transparent pixel + 3 opaque red pixels -> pure red with ~75% alpha (no black tint!)
+        val brPx = downscaled[3]
+        assertTrue("Expected translucent alpha on mixed edge pixel, got 0x${brPx.toUInt().toString(16)}", ((brPx ushr 24) and 0xFF) in 180..210)
+        assertEquals(0xFF, (brPx ushr 16) and 0xFF)
+        assertEquals(0x00, (brPx ushr 8) and 0xFF)
+        assertEquals(0x00, brPx and 0xFF)
+        // Fully transparent 4x4 block downscales to 0x00000000 (never solid black!)
+        val allClear = GifFrameExtractor.downsampleCanvas(IntArray(16) { 0 }, 4, 4, 2, 2)
+        assertTrue(allClear.all { it == 0 })
 
         // Sampling & suggested period
         assertEquals(2, decoded.sampleFrames(2).size)
@@ -406,6 +418,11 @@ class N69CleanRoomBuilderTest {
             assertEquals(WatchfaceThemes.BarMode.STEPS_GOAL.wireCode, appSo[cfgOff + 0x8D].toInt() and 0xFF)
         }
 
+        // Verify SEC60 progress bar option maps cleanly to Engine v3 WF_BAR_SEC60 (wireCode = 1)
+        val secPl = PhotoLayoutConfig(barMode = PhotoLayoutConfig.PhotoBarMode.SEC60)
+        assertEquals(WatchfaceThemes.BarMode.SEC60, secPl.barMode.engineBarMode)
+        assertEquals(12, secPl.toLayoutSpec().barCount)
+
         // 3. Caption accent normalization
         assertEquals("LEO  SAO PAULO!", com.pimentel.band9uploader.n69.RetroLcdGenerator.sanitizeCaption("  Léo · São Paulo!  "))
 
@@ -441,6 +458,11 @@ class N69CleanRoomBuilderTest {
         val tealBg = IntArray(32 * 32) { 0xFF0D9488.toInt() }
         for (y in 8..23) for (x in 8..23) tealBg[y * 32 + x] = 0xFFFFFFFF.toInt()
         assertEquals(0xFF0D9488.toInt(), GifFrameExtractor.detectBorderBackdropArgb(tealBg, 32, 32))
+
+        // Transparent sticker whose feet touch bottom edge still auto-detects clean #000000 instead of shoe color
+        val sticker = IntArray(32 * 32) { 0x00000000 }
+        for (x in 10..21) sticker[31 * 32 + x] = 0xFF0088FF.toInt()
+        assertEquals(0xFF000000.toInt(), GifFrameExtractor.detectBorderBackdropArgb(sticker, 32, 32))
 
         // Explicit backdrop resolution
         val pal0 = WatchfaceThemes.ThemeStyle.CHRONO_ATELIER.palettes.first()

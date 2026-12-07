@@ -356,13 +356,17 @@ object GifFrameExtractor {
         if (w <= 0 || h <= 0 || argb.size < w * h) return 0xFF000000.toInt()
         val buckets = HashMap<Int, IntArray>() // quantized key -> [count, rSum, gSum, bSum]
         var total = 0
+        var transparentCount = 0
         var rAll = 0L
         var gAll = 0L
         var bAll = 0L
 
         fun samplePixel(x: Int, y: Int) {
             val px = argb[y * w + x]
-            if (((px ushr 24) and 0xFF) < 128) return
+            if (((px ushr 24) and 0xFF) < 128) {
+                transparentCount++
+                return
+            }
             val r = (px ushr 16) and 0xFF
             val g = (px ushr 8) and 0xFF
             val b = px and 0xFF
@@ -388,7 +392,11 @@ object GifFrameExtractor {
             samplePixel(0, y)
             if (w > 1) samplePixel(w - 1, y)
         }
-        if (total == 0) return 0xFF000000.toInt()
+        val perimeter = total + transparentCount
+        // Transparent sticker / cutout GIF -> default AUTO backdrop to pure OLED/LCD black
+        if (total == 0 || (perimeter > 0 && transparentCount * 100 >= perimeter * 35)) {
+            return 0xFF000000.toInt()
+        }
 
         var bestAcc: IntArray? = null
         for (acc in buckets.values) {
@@ -555,13 +563,13 @@ object GifFrameExtractor {
         return max(1, (w * scale).roundToInt()) to max(1, (h * scale).roundToInt())
     }
 
-    private fun downsampleCanvas(src: IntArray, sw: Int, sh: Int, dw: Int, dh: Int): IntArray {
+    internal fun downsampleCanvas(src: IntArray, sw: Int, sh: Int, dw: Int, dh: Int): IntArray {
         if (sw == dw && sh == dh) {
             val out = IntArray(src.size)
             for (i in src.indices) {
                 val p = src[i]
-                // Ensure opaque pixels (composite transparent over black)
-                out[i] = if (((p ushr 24) and 0xFF) == 0) 0xFF000000.toInt() else (p or 0xFF000000.toInt())
+                // Preserve full alpha transparency so transparent GIFs blend seamlessly over any backdrop color
+                out[i] = if (((p ushr 24) and 0xFF) == 0) 0x00000000 else (p or 0xFF000000.toInt())
             }
             return out
         }
@@ -577,7 +585,8 @@ object GifFrameExtractor {
                 var rSum = 0
                 var gSum = 0
                 var bSum = 0
-                var cnt = 0
+                var opaqueCnt = 0
+                var totalCnt = 0
                 for (sy in sy0 until sy1) {
                     val rowOff = sy * sw
                     for (sx in sx0 until sx1) {
@@ -586,14 +595,17 @@ object GifFrameExtractor {
                             rSum += (p ushr 16) and 0xFF
                             gSum += (p ushr 8) and 0xFF
                             bSum += p and 0xFF
+                            opaqueCnt++
                         }
-                        cnt++
+                        totalCnt++
                     }
                 }
-                out[y * dw + x] = if (cnt > 0) {
-                    (0xFF shl 24) or ((rSum / cnt) shl 16) or ((gSum / cnt) shl 8) or (bSum / cnt)
+                // Divide RGB by opaqueCnt (straight alpha) to avoid dark edge halos on light backdrops
+                out[y * dw + x] = if (opaqueCnt > 0 && totalCnt > 0) {
+                    val alpha = ((opaqueCnt * 255 + totalCnt / 2) / totalCnt).coerceIn(1, 255)
+                    (alpha shl 24) or ((rSum / opaqueCnt) shl 16) or ((gSum / opaqueCnt) shl 8) or (bSum / opaqueCnt)
                 } else {
-                    0xFF000000.toInt()
+                    0x00000000
                 }
             }
         }
