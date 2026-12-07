@@ -5,20 +5,27 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.ImageDecoder
+import android.graphics.drawable.AnimatedImageDrawable
 import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.util.LruCache
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.FrameLayout
 import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -29,6 +36,7 @@ import com.google.android.material.chip.ChipGroup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.textfield.TextInputEditText
 import com.pimentel.band9uploader.R
+import java.nio.ByteBuffer
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -66,9 +74,14 @@ object GifSearchDialog {
 
         val mainHandler = Handler(Looper.getMainLooper())
         val searchExec = Executors.newSingleThreadExecutor()
+        val previewExec = Executors.newSingleThreadExecutor()
         val thumbExec = Executors.newFixedThreadPool(3)
         val thumbCache = LruCache<String, Bitmap>(48)
+        val gifBytesCache = object : LruCache<String, ByteArray>(12 * 1024 * 1024) {
+            override fun sizeOf(key: String, value: ByteArray): Int = value.size
+        }
         val dismissed = AtomicBoolean(false)
+        var activePreviewDialog: AlertDialog? = null
 
         var provider = GifOnlineClient.Provider.fromId(prefs.gifSearchProvider)
         var mediaKind = GifOnlineClient.MediaKind.STICKERS
@@ -93,12 +106,21 @@ object GifSearchDialog {
 
         dialog.setOnDismissListener {
             dismissed.set(true)
+            activePreviewDialog?.dismiss()
+            activePreviewDialog = null
             searchExec.shutdownNow()
+            previewExec.shutdownNow()
             thumbExec.shutdownNow()
         }
 
         fun downloadAndReturn(url: String, label: String) {
             if (downloading) return
+            val cached = gifBytesCache.get(url)
+            if (cached != null) {
+                dialog.dismiss()
+                onMediaDownloaded(cached, label)
+                return
+            }
             downloading = true
             progress.visibility = View.VISIBLE
             btnSearchGo.isEnabled = false
@@ -107,6 +129,7 @@ object GifSearchDialog {
             searchExec.execute {
                 try {
                     val bytes = GifOnlineClient.downloadBytes(url, GifOnlineClient.MAX_DOWNLOAD_BYTES)
+                    gifBytesCache.put(url, bytes)
                     mainHandler.post {
                         if (dismissed.get()) return@post
                         downloading = false
@@ -122,6 +145,160 @@ object GifSearchDialog {
                         btnLoadUrl.isEnabled = true
                         tvStatus.text = "Erro ao baixar: ${e.message}"
                         Toast.makeText(context, "Erro ao baixar: ${e.message}", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
+
+        fun showAnimatedPreview(item: GifOnlineClient.GifItem) {
+            activePreviewDialog?.dismiss()
+            val d = context.resources.displayMetrics.density
+            val previewClosed = AtomicBoolean(false)
+            var activeAnim: AnimatedImageDrawable? = null
+
+            val card = MaterialCardView(context).apply {
+                radius = 20 * d
+                cardElevation = 0f
+                setCardBackgroundColor(ContextCompat.getColor(context, R.color.bg_surface))
+                strokeColor = ContextCompat.getColor(context, R.color.stroke_accent)
+                strokeWidth = (1.2f * d).toInt()
+            }
+            val col = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                val p = (16 * d).toInt()
+                setPadding(p, p, p, (12 * d).toInt())
+            }
+            val label = item.title.ifBlank { "Sticker ${provider.displayName}" }
+            val tvTitle = TextView(context).apply {
+                text = label
+                textSize = 15f
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(context, R.color.text_primary))
+            }
+            val dimText = if (item.width > 0 && item.height > 0) "${item.width}×${item.height}" else "GIF"
+            val tvMeta = TextView(context).apply {
+                text = "$dimText · carregando animação..."
+                textSize = 11.5f
+                setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
+                setPadding(0, (2 * d).toInt(), 0, (10 * d).toInt())
+            }
+            val stage = FrameLayout(context).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    (230 * d).toInt(),
+                )
+                background = GradientDrawable().apply {
+                    cornerRadius = 14 * d
+                    setColor(0xFF05070A.toInt())
+                    setStroke((1 * d).toInt(), ContextCompat.getColor(context, R.color.stroke_subtle))
+                }
+            }
+            val ivPreview = ImageView(context).apply {
+                layoutParams = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                )
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                val sp = (10 * d).toInt()
+                setPadding(sp, sp, sp, sp)
+                thumbCache.get(item.previewUrl)?.let { setImageBitmap(it) }
+            }
+            val spinner = ProgressBar(context).apply {
+                layoutParams = FrameLayout.LayoutParams(
+                    (36 * d).toInt(),
+                    (36 * d).toInt(),
+                    Gravity.CENTER,
+                )
+            }
+            stage.addView(ivPreview)
+            stage.addView(spinner)
+
+            val actions = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.END
+                setPadding(0, (12 * d).toInt(), 0, 0)
+            }
+            val btnClosePreview = MaterialButton(context, null, com.google.android.material.R.attr.borderlessButtonStyle).apply {
+                text = "Fechar"
+                setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
+            }
+            val btnUseGif = MaterialButton(context).apply {
+                text = "Usar no relógio"
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply { marginStart = (8 * d).toInt() }
+            }
+            actions.addView(btnClosePreview)
+            actions.addView(btnUseGif)
+
+            col.addView(tvTitle)
+            col.addView(tvMeta)
+            col.addView(stage)
+            col.addView(actions)
+            card.addView(col)
+
+            val previewDialog = MaterialAlertDialogBuilder(context, R.style.ThemeOverlay_Band9_Dialog)
+                .setView(card)
+                .create()
+            previewDialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            previewDialog.setOnDismissListener {
+                previewClosed.set(true)
+                activeAnim?.stop()
+                activeAnim = null
+                if (activePreviewDialog === previewDialog) activePreviewDialog = null
+            }
+            activePreviewDialog = previewDialog
+
+            btnClosePreview.setOnClickListener { previewDialog.dismiss() }
+            btnUseGif.setOnClickListener {
+                previewDialog.dismiss()
+                downloadAndReturn(item.gifUrl, label)
+            }
+
+            fun displayDecoded(drawable: android.graphics.drawable.Drawable?, fallbackBmp: Bitmap?, sizeBytes: Int) {
+                spinner.visibility = View.GONE
+                if (drawable != null) {
+                    ivPreview.setImageDrawable(drawable)
+                    if (drawable is AnimatedImageDrawable) {
+                        drawable.repeatCount = AnimatedImageDrawable.REPEAT_INFINITE
+                        activeAnim = drawable
+                        drawable.start()
+                    }
+                    tvMeta.text = "$dimText · ${(sizeBytes + 512) / 1024} KB · prévia animada"
+                } else {
+                    if (fallbackBmp != null) ivPreview.setImageBitmap(fallbackBmp)
+                    tvMeta.text = "$dimText · ${(sizeBytes + 512) / 1024} KB"
+                }
+            }
+
+            previewDialog.show()
+
+            previewExec.execute {
+                if (dismissed.get() || previewClosed.get()) return@execute
+                try {
+                    val bytes = gifBytesCache.get(item.gifUrl)
+                        ?: GifOnlineClient.downloadBytes(item.gifUrl, GifOnlineClient.MAX_DOWNLOAD_BYTES).also {
+                            gifBytesCache.put(item.gifUrl, it)
+                        }
+                    if (dismissed.get() || previewClosed.get()) return@execute
+                    val drawable = try {
+                        ImageDecoder.decodeDrawable(ImageDecoder.createSource(ByteBuffer.wrap(bytes)))
+                    } catch (_: Exception) {
+                        null
+                    }
+                    val fallbackBmp = if (drawable == null) BitmapFactory.decodeByteArray(bytes, 0, bytes.size) else null
+                    mainHandler.post {
+                        if (dismissed.get() || previewClosed.get()) return@post
+                        displayDecoded(drawable, fallbackBmp, bytes.size)
+                    }
+                } catch (e: Exception) {
+                    mainHandler.post {
+                        if (dismissed.get() || previewClosed.get()) return@post
+                        spinner.visibility = View.GONE
+                        tvMeta.text = "Erro na prévia: ${e.message}"
                     }
                 }
             }
@@ -199,6 +376,11 @@ object GifSearchDialog {
                 holder.card.setOnClickListener {
                     downloadAndReturn(item.gifUrl, item.title.ifBlank { "Sticker ${provider.displayName}" })
                 }
+                holder.card.setOnLongClickListener {
+                    it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                    showAnimatedPreview(item)
+                    true
+                }
 
                 val cached = thumbCache.get(item.previewUrl)
                 if (cached != null) {
@@ -258,7 +440,7 @@ object GifSearchDialog {
                         tvStatus.text = if (items.isEmpty()) {
                             "Nenhum resultado para '$q'. Tente termos em inglês (ex: cat, pixel, anime)."
                         } else {
-                            "${items.size} resultados (${pSnap.displayName}) · toque para carregar no relógio"
+                            "${items.size} resultados (${pSnap.displayName}) · toque p/ usar · segure p/ prévia"
                         }
                     }
                 } catch (e: Exception) {

@@ -301,7 +301,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
-                android:text="Toque em um sticker para carregar direto no editor."
+                android:text="Toque para usar · segure pressionado para pré-visualizar animado."
                 android:textColor="@color/text_secondary"
                 android:textSize="11.5sp" />
 
