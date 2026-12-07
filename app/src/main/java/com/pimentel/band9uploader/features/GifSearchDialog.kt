@@ -76,7 +76,7 @@ object GifSearchDialog {
         val searchExec = Executors.newSingleThreadExecutor()
         val previewExec = Executors.newSingleThreadExecutor()
         val thumbExec = Executors.newFixedThreadPool(3)
-        val thumbCache = LruCache<String, Bitmap>(48)
+        val thumbCache = LruCache<String, Bitmap>(144)
         val gifBytesCache = object : LruCache<String, ByteArray>(12 * 1024 * 1024) {
             override fun sizeOf(key: String, value: ByteArray): Int = value.size
         }
@@ -86,6 +86,11 @@ object GifSearchDialog {
         var provider = GifOnlineClient.Provider.fromId(prefs.gifSearchProvider)
         var mediaKind = GifOnlineClient.MediaKind.STICKERS
         var downloading = false
+        var currentQuery = ""
+        var currentPage = 0
+        var hasMorePages = false
+        var isLoadingPage = false
+        var searchGeneration = 0
 
         fun keyFor(p: GifOnlineClient.Provider): String = when (p) {
             GifOnlineClient.Provider.GIPHY -> prefs.giphyApiKey
@@ -305,11 +310,31 @@ object GifSearchDialog {
         }
 
         class ResultAdapter : RecyclerView.Adapter<ResultAdapter.VH>() {
-            private var items: List<GifOnlineClient.GifItem> = emptyList()
+            private val items = ArrayList<GifOnlineClient.GifItem>()
+            private val seenKeys = HashSet<String>()
 
-            fun submit(list: List<GifOnlineClient.GifItem>) {
-                items = list
+            fun replaceAll(list: List<GifOnlineClient.GifItem>) {
+                items.clear()
+                seenKeys.clear()
+                for (it in list) {
+                    val key = it.id.ifBlank { it.gifUrl }
+                    if (seenKeys.add(key)) items.add(it)
+                }
                 notifyDataSetChanged()
+            }
+
+            fun appendUnique(list: List<GifOnlineClient.GifItem>): Int {
+                val start = items.size
+                var added = 0
+                for (it in list) {
+                    val key = it.id.ifBlank { it.gifUrl }
+                    if (seenKeys.add(key)) {
+                        items.add(it)
+                        added++
+                    }
+                }
+                if (added > 0) notifyItemRangeInserted(start, added)
+                return added
             }
 
             inner class VH(
@@ -408,51 +433,95 @@ object GifSearchDialog {
         }
 
         val adapter = ResultAdapter()
-        rvResults.layoutManager = GridLayoutManager(context, 3)
+        val gridLm = GridLayoutManager(context, 3)
+        rvResults.layoutManager = gridLm
         rvResults.adapter = adapter
         rvResults.itemAnimator = null
 
-        fun runSearch(query: String) {
+        fun fetchPage(query: String, targetPage: Int, reset: Boolean) {
             val activeKey = keyFor(provider)
             if (activeKey.isBlank()) {
                 boxKeyConfig.visibility = View.VISIBLE
                 tvStatus.text = "Informe sua chave de API do ${provider.displayName} (ou cole um link .gif acima)."
                 return
             }
-            progress.visibility = View.VISIBLE
-            btnSearchGo.isEnabled = false
+            if (!reset && (isLoadingPage || !hasMorePages)) return
+
             val q = query.trim()
-            tvStatus.text = if (q.isEmpty()) {
-                "Carregando ${mediaKind.label} em alta (${provider.displayName})..."
-            } else {
-                "Buscando '$q' em ${provider.displayName}..."
+            if (reset) {
+                searchGeneration++
+                currentQuery = q
+                currentPage = 0
+                hasMorePages = false
+                adapter.replaceAll(emptyList())
+                rvResults.scrollToPosition(0)
             }
+            val genSnap = searchGeneration
             val pSnap = provider
             val kSnap = mediaKind
+            isLoadingPage = true
+            progress.visibility = View.VISIBLE
+            if (reset) btnSearchGo.isEnabled = false
+
+            tvStatus.text = when {
+                !reset -> "Carregando mais resultados (${adapter.itemCount} exibidos)..."
+                q.isEmpty() -> "Carregando ${mediaKind.label} em alta (${provider.displayName})..."
+                else -> "Buscando '$q' em ${provider.displayName}..."
+            }
+
             searchExec.execute {
                 try {
-                    val items = GifOnlineClient.search(pSnap, activeKey, q, kSnap, limit = 24)
+                    val pageResult = GifOnlineClient.searchPage(pSnap, activeKey, q, kSnap, page = targetPage, limit = 24)
                     mainHandler.post {
-                        if (dismissed.get()) return@post
+                        if (dismissed.get() || genSnap != searchGeneration) return@post
+                        isLoadingPage = false
                         progress.visibility = View.GONE
                         btnSearchGo.isEnabled = true
-                        adapter.submit(items)
-                        tvStatus.text = if (items.isEmpty()) {
-                            "Nenhum resultado para '$q'. Tente termos em inglês (ex: cat, pixel, anime)."
+
+                        if (reset) {
+                            adapter.replaceAll(pageResult.items)
+                            currentPage = targetPage
+                            hasMorePages = pageResult.hasMore && adapter.itemCount > 0
                         } else {
-                            "${items.size} resultados (${pSnap.displayName}) · toque p/ usar · segure p/ prévia"
+                            val added = adapter.appendUnique(pageResult.items)
+                            currentPage = targetPage
+                            hasMorePages = pageResult.hasMore && added > 0
+                        }
+
+                        tvStatus.text = when {
+                            adapter.itemCount == 0 ->
+                                "Nenhum resultado para '$q'. Tente termos em inglês (ex: cat, pixel, anime)."
+                            hasMorePages ->
+                                "${adapter.itemCount} resultados (${pSnap.displayName}) · role p/ mais · segure p/ prévia"
+                            else ->
+                                "${adapter.itemCount} resultados (${pSnap.displayName} · fim da lista) · segure p/ prévia"
                         }
                     }
                 } catch (e: Exception) {
                     mainHandler.post {
-                        if (dismissed.get()) return@post
+                        if (dismissed.get() || genSnap != searchGeneration) return@post
+                        isLoadingPage = false
                         progress.visibility = View.GONE
                         btnSearchGo.isEnabled = true
+                        if (!reset) hasMorePages = false
                         tvStatus.text = e.message ?: "Erro na busca online."
                     }
                 }
             }
         }
+
+        fun runSearch(query: String) = fetchPage(query, targetPage = 1, reset = true)
+
+        rvResults.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
+                if (dy <= 0 || isLoadingPage || !hasMorePages || downloading) return
+                val lastVisible = gridLm.findLastVisibleItemPosition()
+                val total = adapter.itemCount
+                if (total > 0 && lastVisible >= total - 6) {
+                    fetchPage(currentQuery, targetPage = currentPage + 1, reset = false)
+                }
+            }
+        })
 
         fun syncProviderUi(autoFetchIfReady: Boolean) {
             val k = keyFor(provider)
@@ -532,7 +601,10 @@ object GifSearchDialog {
         }
         btnClearKey.setOnClickListener {
             setKeyFor(provider, "")
-            adapter.submit(emptyList())
+            searchGeneration++
+            hasMorePages = false
+            isLoadingPage = false
+            adapter.replaceAll(emptyList())
             Toast.makeText(context, "Chave ${provider.displayName} removida.", Toast.LENGTH_SHORT).show()
             syncProviderUi(autoFetchIfReady = false)
         }

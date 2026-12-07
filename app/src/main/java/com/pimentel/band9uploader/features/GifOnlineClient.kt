@@ -60,50 +60,81 @@ object GifOnlineClient {
         val height: Int,
     )
 
-    internal fun buildGiphyUrl(apiKey: String, query: String, kind: MediaKind, limit: Int = 24): String {
+    data class SearchPage(
+        val items: List<GifItem>,
+        val hasMore: Boolean,
+        val nextPage: Int,
+    )
+
+    internal fun buildGiphyUrl(
+        apiKey: String,
+        query: String,
+        kind: MediaKind,
+        limit: Int = 24,
+        page: Int = 1,
+    ): String {
         val cleanKey = apiKey.trim()
         require(cleanKey.isNotEmpty()) { "Informe sua chave de API do GIPHY." }
         val section = if (kind == MediaKind.STICKERS) "stickers" else "gifs"
         val encKey = urlEncode(cleanKey)
+        val safePage = page.coerceAtLeast(1)
+        val offset = (safePage - 1) * limit
         val q = query.trim()
         return if (q.isEmpty()) {
-            "https://api.giphy.com/v1/$section/trending?api_key=$encKey&limit=$limit&rating=g"
+            "https://api.giphy.com/v1/$section/trending?api_key=$encKey&limit=$limit&offset=$offset&rating=g"
         } else {
-            "https://api.giphy.com/v1/$section/search?api_key=$encKey&q=${urlEncode(q)}&limit=$limit&rating=g&lang=pt"
+            "https://api.giphy.com/v1/$section/search?api_key=$encKey&q=${urlEncode(q)}&limit=$limit&offset=$offset&rating=g&lang=pt"
         }
     }
 
-    internal fun buildKlipyUrl(apiKey: String, query: String, kind: MediaKind, limit: Int = 24): String {
+    internal fun buildKlipyUrl(
+        apiKey: String,
+        query: String,
+        kind: MediaKind,
+        limit: Int = 24,
+        page: Int = 1,
+    ): String {
         val cleanKey = apiKey.trim()
         require(cleanKey.isNotEmpty()) { "Informe sua App Key do KLIPY." }
         val section = if (kind == MediaKind.STICKERS) "stickers" else "gifs"
         val encKey = urlEncode(cleanKey)
+        val safePage = page.coerceAtLeast(1)
         val q = query.trim()
         return if (q.isEmpty()) {
-            "https://api.klipy.com/api/v1/$encKey/$section/trending?page=1&per_page=$limit&customer_id=band9studio&locale=pt"
+            "https://api.klipy.com/api/v1/$encKey/$section/trending?page=$safePage&per_page=$limit&customer_id=band9studio&locale=pt"
         } else {
-            "https://api.klipy.com/api/v1/$encKey/$section/search?page=1&per_page=$limit&q=${urlEncode(q)}&customer_id=band9studio&locale=pt"
+            "https://api.klipy.com/api/v1/$encKey/$section/search?page=$safePage&per_page=$limit&q=${urlEncode(q)}&customer_id=band9studio&locale=pt"
         }
     }
 
-    /** Executes an online search (or trending fetch when [query] is blank) using the user's API key. */
+    /** Executes an online paginated search (or trending fetch when [query] is blank) using the user's API key. */
+    fun searchPage(
+        provider: Provider,
+        apiKey: String,
+        query: String,
+        kind: MediaKind,
+        page: Int = 1,
+        limit: Int = 24,
+    ): SearchPage {
+        val safePage = page.coerceAtLeast(1)
+        val url = when (provider) {
+            Provider.GIPHY -> buildGiphyUrl(apiKey, query, kind, limit, safePage)
+            Provider.KLIPY -> buildKlipyUrl(apiKey, query, kind, limit, safePage)
+        }
+        val body = httpGetString(url, provider)
+        return when (provider) {
+            Provider.GIPHY -> parseGiphyPage(body, safePage, limit)
+            Provider.KLIPY -> parseKlipyPage(body, safePage, limit)
+        }
+    }
+
     fun search(
         provider: Provider,
         apiKey: String,
         query: String,
         kind: MediaKind,
         limit: Int = 24,
-    ): List<GifItem> {
-        val url = when (provider) {
-            Provider.GIPHY -> buildGiphyUrl(apiKey, query, kind, limit)
-            Provider.KLIPY -> buildKlipyUrl(apiKey, query, kind, limit)
-        }
-        val body = httpGetString(url, provider)
-        return when (provider) {
-            Provider.GIPHY -> parseGiphyResponse(body)
-            Provider.KLIPY -> parseKlipyResponse(body)
-        }
-    }
+    ): List<GifItem> = searchPage(provider, apiKey, query, kind, page = 1, limit = limit).items
 
     /** Downloads a GIF or preview thumbnail over HTTP(S) with strict scheme and byte-size caps. */
     fun downloadBytes(rawUrl: String, maxBytes: Int = MAX_DOWNLOAD_BYTES): ByteArray {
@@ -192,9 +223,11 @@ object GifOnlineClient {
     // =========================================================================
     // Pure-Kotlin JSON Parsers (GIPHY & KLIPY)
     // =========================================================================
-    internal fun parseGiphyResponse(json: String): List<GifItem> {
-        val root = JsonParser(json).readAny() as? Map<*, *> ?: return emptyList()
-        val data = root["data"] as? List<*> ?: return emptyList()
+    internal fun parseGiphyResponse(json: String): List<GifItem> = parseGiphyPage(json, page = 1, limit = 24).items
+
+    internal fun parseGiphyPage(json: String, page: Int, limit: Int): SearchPage {
+        val root = JsonParser(json).readAny() as? Map<*, *> ?: return SearchPage(emptyList(), false, page + 1)
+        val data = root["data"] as? List<*> ?: return SearchPage(emptyList(), false, page + 1)
         val results = ArrayList<GifItem>(data.size)
         for (entry in data) {
             val obj = entry as? Map<*, *> ?: continue
@@ -223,11 +256,22 @@ object GifOnlineClient {
             val h = chosen?.get("height")?.toString()?.toIntOrNull() ?: 0
             results.add(GifItem(id = id, title = title, previewUrl = previewUrl, gifUrl = gifUrl, width = w, height = h))
         }
-        return results
+        val pag = root["pagination"] as? Map<*, *>
+        val totalCount = (pag?.get("total_count") as? Number)?.toInt() ?: -1
+        val count = (pag?.get("count") as? Number)?.toInt() ?: results.size
+        val offset = (pag?.get("offset") as? Number)?.toInt() ?: ((page - 1) * limit)
+        val hasMore = results.isNotEmpty() && page < 20 && when {
+            totalCount >= 0 -> (offset + count) < totalCount && (offset + count) < 480
+            else -> results.size >= limit
+        }
+        return SearchPage(results, hasMore = hasMore, nextPage = page + 1)
     }
 
-    internal fun parseKlipyResponse(json: String): List<GifItem> {
-        val root = JsonParser(json).readAny() as? Map<*, *> ?: return emptyList()
+    internal fun parseKlipyResponse(json: String): List<GifItem> = parseKlipyPage(json, page = 1, limit = 24).items
+
+    internal fun parseKlipyPage(json: String, page: Int, limit: Int): SearchPage {
+        val root = JsonParser(json).readAny() as? Map<*, *> ?: return SearchPage(emptyList(), false, page + 1)
+        val dataObj = root["data"] as? Map<*, *>
         val items: List<*> = when (val d = root["data"]) {
             is Map<*, *> -> (d["data"] as? List<*>) ?: emptyList<Any>()
             is List<*> -> d
@@ -261,7 +305,9 @@ object GifOnlineClient {
             val h = gifNode["height"]?.toString()?.toIntOrNull() ?: 0
             results.add(GifItem(id = id, title = title, previewUrl = previewUrl, gifUrl = gifUrl, width = w, height = h))
         }
-        return results
+        val explicitHasNext = dataObj?.get("has_next") as? Boolean
+        val hasMore = results.isNotEmpty() && page < 20 && (explicitHasNext ?: (results.size >= limit))
+        return SearchPage(results, hasMore = hasMore, nextPage = page + 1)
     }
 
     private fun urlEncode(s: String): String = URLEncoder.encode(s, "UTF-8")

@@ -567,24 +567,30 @@ class N69CleanRoomBuilderTest {
             apiKey = "test_key_123",
             query = "pixel cat",
             kind = com.pimentel.band9uploader.features.GifOnlineClient.MediaKind.STICKERS,
+            page = 3,
         )
         assertTrue(giphySearchUrl.startsWith("https://api.giphy.com/v1/stickers/search?"))
         assertTrue(giphySearchUrl.contains("api_key=test_key_123"))
         assertTrue(giphySearchUrl.contains("q=pixel+cat"))
+        assertTrue(giphySearchUrl.contains("offset=48"))
 
         val giphyTrendingUrl = com.pimentel.band9uploader.features.GifOnlineClient.buildGiphyUrl(
             apiKey = "test_key_123",
             query = "",
             kind = com.pimentel.band9uploader.features.GifOnlineClient.MediaKind.GIFS,
+            page = 2,
         )
         assertTrue(giphyTrendingUrl.startsWith("https://api.giphy.com/v1/gifs/trending?"))
+        assertTrue(giphyTrendingUrl.contains("offset=24"))
 
         val klipySearchUrl = com.pimentel.band9uploader.features.GifOnlineClient.buildKlipyUrl(
             apiKey = "klipy_app_99",
             query = "anime",
             kind = com.pimentel.band9uploader.features.GifOnlineClient.MediaKind.STICKERS,
+            page = 4,
         )
         assertTrue(klipySearchUrl.startsWith("https://api.klipy.com/api/v1/klipy_app_99/stickers/search?"))
+        assertTrue(klipySearchUrl.contains("page=4"))
         assertTrue(klipySearchUrl.contains("q=anime"))
 
         val giphyJson = """
@@ -599,20 +605,24 @@ class N69CleanRoomBuilderTest {
                     "original": {"url": "https://media.giphy.com/orig.gif", "width": "800", "height": "800", "size": "9500000"}
                   }
                 }
-              ]
+              ],
+              "pagination": {"total_count": 120, "count": 24, "offset": 0}
             }
         """.trimIndent()
-        val giphyItems = com.pimentel.band9uploader.features.GifOnlineClient.parseGiphyResponse(giphyJson)
-        assertEquals(1, giphyItems.size)
-        assertEquals("Pixel Cat Sticker", giphyItems[0].title)
-        assertEquals("https://media.giphy.com/small_still.gif", giphyItems[0].previewUrl)
-        assertEquals("https://media.giphy.com/medium.gif", giphyItems[0].gifUrl)
-        assertEquals(320, giphyItems[0].width)
+        val giphyPage = com.pimentel.band9uploader.features.GifOnlineClient.parseGiphyPage(giphyJson, page = 1, limit = 24)
+        assertTrue(giphyPage.hasMore)
+        assertEquals(2, giphyPage.nextPage)
+        assertEquals(1, giphyPage.items.size)
+        assertEquals("Pixel Cat Sticker", giphyPage.items[0].title)
+        assertEquals("https://media.giphy.com/small_still.gif", giphyPage.items[0].previewUrl)
+        assertEquals("https://media.giphy.com/medium.gif", giphyPage.items[0].gifUrl)
+        assertEquals(320, giphyPage.items[0].width)
 
         val klipyJson = """
             {
               "result": true,
               "data": {
+                "has_next": true,
                 "data": [
                   {
                     "id": 8041071659142944,
@@ -627,13 +637,15 @@ class N69CleanRoomBuilderTest {
               }
             }
         """.trimIndent()
-        val klipyItems = com.pimentel.band9uploader.features.GifOnlineClient.parseKlipyResponse(klipyJson)
-        assertEquals(1, klipyItems.size)
-        assertEquals("Neon Ghost", klipyItems[0].title)
-        assertEquals("https://static.klipy.com/sm.webp", klipyItems[0].previewUrl)
-        assertEquals("https://static.klipy.com/md.gif", klipyItems[0].gifUrl)
-        assertEquals(320, klipyItems[0].width)
-        assertEquals(300, klipyItems[0].height)
+        val klipyPage = com.pimentel.band9uploader.features.GifOnlineClient.parseKlipyPage(klipyJson, page = 2, limit = 24)
+        assertTrue(klipyPage.hasMore)
+        assertEquals(3, klipyPage.nextPage)
+        assertEquals(1, klipyPage.items.size)
+        assertEquals("Neon Ghost", klipyPage.items[0].title)
+        assertEquals("https://static.klipy.com/sm.webp", klipyPage.items[0].previewUrl)
+        assertEquals("https://static.klipy.com/md.gif", klipyPage.items[0].gifUrl)
+        assertEquals(320, klipyPage.items[0].width)
+        assertEquals(300, klipyPage.items[0].height)
     }
 
     @Test
