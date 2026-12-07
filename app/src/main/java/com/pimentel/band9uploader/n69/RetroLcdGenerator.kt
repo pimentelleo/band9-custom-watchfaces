@@ -32,6 +32,8 @@ object RetroLcdGenerator {
         val showStepsKcal: Boolean = !theme.defaultHideStepsKcal,
         val stepsGoal: Int = 8000,
         val customPhoto: Bitmap? = null,
+        val customGifFrames: List<Bitmap> = emptyList(),
+        val gifPeriodMs: Int = 180,
         val photoLayout: PhotoLayoutConfig = PhotoLayoutConfig(),
     )
 
@@ -55,6 +57,9 @@ object RetroLcdGenerator {
         val blinkColon: Boolean,
         val customAnimRects: List<Dial15LiveHook.AnimRect>? = null,
         val previewAlt: Bitmap? = null,
+        val previewFrames: List<Bitmap> = emptyList(),
+        val gifFrameCount: Int = 0,
+        val gifPeriodMs: Int = 0,
     )
 
     private const val CASE_BEVEL = 0xFF383D44.toInt()
@@ -155,7 +160,9 @@ object RetroLcdGenerator {
     fun generate(cfg: Config): GeneratedPack {
         val p = cfg.palette
         val style = cfg.theme.digitStyle
-        val isPhoto = cfg.customPhoto != null
+        val gifList = cfg.customGifFrames.take(N69CleanRoomBuilder.MAX_GIF_FRAMES)
+        val isGif = gifList.size > 1
+        val isPhoto = isGif || cfg.customPhoto != null
         val pl = cfg.photoLayout
         val layoutMode = if (isPhoto) WatchfaceThemes.LayoutMode.PHOTO_CLEAN else cfg.theme.layoutMode
         val layout = if (isPhoto) pl.toLayoutSpec() else cfg.theme.layoutSpec
@@ -217,6 +224,7 @@ object RetroLcdGenerator {
             null
         }
 
+        val bgPhoto = if (isGif) gifList.first() else cfg.customPhoto
         val bg = renderBackground(
             cfg = cfg,
             layoutMode = layoutMode,
@@ -232,8 +240,36 @@ object RetroLcdGenerator {
             inkColor = inkColor,
             dropColor = dropColor,
             photoColors = photoColors,
+            photoOverride = bgPhoto,
         )
         frames["dl15_bg"] = bg
+
+        // Render additional animated GIF frames (wf_gif_1 .. wf_gif_N) with matching scrim & static separators
+        val gifBgFrames = ArrayList<Bitmap>(if (isGif) gifList.size else 0)
+        if (isGif) {
+            gifBgFrames.add(bg)
+            for (idx in 1 until gifList.size) {
+                val frameBg = renderBackground(
+                    cfg = cfg,
+                    layoutMode = layoutMode,
+                    layout = layout,
+                    wdayMode = wdayMode,
+                    barMode = barMode,
+                    hideSteps = hideSteps,
+                    hideKcal = hideKcal,
+                    hideDate = hideDate,
+                    hideBattNum = hideBattNum,
+                    hideBattIcon = hideBattIcon,
+                    blinkColon = blinkColon,
+                    inkColor = inkColor,
+                    dropColor = dropColor,
+                    photoColors = photoColors,
+                    photoOverride = gifList[idx],
+                )
+                frames["wf_gif_$idx"] = frameBg
+                gifBgFrames.add(frameBg)
+            }
+        }
 
         val digitShadow = if (useDrop || cfg.theme == ThemeStyle.FLIP_CLOCK || cfg.theme == ThemeStyle.ART_DECO) dropColor else null
         for (d in 0..9) {
@@ -275,91 +311,109 @@ object RetroLcdGenerator {
         frames["dl15_kcal_en"] = lblKcal
         frames["dl15_kcal_zh"] = lblKcal
 
-        // Compose pixel-exact 172x320 Studio preview matching Engine v2 on real hardware!
-        val preview = bg.copy(Bitmap.Config.ARGB_8888, true)
-        val c = Canvas(preview)
-
-        if (!hideSteps) {
-            val stepsStr = if (hideLeadingZeros) "8420" else "08420"
-            val stepsBaseX = layout.stepsX + if (hideLeadingZeros) (5 - stepsStr.length) * 6 else 0
-            stepsStr.forEachIndexed { idx, ch ->
-                c.drawBitmap(frames["dl15_steps_$ch"]!!, (stepsBaseX + idx * 12).toFloat(), layout.stepsY.toFloat(), null)
-            }
-            c.drawBitmap(lblSteps, layout.stepsLblX.toFloat(), layout.stepsLblY.toFloat(), null)
-        }
-        if (!hideKcal) {
-            val kcalStr = if (hideLeadingZeros) "345" else "0345"
-            val kcalBaseX = layout.kcalX + if (hideLeadingZeros) (4 - kcalStr.length) * 6 else 0
-            kcalStr.forEachIndexed { idx, ch ->
-                c.drawBitmap(frames["dl15_steps_$ch"]!!, (kcalBaseX + idx * 12).toFloat(), layout.kcalY.toFloat(), null)
-            }
-            c.drawBitmap(lblKcal, layout.kcalLblX.toFloat(), layout.kcalLblY.toFloat(), null)
-        }
-
-        // Main time digits (10:35)
-        "1035".forEachIndexed { i, ch ->
-            c.drawBitmap(frames["dl15_time_$ch"]!!, layout.timeX[i].toFloat(), layout.timeY[i].toFloat(), null)
-        }
-
-        // Date (DD/MM -> 06/12)
-        if (!hideDate) {
-            "0612".forEachIndexed { i, ch ->
-                c.drawBitmap(frames["dl15_date_$ch"]!!, layout.dateX[i].toFloat(), layout.dateYArr[i].toFloat(), null)
-            }
-        }
-
-        // Battery % + Icon (85%)
-        if (!hideBattNum) {
-            val battStr = if (hideLeadingZeros) " 85" else "085"
-            battStr.forEachIndexed { i, ch ->
-                if (ch != ' ') {
-                    c.drawBitmap(frames["dl15_date_$ch"]!!, layout.battX[i].toFloat(), layout.battY.toFloat(), null)
-                }
-            }
-        }
-        if (!hideBattIcon) {
-            c.drawBitmap(frames["dl15_battery_icon_8"]!!, layout.battIconX.toFloat(), layout.battIconY.toFloat(), null)
-        }
-
+        // Compose pixel-exact 172x320 Studio preview matching Engine v3 on real hardware!
         val livePaint = Paint().apply { isAntiAlias = false; color = liveBarColor }
 
-        // Progress bar preview (60s -> 7/15, Steps -> ~80%, Battery -> ~85%)
-        if (barMode != BarMode.OFF && layout.barCount > 0) {
-            val lit = when (barMode) {
-                BarMode.SEC60 -> (layout.barCount * 7) / 15
-                BarMode.STEPS_GOAL -> {
-                    val goal = cfg.stepsGoal.coerceAtLeast(100)
-                    if (8420 >= goal) layout.barCount else (8420 * layout.barCount) / goal
+        fun composePreviewOnto(baseBg: Bitmap): Bitmap {
+            val out = baseBg.copy(Bitmap.Config.ARGB_8888, true)
+            val c = Canvas(out)
+
+            if (!hideSteps) {
+                val stepsStr = if (hideLeadingZeros) "8420" else "08420"
+                val stepsBaseX = layout.stepsX + if (hideLeadingZeros) (5 - stepsStr.length) * 6 else 0
+                stepsStr.forEachIndexed { idx, ch ->
+                    c.drawBitmap(frames["dl15_steps_$ch"]!!, (stepsBaseX + idx * 12).toFloat(), layout.stepsY.toFloat(), null)
                 }
-                BarMode.BATTERY -> ((85 * layout.barCount) + 99) / 100
-                BarMode.OFF -> 0
-            }.coerceIn(1, layout.barCount)
-            for (i in 0 until lit) {
-                val bx = (layout.barX + i * layout.barDx).toFloat()
-                val by = (layout.barY + i * layout.barDy).toFloat()
-                c.drawRect(bx, by, bx + layout.barW, by + layout.barH, livePaint)
+                c.drawBitmap(lblSteps, layout.stepsLblX.toFloat(), layout.stepsLblY.toFloat(), null)
             }
+            if (!hideKcal) {
+                val kcalStr = if (hideLeadingZeros) "345" else "0345"
+                val kcalBaseX = layout.kcalX + if (hideLeadingZeros) (4 - kcalStr.length) * 6 else 0
+                kcalStr.forEachIndexed { idx, ch ->
+                    c.drawBitmap(frames["dl15_steps_$ch"]!!, (kcalBaseX + idx * 12).toFloat(), layout.kcalY.toFloat(), null)
+                }
+                c.drawBitmap(lblKcal, layout.kcalLblX.toFloat(), layout.kcalLblY.toFloat(), null)
+            }
+
+            // Main time digits (10:35)
+            "1035".forEachIndexed { i, ch ->
+                c.drawBitmap(frames["dl15_time_$ch"]!!, layout.timeX[i].toFloat(), layout.timeY[i].toFloat(), null)
+            }
+
+            // Date (DD/MM -> 06/12)
+            if (!hideDate) {
+                "0612".forEachIndexed { i, ch ->
+                    c.drawBitmap(frames["dl15_date_$ch"]!!, layout.dateX[i].toFloat(), layout.dateYArr[i].toFloat(), null)
+                }
+            }
+
+            // Battery % + Icon (85%)
+            if (!hideBattNum) {
+                val battStr = if (hideLeadingZeros) " 85" else "085"
+                battStr.forEachIndexed { i, ch ->
+                    if (ch != ' ') {
+                        c.drawBitmap(frames["dl15_date_$ch"]!!, layout.battX[i].toFloat(), layout.battY.toFloat(), null)
+                    }
+                }
+            }
+            if (!hideBattIcon) {
+                c.drawBitmap(frames["dl15_battery_icon_8"]!!, layout.battIconX.toFloat(), layout.battIconY.toFloat(), null)
+            }
+
+            // Progress bar preview (60s -> 7/15, Steps -> ~80%, Battery -> ~85%)
+            if (barMode != BarMode.OFF && layout.barCount > 0) {
+                val lit = when (barMode) {
+                    BarMode.SEC60 -> (layout.barCount * 7) / 15
+                    BarMode.STEPS_GOAL -> {
+                        val goal = cfg.stepsGoal.coerceAtLeast(100)
+                        if (8420 >= goal) layout.barCount else (8420 * layout.barCount) / goal
+                    }
+                    BarMode.BATTERY -> ((85 * layout.barCount) + 99) / 100
+                    BarMode.OFF -> 0
+                }.coerceIn(1, layout.barCount)
+                for (i in 0 until lit) {
+                    val bx = (layout.barX + i * layout.barDx).toFloat()
+                    val by = (layout.barY + i * layout.barDy).toFloat()
+                    c.drawRect(bx, by, bx + layout.barW, by + layout.barH, livePaint)
+                }
+            }
+
+            // Weekday preview (Casio ruler OR themed PT-BR sprite "QUA")
+            when (wdayMode) {
+                WdayMode.CASIO_RULER -> {
+                    c.drawBitmap(frames["dl15_date_2"]!!, layout.secX.toFloat(), layout.secY.toFloat(), null)
+                    c.drawBitmap(frames["dl15_date_8"]!!, (layout.secX + 11).toFloat(), layout.secY.toFloat(), null)
+                    val wx = (layout.wdayX + 3 * 12).toFloat()
+                    c.drawRect(wx, layout.wdayY.toFloat(), wx + 9f, (layout.wdayY + 4).toFloat(), livePaint)
+                    c.drawRect(layout.ind24X.toFloat(), layout.ind24Y.toFloat(), (layout.ind24X + 18).toFloat(), (layout.ind24Y + 4).toFloat(), livePaint)
+                }
+                WdayMode.PTBR_SPRITE -> {
+                    c.drawBitmap(frames["wf_wday_3"]!!, layout.wdaySpriteX.toFloat(), layout.wdaySpriteY.toFloat(), null)
+                }
+                WdayMode.OFF -> Unit
+            }
+
+            // Blinking colon preview
+            if (blinkColon) {
+                c.drawRect(layout.colonX.toFloat(), layout.colonY0.toFloat(), (layout.colonX + layout.colonW).toFloat(), (layout.colonY0 + layout.colonH).toFloat(), livePaint)
+                c.drawRect(layout.colonX.toFloat(), layout.colonY1.toFloat(), (layout.colonX + layout.colonW).toFloat(), (layout.colonY1 + layout.colonH).toFloat(), livePaint)
+            }
+            return out
         }
 
-        // Weekday preview (Casio ruler OR themed PT-BR sprite "QUA")
-        when (wdayMode) {
-            WdayMode.CASIO_RULER -> {
-                c.drawBitmap(frames["dl15_date_2"]!!, layout.secX.toFloat(), layout.secY.toFloat(), null)
-                c.drawBitmap(frames["dl15_date_8"]!!, (layout.secX + 11).toFloat(), layout.secY.toFloat(), null)
-                val wx = (layout.wdayX + 3 * 12).toFloat()
-                c.drawRect(wx, layout.wdayY.toFloat(), wx + 9f, (layout.wdayY + 4).toFloat(), livePaint)
-                c.drawRect(layout.ind24X.toFloat(), layout.ind24Y.toFloat(), (layout.ind24X + 18).toFloat(), (layout.ind24Y + 4).toFloat(), livePaint)
-            }
-            WdayMode.PTBR_SPRITE -> {
-                c.drawBitmap(frames["wf_wday_3"]!!, layout.wdaySpriteX.toFloat(), layout.wdaySpriteY.toFloat(), null)
-            }
-            WdayMode.OFF -> Unit
-        }
+        val preview = composePreviewOnto(bg)
+        val c = Canvas(preview)
 
-        // Blinking colon preview
-        if (blinkColon) {
-            c.drawRect(layout.colonX.toFloat(), layout.colonY0.toFloat(), (layout.colonX + layout.colonW).toFloat(), (layout.colonY0 + layout.colonH).toFloat(), livePaint)
-            c.drawRect(layout.colonX.toFloat(), layout.colonY1.toFloat(), (layout.colonX + layout.colonW).toFloat(), (layout.colonY1 + layout.colonH).toFloat(), livePaint)
+        // Multi-frame live preview for animated GIFs!
+        val previewFrames: List<Bitmap> = if (isGif) {
+            buildList(gifBgFrames.size) {
+                add(preview)
+                for (idx in 1 until gifBgFrames.size) {
+                    add(composePreviewOnto(gifBgFrames[idx]))
+                }
+            }
+        } else {
+            emptyList()
         }
 
         // Preview active native ARM animation frames (frame 0 = primary, previewAlt = frame 1 for Studio live preview!)
@@ -421,6 +475,9 @@ object RetroLcdGenerator {
             blinkColon = blinkColon,
             customAnimRects = customAnimRects,
             previewAlt = previewAlt,
+            previewFrames = previewFrames,
+            gifFrameCount = if (isGif) gifList.size else 0,
+            gifPeriodMs = if (isGif) cfg.gifPeriodMs.coerceIn(GifFrameExtractor.MIN_PERIOD_MS, GifFrameExtractor.MAX_PERIOD_MS) else 0,
         )
     }
 
@@ -442,13 +499,14 @@ object RetroLcdGenerator {
         inkColor: Int,
         dropColor: Int,
         photoColors: PhotoLayoutConfig.ResolvedColors?,
+        photoOverride: Bitmap? = cfg.customPhoto,
     ): Bitmap {
         val p = cfg.palette
         val theme = cfg.theme
         val bmp = Bitmap.createBitmap(172, 320, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
         val paint = Paint().apply { isAntiAlias = false }
-        val isPhoto = cfg.customPhoto != null
+        val isPhoto = photoOverride != null
         val useDrop = isPhoto || (theme != ThemeStyle.MINIMAL_NOTHING &&
             theme != ThemeStyle.EINK_PAPER &&
             theme != ThemeStyle.UKIYOE_ZEN &&
@@ -463,11 +521,11 @@ object RetroLcdGenerator {
             theme != ThemeStyle.BOARDING_PASS &&
             theme != ThemeStyle.BRASIL_MODERN)
 
-        if (cfg.customPhoto != null) {
-            if (cfg.customPhoto.width == 172 && cfg.customPhoto.height == 320) {
-                canvas.drawBitmap(cfg.customPhoto, 0f, 0f, null)
+        if (photoOverride != null) {
+            if (photoOverride.width == 172 && photoOverride.height == 320 && cfg.photoLayout.fitMode == PhotoLayoutConfig.FitMode.FILL) {
+                canvas.drawBitmap(photoOverride, 0f, 0f, null)
             } else {
-                drawCenterCropPhoto(canvas, cfg.customPhoto, 172, 320)
+                GifFrameExtractor.renderFramedBitmap(canvas, photoOverride, 172, 320, cfg.photoLayout.fitMode)
             }
             drawPhotoScrim(canvas, cfg.photoLayout, layout, photoColors, hideDate, hideBattIcon, hideSteps, hideKcal)
         } else {
@@ -510,7 +568,7 @@ object RetroLcdGenerator {
         }
 
         // Ghosted 88 segments at exact layout positions (skip steps/kcal ghosts when digits dynamically center!)
-        if (cfg.showGhosts && cfg.customPhoto == null && theme.supportsGhosts) {
+        if (cfg.showGhosts && !isPhoto && theme.supportsGhosts) {
             if ((!hideSteps || !hideKcal) && !theme.defaultHideLeadingZeros) {
                 val ghostStep = DigitRenderers.renderStepsDigit(theme.digitStyle, 8, p.ghost, null, ghostAll = true)
                 if (!hideSteps) {
@@ -2077,16 +2135,6 @@ object RetroLcdGenerator {
         canvas.drawRect((r - 5).toFloat(), (t + 2).toFloat(), (r - 2).toFloat(), (t + 5).toFloat(), p)
         canvas.drawRect((l + 2).toFloat(), (b - 5).toFloat(), (l + 5).toFloat(), (b - 2).toFloat(), p)
         canvas.drawRect((r - 5).toFloat(), (b - 5).toFloat(), (r - 2).toFloat(), (b - 2).toFloat(), p)
-    }
-
-    private fun drawCenterCropPhoto(canvas: Canvas, src: Bitmap, dstW: Int, dstH: Int) {
-        val scale = maxOf(dstW.toFloat() / src.width, dstH.toFloat() / src.height)
-        val sw = (dstW / scale).toInt().coerceAtMost(src.width)
-        val sh = (dstH / scale).toInt().coerceAtMost(src.height)
-        val sx = (src.width - sw) / 2
-        val sy = (src.height - sh) / 2
-        val paint = Paint(Paint.FILTER_BITMAP_FLAG)
-        canvas.drawBitmap(src, Rect(sx, sy, sx + sw, sy + sh), Rect(0, 0, dstW, dstH), paint)
     }
 
     private fun renderDateSlash(color: Int, shadow: Int?): Bitmap {

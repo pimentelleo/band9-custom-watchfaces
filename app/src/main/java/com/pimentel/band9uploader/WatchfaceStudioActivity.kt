@@ -7,8 +7,6 @@ import android.content.ServiceConnection
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.ImageDecoder
-import android.graphics.Paint
-import android.graphics.Rect
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
@@ -42,12 +40,14 @@ import com.google.android.material.slider.Slider
 import com.google.android.material.textfield.TextInputEditText
 import com.pimentel.band9uploader.features.AppPrefs
 import com.pimentel.band9uploader.features.ConfigBackup
+import com.pimentel.band9uploader.n69.GifFrameExtractor
 import com.pimentel.band9uploader.n69.N69CleanRoomBuilder
 import com.pimentel.band9uploader.n69.PhotoLayoutConfig
 import com.pimentel.band9uploader.n69.RetroLcdGenerator
 import com.pimentel.band9uploader.n69.WatchfaceThemes
 import com.pimentel.band9uploader.protocol.Band9BleClient
 import com.pimentel.band9uploader.service.Band9CompanionService
+import java.util.Locale
 import java.util.concurrent.Executors
 
 /**
@@ -62,18 +62,21 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
     private val thumbCache = LruCache<String, Bitmap>(64)
 
     private val previewHandler = android.os.Handler(android.os.Looper.getMainLooper())
-    private val debouncedPreviewRunnable = Runnable { renderLivePreview() }
-    private var animPreviewToggle = false
-    private var animDrawable0: BitmapDrawable? = null
-    private var animDrawable1: BitmapDrawable? = null
+    private val debouncedPreviewRunnable = Runnable { renderLivePreview(singleFrameOnly = false) }
+    private val fastDragPreviewRunnable = Runnable { renderLivePreview(singleFrameOnly = true) }
+    private var previewDrawables: List<BitmapDrawable> = emptyList()
+    private var previewFrameIdx = 0
+    private var previewIsGifLoop = false
     private val animPreviewTick = object : Runnable {
         override fun run() {
-            val d0 = animDrawable0 ?: return
-            val d1 = animDrawable1 ?: return
-            animPreviewToggle = !animPreviewToggle
-            ivStudioPreview.setImageDrawable(if (animPreviewToggle) d1 else d0)
-            val delayMs = if (selectedTheme.animMode == 1) {
-                if (animPreviewToggle) 650L else 2_200L
+            val frames = previewDrawables
+            if (frames.size < 2) return
+            previewFrameIdx = (previewFrameIdx + 1) % frames.size
+            ivStudioPreview.setImageDrawable(frames[previewFrameIdx])
+            val delayMs = if (previewIsGifLoop) {
+                gifPeriodMs.coerceIn(GifFrameExtractor.MIN_PERIOD_MS, GifFrameExtractor.MAX_PERIOD_MS).toLong()
+            } else if (selectedTheme.animMode == 1) {
+                if (previewFrameIdx == 1) 650L else 2_200L
             } else {
                 950L
             }
@@ -114,6 +117,14 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
     private lateinit var cardStudioPhotoEditor: View
     private lateinit var cardStudioBehavior: View
     private lateinit var cardStudioText: View
+    private lateinit var tvPhotoEditorHeading: TextView
+    private lateinit var boxStudioGifControls: View
+    private lateinit var tvGifEstimate: TextView
+    private lateinit var tvGifSourceInfo: TextView
+    private lateinit var chipGroupGifFrames: ChipGroup
+    private lateinit var tvGifSpeedVal: TextView
+    private lateinit var sliderGifSpeed: Slider
+    private lateinit var chipGroupPhotoFit: ChipGroup
     private lateinit var chipGroupPhotoPresets: ChipGroup
     private lateinit var chipGroupPhotoClockStyle: ChipGroup
     private lateinit var chipGroupPhotoInk: ChipGroup
@@ -168,9 +179,17 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
     private var programmaticTextUpdate = false
     private var hydratingPhotoControls = false
     private var customPhoto: Bitmap? = null
+    private var rawPhotoSource: Bitmap? = null
+    private var decodedGif: GifFrameExtractor.DecodedGif? = null
+    private var customGifFrames: List<Bitmap> = emptyList()
+    private var gifTargetFrames: Int = GifFrameExtractor.DEFAULT_BAND_GIF_FRAMES
+    private var gifPeriodMs: Int = 180
     private var photoLayout = PhotoLayoutConfig()
     private var lastPack: RetroLcdGenerator.GeneratedPack? = null
     private var pendingExportBytes: ByteArray? = null
+
+    private val isGifActive: Boolean get() = customGifFrames.size > 1
+    private val hasCustomMedia: Boolean get() = isGifActive || customPhoto != null
 
     private sealed class GalleryEntry {
         data class ThemeItem(val theme: WatchfaceThemes.ThemeStyle) : GalleryEntry()
@@ -253,6 +272,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
     override fun onDestroy() {
         super.onDestroy()
         previewHandler.removeCallbacks(debouncedPreviewRunnable)
+        previewHandler.removeCallbacks(fastDragPreviewRunnable)
         previewHandler.removeCallbacks(animPreviewTick)
         worker.shutdownNow()
         thumbExecutor.shutdownNow()
@@ -309,6 +329,14 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         cardStudioPhotoEditor = findViewById(R.id.cardStudioPhotoEditor)
         cardStudioBehavior = findViewById(R.id.cardStudioBehavior)
         cardStudioText = findViewById(R.id.cardStudioText)
+        tvPhotoEditorHeading = findViewById(R.id.tvPhotoEditorHeading)
+        boxStudioGifControls = findViewById(R.id.boxStudioGifControls)
+        tvGifEstimate = findViewById(R.id.tvGifEstimate)
+        tvGifSourceInfo = findViewById(R.id.tvGifSourceInfo)
+        chipGroupGifFrames = findViewById(R.id.chipGroupGifFrames)
+        tvGifSpeedVal = findViewById(R.id.tvGifSpeedVal)
+        sliderGifSpeed = findViewById(R.id.sliderGifSpeed)
+        chipGroupPhotoFit = findViewById(R.id.chipGroupPhotoFit)
         chipGroupPhotoPresets = findViewById(R.id.chipGroupPhotoPresets)
         chipGroupPhotoClockStyle = findViewById(R.id.chipGroupPhotoClockStyle)
         chipGroupPhotoInk = findViewById(R.id.chipGroupPhotoInk)
@@ -445,11 +473,11 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         }
         programmaticTextUpdate = true
         swStudioGhosts.isEnabled = theme.supportsGhosts
-        val hasSteps = theme.layoutSpec.hasStepsArea && customPhoto == null
+        val hasSteps = theme.layoutSpec.hasStepsArea && !hasCustomMedia
         swStudioStepsKcal.visibility = if (hasSteps) View.VISIBLE else View.GONE
         swStudioStepsKcal.isChecked = hasSteps && !theme.defaultHideStepsKcal
-        swStudioLiveArm.visibility = if (theme.isCasioChronoStyle && customPhoto == null) View.VISIBLE else View.GONE
-        swStudioAnim.visibility = if (theme.animMode != 0 && customPhoto == null) View.VISIBLE else View.GONE
+        swStudioLiveArm.visibility = if (theme.isCasioChronoStyle && !hasCustomMedia) View.VISIBLE else View.GONE
+        swStudioAnim.visibility = if (theme.animMode != 0 && !hasCustomMedia) View.VISIBLE else View.GONE
         if (theme.animMode != 0) {
             swStudioAnim.text = theme.animLabel.ifBlank {
                 if (theme.animMode == 1) "Animação nativa ARM (piscar olhos + sorriso)"
@@ -492,7 +520,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
                 isChecked = pal.id == selectedPalette.id
                 setOnClickListener {
                     selectedPalette = pal
-                    if (customPhoto != null && photoLayout.inkStyle != PhotoLayoutConfig.InkStyle.THEME) {
+                    if (hasCustomMedia && photoLayout.inkStyle != PhotoLayoutConfig.InkStyle.THEME) {
                         photoLayout = photoLayout.copy(inkStyle = PhotoLayoutConfig.InkStyle.THEME)
                         hydratePhotoEditorControls()
                     }
@@ -513,9 +541,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         btnStudioSaveFav.setOnClickListener { saveCurrentAsFavorite() }
         btnStudioPhoto.setOnClickListener { pickPhotoLauncher.launch("image/*") }
         btnStudioClearPhoto.setOnClickListener {
-            customPhoto = null
-            btnStudioClearPhoto.visibility = View.GONE
-            syncPhotoEditorVisibility()
+            clearCustomMedia()
             selectTheme(selectedTheme, resetPalette = false)
         }
 
@@ -549,46 +575,155 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         btnStudioExport.setOnClickListener { buildAndExport() }
     }
 
-    private fun loadPhotoFromUri(uri: Uri) {
-        try {
-            val source = ImageDecoder.createSource(contentResolver, uri)
-            val decoded = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
-                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-                val w = info.size.width.coerceAtLeast(1)
-                val h = info.size.height.coerceAtLeast(1)
-                val scale = maxOf(172f / w, 320f / h)
-                val tw = (w * scale).toInt().coerceAtLeast(172)
-                val th = (h * scale).toInt().coerceAtLeast(320)
-                decoder.setTargetSize(tw, th)
-            }
-            // Pre-crop once to exact 172x320 so live position slider drags stay silky smooth (~10ms)
-            val cropped = Bitmap.createBitmap(172, 320, Bitmap.Config.ARGB_8888)
-            val c = Canvas(cropped)
-            val scale = maxOf(172f / decoded.width, 320f / decoded.height)
-            val sw = (172f / scale).toInt().coerceAtMost(decoded.width)
-            val sh = (320f / scale).toInt().coerceAtMost(decoded.height)
-            val sx = (decoded.width - sw) / 2
-            val sy = (decoded.height - sh) / 2
-            c.drawBitmap(decoded, Rect(sx, sy, sx + sw, sy + sh), Rect(0, 0, 172, 320), Paint(Paint.FILTER_BITMAP_FLAG))
-            if (decoded != cropped) decoded.recycle()
+    private fun clearCustomMedia() {
+        customPhoto = null
+        rawPhotoSource = null
+        decodedGif = null
+        customGifFrames = emptyList()
+        btnStudioClearPhoto.visibility = View.GONE
+        syncPhotoEditorVisibility()
+    }
 
-            customPhoto = cropped
-            btnStudioClearPhoto.visibility = View.VISIBLE
-            syncPhotoEditorVisibility()
-            hydratePhotoEditorControls()
-            selectTab(2)
-            renderLivePreview()
-        } catch (e: Exception) {
-            toast("Erro ao carregar foto: ${e.message}")
+    private fun refitCustomMedia() {
+        val gif = decodedGif
+        if (gif != null && gif.isAnimated) {
+            customGifFrames = GifFrameExtractor.renderBandFrames(gif, gifTargetFrames, photoLayout.fitMode)
+            customPhoto = null
+        } else {
+            val raw = rawPhotoSource ?: return
+            val framed = Bitmap.createBitmap(172, 320, Bitmap.Config.ARGB_8888)
+            GifFrameExtractor.renderFramedBitmap(Canvas(framed), raw, 172, 320, photoLayout.fitMode)
+            customPhoto = framed
+            customGifFrames = emptyList()
+        }
+    }
+
+    private fun loadPhotoFromUri(uri: Uri) {
+        tvStudioStatus.text = "Carregando mídia da galeria..."
+        worker.execute {
+            try {
+                val rawBytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: error("Não foi possível abrir o arquivo selecionado.")
+
+                if (GifFrameExtractor.isGif(rawBytes)) {
+                    val gif = GifFrameExtractor.decode(rawBytes, maxCapturedFrames = 24, maxEdgePx = 344)
+                    if (gif.isAnimated) {
+                        val defaultFrames = minOf(GifFrameExtractor.DEFAULT_BAND_GIF_FRAMES, gif.frames.size).coerceAtLeast(2)
+                        val defaultPeriod = gif.suggestedPeriodMs(defaultFrames)
+                        val rendered = GifFrameExtractor.renderBandFrames(gif, defaultFrames, photoLayout.fitMode)
+                        runOnUiThread {
+                            if (isDestroyed) return@runOnUiThread
+                            decodedGif = gif
+                            rawPhotoSource = null
+                            customPhoto = null
+                            gifTargetFrames = rendered.size
+                            gifPeriodMs = defaultPeriod
+                            customGifFrames = rendered
+                            btnStudioClearPhoto.visibility = View.VISIBLE
+                            rebuildGifFrameChips(gif.frames.size)
+                            syncPhotoEditorVisibility()
+                            hydratePhotoEditorControls()
+                            selectTab(2)
+                            renderLivePreview()
+                            tvStudioStatus.text = "✓ GIF carregado (${gif.sourceFrameCount} quadros originais → ${rendered.size} quadros na Band 9)"
+                        }
+                        return@execute
+                    }
+                }
+
+                // Static photo (PNG/JPEG/WebP/HEIC or single-frame GIF) with EXIF-aware ImageDecoder
+                val source = ImageDecoder.createSource(contentResolver, uri)
+                val decoded = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                    decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                    val w = info.size.width.coerceAtLeast(1)
+                    val h = info.size.height.coerceAtLeast(1)
+                    val longest = maxOf(w, h)
+                    if (longest > 640) {
+                        val scale = 640f / longest
+                        decoder.setTargetSize((w * scale).toInt().coerceAtLeast(172), (h * scale).toInt().coerceAtLeast(172))
+                    }
+                }
+                val framed = Bitmap.createBitmap(172, 320, Bitmap.Config.ARGB_8888)
+                GifFrameExtractor.renderFramedBitmap(Canvas(framed), decoded, 172, 320, photoLayout.fitMode)
+
+                runOnUiThread {
+                    if (isDestroyed) return@runOnUiThread
+                    decodedGif = null
+                    customGifFrames = emptyList()
+                    rawPhotoSource = decoded
+                    customPhoto = framed
+                    btnStudioClearPhoto.visibility = View.VISIBLE
+                    syncPhotoEditorVisibility()
+                    hydratePhotoEditorControls()
+                    selectTab(2)
+                    renderLivePreview()
+                    tvStudioStatus.text = "✓ Foto carregada. Use os sliders para ajustar as posições."
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    tvStudioStatus.text = "Erro ao carregar mídia: ${e.message}"
+                    toast("Erro ao carregar mídia: ${e.message}")
+                }
+            }
+        }
+    }
+
+    private fun rebuildGifFrameChips(availableFrames: Int) {
+        chipGroupGifFrames.removeAllViews()
+        val maxAvail = availableFrames.coerceAtMost(N69CleanRoomBuilder.MAX_GIF_FRAMES)
+        val candidates = listOf(4, 6, 8, 10, 12).filter { it <= maxAvail }.toMutableList()
+        if (candidates.isEmpty() || (maxAvail in 2..11 && maxAvail !in candidates)) {
+            candidates.add(maxAvail.coerceAtLeast(2))
+        }
+        candidates.distinct().sorted().forEach { count ->
+            val chip = Chip(this).apply {
+                id = View.generateViewId()
+                tag = count
+                text = "$count q"
+                isCheckable = true
+                isChecked = count == gifTargetFrames
+                setOnClickListener {
+                    if (hydratingPhotoControls) return@setOnClickListener
+                    val gif = decodedGif ?: return@setOnClickListener
+                    gifTargetFrames = count
+                    gifPeriodMs = gif.suggestedPeriodMs(count)
+                    customGifFrames = GifFrameExtractor.renderBandFrames(gif, count, photoLayout.fitMode)
+                    hydratePhotoEditorControls()
+                    renderLivePreview()
+                }
+            }
+            chipGroupGifFrames.addView(chip)
+        }
+    }
+
+    private fun updateGifReadout() {
+        val frames = customGifFrames.size.coerceAtLeast(2)
+        val fps = 1000.0 / gifPeriodMs.coerceIn(GifFrameExtractor.MIN_PERIOD_MS, GifFrameExtractor.MAX_PERIOD_MS)
+        val estKb = N69CleanRoomBuilder.estimateBinarySizeKb(frames)
+        tvGifSpeedVal.text = String.format(Locale.forLanguageTag("pt-BR"), "%d ms (%.1f fps)", gifPeriodMs, fps)
+        tvGifEstimate.text = String.format(Locale.forLanguageTag("pt-BR"), "%dq · %.1f fps · ~%d KB", frames, fps, estKb)
+        val gif = decodedGif
+        if (gif != null) {
+            tvGifSourceInfo.text = "Original: ${gif.sourceFrameCount} quadros (${gif.sourceWidth}×${gif.sourceHeight}) · pausa automática com tela apagada"
         }
     }
 
     private fun syncPhotoEditorVisibility() {
-        val isPhoto = customPhoto != null
-        cardStudioPhotoEditor.visibility = if (isPhoto) View.VISIBLE else View.GONE
-        cardStudioBehavior.visibility = if (isPhoto) View.GONE else View.VISIBLE
-        cardStudioText.visibility = if (isPhoto) View.GONE else View.VISIBLE
-        tabStudioAdjust.text = if (isPhoto) "Foto & Pos." else "Ajustes"
+        val isMedia = hasCustomMedia
+        cardStudioPhotoEditor.visibility = if (isMedia) View.VISIBLE else View.GONE
+        boxStudioGifControls.visibility = if (isGifActive) View.VISIBLE else View.GONE
+        cardStudioBehavior.visibility = if (isMedia) View.GONE else View.VISIBLE
+        cardStudioText.visibility = if (isMedia) View.GONE else View.VISIBLE
+        tvPhotoEditorHeading.text = if (isGifActive) {
+            "EDITOR DE GIF · POSIÇÕES (172×320)"
+        } else {
+            "EDITOR DE FOTO · POSIÇÕES (172×320)"
+        }
+        tabStudioAdjust.text = when {
+            isGifActive -> "GIF & Pos."
+            isMedia -> "Foto & Pos."
+            else -> "Ajustes"
+        }
     }
 
     private fun setSliderRangeAndValue(slider: Slider, minVal: Int, maxVal: Int, value: Int) {
@@ -611,6 +746,33 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
     }
 
     private fun setupPhotoEditorControls() {
+        chipGroupPhotoFit.removeAllViews()
+        PhotoLayoutConfig.FitMode.entries.forEach { fit ->
+            val chip = Chip(this).apply {
+                id = View.generateViewId()
+                tag = fit
+                text = fit.label
+                isCheckable = true
+                setOnClickListener {
+                    if (hydratingPhotoControls) return@setOnClickListener
+                    photoLayout = photoLayout.copy(fitMode = fit)
+                    refitCustomMedia()
+                    renderLivePreview()
+                }
+            }
+            chipGroupPhotoFit.addView(chip)
+        }
+
+        sliderGifSpeed.addOnChangeListener { _, v, fromUser ->
+            gifPeriodMs = v.toInt().coerceIn(GifFrameExtractor.MIN_PERIOD_MS, GifFrameExtractor.MAX_PERIOD_MS)
+            updateGifReadout()
+            if (!hydratingPhotoControls && fromUser && isGifActive) {
+                lastPack = lastPack?.copy(gifPeriodMs = gifPeriodMs)
+                tvStudioPowerBadge.text = "🎞 ${customGifFrames.size}q · $gifPeriodMs ms"
+                startAnimPreviewIfActive()
+            }
+        }
+
         chipGroupPhotoPresets.removeAllViews()
         PhotoLayoutConfig.Preset.entries.forEach { preset ->
             val chip = Chip(this).apply {
@@ -677,8 +839,15 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         }
 
         fun scheduleFastPreview() {
+            previewHandler.removeCallbacks(fastDragPreviewRunnable)
             previewHandler.removeCallbacks(debouncedPreviewRunnable)
-            previewHandler.postDelayed(debouncedPreviewRunnable, 28L)
+            if (isGifActive) {
+                // Instant 1-frame drag feedback (<8ms), then full multi-frame GIF rebuild once finger pauses
+                previewHandler.postDelayed(fastDragPreviewRunnable, 24L)
+                previewHandler.postDelayed(debouncedPreviewRunnable, 220L)
+            } else {
+                previewHandler.postDelayed(debouncedPreviewRunnable, 28L)
+            }
         }
 
         sliderPhotoClockY.addOnChangeListener { _, v, fromUser ->
@@ -782,6 +951,18 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         hydratingPhotoControls = true
         try {
             val pl = photoLayout
+            for (i in 0 until chipGroupPhotoFit.childCount) {
+                val c = chipGroupPhotoFit.getChildAt(i) as? Chip ?: continue
+                c.isChecked = c.tag == pl.fitMode
+            }
+            if (isGifActive) {
+                for (i in 0 until chipGroupGifFrames.childCount) {
+                    val c = chipGroupGifFrames.getChildAt(i) as? Chip ?: continue
+                    c.isChecked = c.tag == gifTargetFrames
+                }
+                setSliderRangeAndValue(sliderGifSpeed, GifFrameExtractor.MIN_PERIOD_MS, GifFrameExtractor.MAX_PERIOD_MS, gifPeriodMs)
+                updateGifReadout()
+            }
             for (i in 0 until chipGroupPhotoClockStyle.childCount) {
                 val c = chipGroupPhotoClockStyle.getChildAt(i) as? Chip ?: continue
                 c.isChecked = c.tag == pl.clockStyle
@@ -834,7 +1015,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
     }
 
     private fun updateEngineBadge() {
-        badgeStudioBase.text = "✓ Engine ARM v2"
+        badgeStudioBase.text = "✓ Engine ARM v3"
         badgeStudioBase.setTextColor(0xFF4ADE80.toInt())
         badgeStudioBase.background = GradientDrawable().apply {
             cornerRadius = 24f
@@ -861,67 +1042,103 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         }
     }
 
-    private fun currentConfig(): RetroLcdGenerator.Config = RetroLcdGenerator.Config(
-        theme = selectedTheme,
-        palette = selectedPalette,
-        title = etStudioTitle.text?.toString().orEmpty(),
-        subtitle = etStudioSubtitle.text?.toString().orEmpty(),
-        showGhosts = swStudioGhosts.isChecked,
-        liveArmMode = swStudioLiveArm.isChecked && customPhoto == null,
-        enableAnimation = swStudioAnim.isChecked && customPhoto == null,
-        showStepsKcal = swStudioStepsKcal.isChecked && customPhoto == null,
-        stepsGoal = prefs.dailyStepsGoal,
-        customPhoto = customPhoto,
-        photoLayout = photoLayout,
-    )
+    private fun currentConfig(singleFrameOnly: Boolean = false): RetroLcdGenerator.Config {
+        val gifList = if (isGifActive && !singleFrameOnly) customGifFrames else emptyList()
+        val photoBmp = when {
+            isGifActive && singleFrameOnly -> customGifFrames[previewFrameIdx.coerceIn(0, customGifFrames.lastIndex)]
+            isGifActive -> null
+            else -> customPhoto
+        }
+        return RetroLcdGenerator.Config(
+            theme = selectedTheme,
+            palette = selectedPalette,
+            title = etStudioTitle.text?.toString().orEmpty(),
+            subtitle = etStudioSubtitle.text?.toString().orEmpty(),
+            showGhosts = swStudioGhosts.isChecked,
+            liveArmMode = swStudioLiveArm.isChecked && !hasCustomMedia,
+            enableAnimation = swStudioAnim.isChecked && !hasCustomMedia,
+            showStepsKcal = swStudioStepsKcal.isChecked && !hasCustomMedia,
+            stepsGoal = prefs.dailyStepsGoal,
+            customPhoto = photoBmp,
+            customGifFrames = gifList,
+            gifPeriodMs = gifPeriodMs,
+            photoLayout = photoLayout,
+        )
+    }
 
     private fun scheduleDebouncedPreview() {
         previewHandler.removeCallbacks(debouncedPreviewRunnable)
         previewHandler.postDelayed(debouncedPreviewRunnable, 120L)
     }
 
-    private fun renderLivePreview() {
+    private fun renderLivePreview(singleFrameOnly: Boolean = false) {
         previewHandler.removeCallbacks(animPreviewTick)
-        val cfg = currentConfig()
+        val cfg = currentConfig(singleFrameOnly = singleFrameOnly)
         val pack = RetroLcdGenerator.generate(cfg)
-        lastPack = pack
+        lastPack = if (singleFrameOnly) null else pack
 
         // Sync sticky stage metadata & live power badge
-        tvStudioActiveTheme.text = if (customPhoto != null) "Foto (${selectedTheme.displayName})" else selectedTheme.displayName
-        tvStudioActivePalette.text = if (customPhoto != null) {
-            "255 cores · ${photoLayout.inkStyle.label} · ${photoLayout.scrimStyle.label}"
-        } else {
-            selectedPalette.displayName
+        tvStudioActiveTheme.text = when {
+            isGifActive -> "GIF (${selectedTheme.displayName})"
+            customPhoto != null -> "Foto (${selectedTheme.displayName})"
+            else -> selectedTheme.displayName
         }
-        tvStudioLayoutTag.text = pack.layoutSpec.label
+        tvStudioActivePalette.text = when {
+            isGifActive -> "${customGifFrames.size} quadros · ${photoLayout.inkStyle.label} · ${photoLayout.scrimStyle.label}"
+            customPhoto != null -> "255 cores · ${photoLayout.inkStyle.label} · ${photoLayout.scrimStyle.label}"
+            else -> selectedPalette.displayName
+        }
+        tvStudioLayoutTag.text = if (isGifActive) "GIF · ${photoLayout.clockStyle.label}" else pack.layoutSpec.label
 
         val isFastTimer = pack.activeAnimMode != 0 ||
             pack.barMode == WatchfaceThemes.BarMode.SEC60 ||
             pack.wdayMode == WatchfaceThemes.WdayMode.CASIO_RULER ||
             pack.blinkColon
-        if (isFastTimer) {
-            tvStudioPowerBadge.text = "● 500 ms Live"
-            tvStudioPowerBadge.setTextColor(ContextCompat.getColor(this, R.color.brand_brass))
-        } else {
-            tvStudioPowerBadge.text = "⚡ 1 Hz Eco"
-            tvStudioPowerBadge.setTextColor(ContextCompat.getColor(this, R.color.brand_mint))
+        when {
+            isGifActive -> {
+                tvStudioPowerBadge.text = "🎞 ${customGifFrames.size}q · $gifPeriodMs ms"
+                tvStudioPowerBadge.setTextColor(ContextCompat.getColor(this, R.color.brand_brass))
+            }
+            isFastTimer -> {
+                tvStudioPowerBadge.text = "● 500 ms Live"
+                tvStudioPowerBadge.setTextColor(ContextCompat.getColor(this, R.color.brand_brass))
+            }
+            else -> {
+                tvStudioPowerBadge.text = "⚡ 1 Hz Eco"
+                tvStudioPowerBadge.setTextColor(ContextCompat.getColor(this, R.color.brand_mint))
+            }
         }
 
-        val d0 = BitmapDrawable(resources, pack.preview).apply { isFilterBitmap = false }
-        val d1 = pack.previewAlt?.let { alt ->
-            BitmapDrawable(resources, alt).apply { isFilterBitmap = false }
+        if (pack.previewFrames.size > 1) {
+            previewDrawables = pack.previewFrames.map { bmp ->
+                BitmapDrawable(resources, bmp).apply { isFilterBitmap = false }
+            }
+            previewIsGifLoop = true
+            previewFrameIdx = previewFrameIdx.coerceIn(0, previewDrawables.lastIndex)
+            ivStudioPreview.setImageDrawable(previewDrawables[previewFrameIdx])
+            startAnimPreviewIfActive()
+        } else {
+            val d0 = BitmapDrawable(resources, pack.preview).apply { isFilterBitmap = false }
+            val d1 = pack.previewAlt?.let { alt ->
+                BitmapDrawable(resources, alt).apply { isFilterBitmap = false }
+            }
+            previewDrawables = if (d1 != null) listOf(d0, d1) else listOf(d0)
+            previewIsGifLoop = false
+            previewFrameIdx = 0
+            ivStudioPreview.setImageDrawable(d0)
+            startAnimPreviewIfActive()
         }
-        animDrawable0 = d0
-        animDrawable1 = d1
-        animPreviewToggle = false
-        ivStudioPreview.setImageDrawable(d0)
-        startAnimPreviewIfActive()
     }
 
     private fun startAnimPreviewIfActive() {
         previewHandler.removeCallbacks(animPreviewTick)
-        if (animDrawable0 != null && animDrawable1 != null) {
-            previewHandler.postDelayed(animPreviewTick, 900L)
+        if (previewDrawables.size > 1) {
+            val delay = if (previewIsGifLoop) {
+                gifPeriodMs.coerceIn(GifFrameExtractor.MIN_PERIOD_MS, GifFrameExtractor.MAX_PERIOD_MS).toLong()
+            } else {
+                900L
+            }
+            previewHandler.postDelayed(animPreviewTick, delay)
         }
     }
 
@@ -962,11 +1179,11 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         swStudioLiveArm.isChecked = fav.liveArm
         swStudioAnim.isChecked = fav.anim && theme.animMode != 0
         swStudioGhosts.isChecked = fav.ghosts
-        swStudioStepsKcal.visibility = if (theme.layoutSpec.hasStepsArea && customPhoto == null) View.VISIBLE else View.GONE
+        swStudioStepsKcal.visibility = if (theme.layoutSpec.hasStepsArea && !hasCustomMedia) View.VISIBLE else View.GONE
         swStudioStepsKcal.isChecked = theme.layoutSpec.hasStepsArea && !theme.defaultHideStepsKcal
         swStudioGhosts.isEnabled = theme.supportsGhosts
-        swStudioLiveArm.visibility = if (theme.isCasioChronoStyle && customPhoto == null) View.VISIBLE else View.GONE
-        swStudioAnim.visibility = if (theme.animMode != 0 && customPhoto == null) View.VISIBLE else View.GONE
+        swStudioLiveArm.visibility = if (theme.isCasioChronoStyle && !hasCustomMedia) View.VISIBLE else View.GONE
+        swStudioAnim.visibility = if (theme.animMode != 0 && !hasCustomMedia) View.VISIBLE else View.GONE
         programmaticTextUpdate = false
 
         rebuildPaletteChips(theme)
@@ -1020,7 +1237,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
                     theme = entry.theme
                     pal = theme.palettes.first()
                     displayName = theme.displayName
-                    isSelected = customPhoto == null && selectedTheme == theme
+                    isSelected = !hasCustomMedia && selectedTheme == theme
                     cacheKey = "theme:${theme.name}"
                     when {
                         theme.animMode != 0 -> {
@@ -1037,9 +1254,8 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
                         }
                     }
                     holder.card.setOnClickListener {
-                        if (customPhoto != null) {
-                            customPhoto = null
-                            btnStudioClearPhoto.visibility = View.GONE
+                        if (hasCustomMedia) {
+                            clearCustomMedia()
                             swStudioStepsKcal.isEnabled = true
                         }
                         selectTheme(theme, resetPalette = true)
@@ -1052,12 +1268,11 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
                     displayName = entry.fav.title.ifBlank { theme.displayName }
                     badgeText = "★ ${pal.displayName}"
                     badgeColor = ContextCompat.getColor(this@WatchfaceStudioActivity, R.color.brand_brass)
-                    isSelected = customPhoto == null && selectedTheme == theme && selectedPalette.id == pal.id
+                    isSelected = !hasCustomMedia && selectedTheme == theme && selectedPalette.id == pal.id
                     cacheKey = "fav:${entry.fav.id}"
                     holder.card.setOnClickListener {
-                        if (customPhoto != null) {
-                            customPhoto = null
-                            btnStudioClearPhoto.visibility = View.GONE
+                        if (hasCustomMedia) {
+                            clearCustomMedia()
                             swStudioStepsKcal.isEnabled = true
                         }
                         applyFavorite(entry.fav, theme, pal)
@@ -1142,17 +1357,27 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
             toast("Conecte na Band 9 Active primeiro.")
             return
         }
-        val cfg = currentConfig()
-        val pack = lastPack ?: RetroLcdGenerator.generate(cfg)
+        val cfg = currentConfig(singleFrameOnly = false)
+        val cachedPack = lastPack?.takeIf { !isGifActive || (it.gifFrameCount == customGifFrames.size && it.gifPeriodMs == gifPeriodMs) }
         val faceId = pickCarouselSafeFaceId().toInt()
-        val faceName = etStudioTitle.text?.toString()?.trim()?.take(20).orEmpty().ifBlank { cfg.theme.defaultTitle }
+        val faceName = when {
+            isGifActive -> "GIF Studio"
+            customPhoto != null -> "Foto Studio"
+            else -> etStudioTitle.text?.toString()?.trim()?.take(20).orEmpty().ifBlank { cfg.theme.defaultTitle }
+        }
+        val gifCount = if (isGifActive) customGifFrames.size else 0
 
         btnStudioBuildAndSend.isEnabled = false
-        tvStudioStatus.text = "Compilando watchface com Engine ARMv8-M própria..."
+        tvStudioStatus.text = if (gifCount > 1) {
+            "Compilando GIF ($gifCount quadros) com Engine ARM v3..."
+        } else {
+            "Compilando watchface com Engine ARMv8-M v3..."
+        }
         studioProgress.progress = 5
 
         worker.execute {
             try {
+                val pack = cachedPack ?: RetroLcdGenerator.generate(cfg)
                 val binBytes = N69CleanRoomBuilder.buildFromStudioPack(
                     context = applicationContext,
                     pack = pack,
@@ -1162,7 +1387,9 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
                     stepsGoal = prefs.dailyStepsGoal,
                 )
                 runOnUiThread {
-                    tvStudioStatus.text = "Compilado (${binBytes.size} B, ID=$faceId, Engine ARM v2). Enviando via BLE..."
+                    val kb = binBytes.size / 1024
+                    val tag = if (pack.gifFrameCount > 1) "${pack.gifFrameCount}q GIF" else "Engine ARM v3"
+                    tvStudioStatus.text = "Compilado (${kb} KB, ID=$faceId, $tag). Enviando via BLE..."
                     svc.bleClient.startWatchfaceUpload(faceId.toString(), binBytes)
                 }
             } catch (e: Exception) {
@@ -1175,18 +1402,32 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
     }
 
     private fun buildAndExport() {
-        val cfg = currentConfig()
-        val pack = lastPack ?: RetroLcdGenerator.generate(cfg)
+        val cfg = currentConfig(singleFrameOnly = false)
+        val cachedPack = lastPack?.takeIf { !isGifActive || (it.gifFrameCount == customGifFrames.size && it.gifPeriodMs == gifPeriodMs) }
         val faceId = pickCarouselSafeFaceId().toInt()
-        val slug = (etStudioTitle.text?.toString()?.trim()?.lowercase() ?: cfg.theme.name.lowercase())
-            .replace(Regex("[^a-z0-9]+"), "_")
-            .trim('_')
-            .ifBlank { "watchface" }
-        val displayTitle = etStudioTitle.text?.toString()?.trim()?.take(20).orEmpty().ifBlank { cfg.theme.defaultTitle }
+        val gifCount = if (isGifActive) customGifFrames.size else 0
+        val slug = when {
+            gifCount > 1 -> "gif_${gifCount}q"
+            customPhoto != null -> "foto"
+            else -> (etStudioTitle.text?.toString()?.trim()?.lowercase() ?: cfg.theme.name.lowercase())
+                .replace(Regex("[^a-z0-9]+"), "_")
+                .trim('_')
+                .ifBlank { "watchface" }
+        }
+        val displayTitle = when {
+            gifCount > 1 -> "GIF Studio"
+            customPhoto != null -> "Foto Studio"
+            else -> etStudioTitle.text?.toString()?.trim()?.take(20).orEmpty().ifBlank { cfg.theme.defaultTitle }
+        }
 
-        tvStudioStatus.text = "Compilando .bin com Engine ARMv8-M própria..."
+        tvStudioStatus.text = if (gifCount > 1) {
+            "Compilando GIF ($gifCount quadros) .bin..."
+        } else {
+            "Compilando .bin com Engine ARMv8-M v3..."
+        }
         worker.execute {
             try {
+                val pack = cachedPack ?: RetroLcdGenerator.generate(cfg)
                 val binBytes = N69CleanRoomBuilder.buildFromStudioPack(
                     context = applicationContext,
                     pack = pack,

@@ -23,9 +23,11 @@ import java.util.Locale
 object N69CleanRoomBuilder {
 
     const val ENGINE_ASSET_NAME = "band9_engine_app.so"
+    const val SPRITE_COUNT = 63
+    const val MAX_GIF_FRAMES = 12
 
     private const val MAGIC_WFB9   = 0x39424657 // "WFB9"
-    private const val ENGINE_VER   = 2
+    private const val ENGINE_VER   = 3
     private const val MAGIC_IDB9   = 0x39424449 // "IDB9"
     private const val MAGIC_N69    = 0x1234ABCD
 
@@ -53,8 +55,9 @@ object N69CleanRoomBuilder {
         val cf25Blob: ByteArray,
     )
 
-    /** Exact 52-sprite order matching `g_imgs.dsc[]` in `firmware_engine/band9_engine.c` v2. */
-    fun spriteSpecs(timeW: Int = 32, timeH: Int = 76): List<SpriteSpec> = buildList {
+    /** Exact 63-sprite order matching `g_imgs.dsc[]` in `firmware_engine/band9_engine.c` v3. */
+    fun spriteSpecs(timeW: Int = 32, timeH: Int = 76, gifFrames: Int = 0): List<SpriteSpec> = buildList {
+        val activeGifFrames = if (gifFrames > 1) gifFrames.coerceAtMost(MAX_GIF_FRAMES) else 0
         add(SpriteSpec("wf_bg",      "dl15_bg",      172, 320, 255))
         add(SpriteSpec("wf_preview", "dl15_preview", 124, 222, 255))
         for (d in 0..9) add(SpriteSpec("wf_time_$d",  "dl15_time_$d",  timeW, timeH, 64))
@@ -64,9 +67,32 @@ object N69CleanRoomBuilder {
         add(SpriteSpec("wf_lbl_steps", "dl15_steps_en", 50, 20, 48))
         add(SpriteSpec("wf_lbl_kcal",  "dl15_kcal_en",  36, 20, 48))
         for (day in 0..6) add(SpriteSpec("wf_wday_$day", "wf_wday_$day", 38, 14, 32))
+        for (idx in 1 until MAX_GIF_FRAMES) {
+            val active = idx < activeGifFrames
+            add(SpriteSpec(
+                engineName = "wf_gif_$idx",
+                studioFrameKey = "wf_gif_$idx",
+                width = if (active) 172 else 2,
+                height = if (active) 320 else 2,
+                maxColors = if (active) 255 else 2,
+            ))
+        }
     }
 
-    val SPRITE_SPECS: List<SpriteSpec> = spriteSpecs(32, 76)
+    /** Estimates the final N69 `.bin` size in KB for a given GIF frame count. */
+    fun estimateBinarySizeKb(gifFrames: Int): Int {
+        val extraFrames = (gifFrames - 1).coerceIn(0, MAX_GIF_FRAMES - 1)
+        return 145 + extraFrames * 55
+    }
+
+    private val DUMMY_2X2_CF25: ByteArray = byteArrayOf(
+        2, 0, 0, 0,                     // colorCount = 2
+        0, 0, 0, 0,                     // pal[0] transparent
+        0, 0, 0, 0xFF.toByte(),         // pal[1] opaque black
+        0, 0, 0, 0,                     // 2x2 pixel indices
+    )
+
+    val SPRITE_SPECS: List<SpriteSpec> = spriteSpecs(32, 76, 0)
 
     private val POCKET_BOT_RECTS = listOf(
         Dial15LiveHook.AnimRect(42,  136, 20, 18, true),
@@ -85,8 +111,8 @@ object N69CleanRoomBuilder {
     )
 
     /**
-     * Loads `assets/band9_engine_app.so` (Engine v2) and builds a complete, ready-to-upload N69 `.bin`
-     * from the Watchface Studio's rendered bitmaps and theme configuration.
+     * Loads `assets/band9_engine_app.so` (Engine v3) and builds a complete, ready-to-upload N69 `.bin`
+     * from the Watchface Studio's rendered bitmaps and theme configuration (including animated GIFs).
      */
     fun buildFromStudioPack(
         context: Context,
@@ -97,23 +123,28 @@ object N69CleanRoomBuilder {
         stepsGoal: Int = 8000,
     ): ByteArray {
         val engineTemplate = context.assets.open(ENGINE_ASSET_NAME).use { it.readBytes() }
-        val specs = spriteSpecs(pack.layoutSpec.timeW, pack.layoutSpec.timeH)
+        val activeGifFrames = if (pack.gifFrameCount > 1) pack.gifFrameCount.coerceAtMost(MAX_GIF_FRAMES) else 0
+        val specs = spriteSpecs(pack.layoutSpec.timeW, pack.layoutSpec.timeH, activeGifFrames)
         val encoded = specs.map { spec ->
-            val rawBmp = pack.frames[spec.studioFrameKey]
-                ?: error("Sprite ausente no pack do Studio: ${spec.studioFrameKey}")
-            val bmp = if (rawBmp.width == spec.width && rawBmp.height == spec.height) {
-                rawBmp
+            if (spec.engineName.startsWith("wf_gif_") && spec.width == 2 && spec.height == 2) {
+                EncodedSprite(spec.engineName, 2, 2, DUMMY_2X2_CF25)
             } else {
-                Bitmap.createScaledBitmap(rawBmp, spec.width, spec.height, spec.engineName == "wf_preview")
+                val rawBmp = pack.frames[spec.studioFrameKey]
+                    ?: error("Sprite ausente no pack do Studio: ${spec.studioFrameKey}")
+                val bmp = if (rawBmp.width == spec.width && rawBmp.height == spec.height) {
+                    rawBmp
+                } else {
+                    Bitmap.createScaledBitmap(rawBmp, spec.width, spec.height, spec.engineName == "wf_preview")
+                }
+                val pixels = IntArray(spec.width * spec.height)
+                bmp.getPixels(pixels, 0, spec.width, 0, 0, spec.width, spec.height)
+                val blob = N69ElfFace.encodeIndexedCf25(
+                    argbPixels = pixels,
+                    maxColors = spec.maxColors,
+                    padTo = 2,
+                )
+                EncodedSprite(spec.engineName, spec.width, spec.height, blob)
             }
-            val pixels = IntArray(spec.width * spec.height)
-            bmp.getPixels(pixels, 0, spec.width, 0, 0, spec.width, spec.height)
-            val blob = N69ElfFace.encodeIndexedCf25(
-                argbPixels = pixels,
-                maxColors = spec.maxColors,
-                padTo = 2,
-            )
-            EncodedSprite(spec.engineName, spec.width, spec.height, blob)
         }
         return buildFromEncodedSprites(
             engineTemplate = engineTemplate,
@@ -137,11 +168,13 @@ object N69CleanRoomBuilder {
             hideBattNum = pack.hideBattNum,
             hideBattIcon = pack.hideBattIcon,
             stepsGoal = stepsGoal,
+            gifFrames = activeGifFrames,
+            gifPeriodMs = if (activeGifFrames > 1) pack.gifPeriodMs else 0,
         )
     }
 
     /**
-     * Pure JVM-testable clean-room N69 `.bin` builder (Engine v2, zero Android framework dependencies).
+     * Pure JVM-testable clean-room N69 `.bin` builder (Engine v3, zero Android framework dependencies).
      */
     fun buildFromEncodedSprites(
         engineTemplate: ByteArray,
@@ -166,10 +199,12 @@ object N69CleanRoomBuilder {
         hideBattNum: Boolean = layoutSpec.hideBattNum,
         hideBattIcon: Boolean = false,
         stepsGoal: Int = 8000,
+        gifFrames: Int = 0,
+        gifPeriodMs: Int = 0,
         versionStamp: String = defaultVersionStamp(),
     ): ByteArray {
-        require(sprites.size == 52) {
-            "Esperados 52 sprites para Engine v2, recebidos ${sprites.size}."
+        require(sprites.size == SPRITE_COUNT) {
+            "Esperados $SPRITE_COUNT sprites para Engine v3, recebidos ${sprites.size}."
         }
         val safeFaceId = faceId.coerceIn(10, 99)
         val cleanTitle = displayTitle.trim()
@@ -199,13 +234,15 @@ object N69CleanRoomBuilder {
             hideBattNum = hideBattNum,
             hideBattIcon = hideBattIcon,
             stepsGoal = stepsGoal,
+            gifFrames = gifFrames,
+            gifPeriodMs = gifPeriodMs,
         )
         val resSo = buildCleanResourceSo(sprites)
         return buildN69Container(appSo, resSo, safeFaceId, versionStamp)
     }
 
     /**
-     * Patches the `WFB9` v2 configuration block (164 bytes) and `IDB9` 52-entry LVGL descriptor
+     * Patches the `WFB9` v3 configuration block (164 bytes) and `IDB9` 63-entry LVGL descriptor
      * table inside a copy of our compiled `band9_engine_app.so`.
      */
     internal fun patchEngineAppSo(
@@ -230,14 +267,16 @@ object N69CleanRoomBuilder {
         hideBattNum: Boolean,
         hideBattIcon: Boolean,
         stepsGoal: Int,
+        gifFrames: Int = 0,
+        gifPeriodMs: Int = 0,
     ): ByteArray {
         val out = template.copyOf()
         val bb = ByteBuffer.wrap(out).order(ByteOrder.LITTLE_ENDIAN)
 
-        // 1. Locate & patch WFB9 v2 wf_engine_cfg_t (0xA4 = 164 bytes, strictly 4-byte aligned)
+        // 1. Locate & patch WFB9 v3 wf_engine_cfg_t (0xA4 = 164 bytes, strictly 4-byte aligned)
         val cfgOff = findAlignedU32Pair(out, MAGIC_WFB9, ENGINE_VER)
         require(cfgOff >= 0 && cfgOff + 0xA4 <= out.size) {
-            "Bloco de configuração WFB9 v2 não encontrado em band9_engine_app.so."
+            "Bloco de configuração WFB9 v3 não encontrado em band9_engine_app.so."
         }
 
         val amsBytes = String.format(Locale.ROOT, "dial_%02d", faceId).toByteArray(Charsets.US_ASCII)
@@ -269,7 +308,9 @@ object N69CleanRoomBuilder {
         bb.putShort(cfgOff + 0x64, layout.colonY0.toShort())
         bb.putShort(cfgOff + 0x66, layout.colonY1.toShort())
         bb.putShort(cfgOff + 0x68, layout.warnY.toShort())
-        bb.putShort(cfgOff + 0x6A, 0)
+        val safeGifFrames = if (gifFrames > 1) gifFrames.coerceIn(2, MAX_GIF_FRAMES) else 0
+        val safeGifPeriod = if (safeGifFrames > 1) gifPeriodMs.coerceIn(80, 2000) else 0
+        bb.putShort(cfgOff + 0x6A, safeGifPeriod.toShort())
 
         for (i in 0 until 4) out[cfgOff + 0x6C + i] = (layout.timeX[i] and 0xFF).toByte()
         for (i in 0 until 4) out[cfgOff + 0x70 + i] = (layout.dateX[i] and 0xFF).toByte()
@@ -309,7 +350,7 @@ object N69CleanRoomBuilder {
         out[cfgOff + 0x8C] = (wdayMode.wireCode and 0xFF).toByte()
         out[cfgOff + 0x8D] = (barMode.wireCode and 0xFF).toByte()
         out[cfgOff + 0x8E] = (animMode and 0xFF).toByte()
-        out[cfgOff + 0x8F] = 0
+        out[cfgOff + 0x8F] = (safeGifFrames and 0xFF).toByte()
 
         val rects = when {
             customAnimRects != null && customAnimRects.size == 5 -> customAnimRects
@@ -326,10 +367,10 @@ object N69CleanRoomBuilder {
             bb.putInt(cfgOff + 0x90 + i * 4, packed)
         }
 
-        // 2. Locate & patch IDB9 lv_img_dsc_t table (52 x 12 bytes, with dynamic w x h per sprite!)
+        // 2. Locate & patch IDB9 lv_img_dsc_t table (63 x 12 bytes, with dynamic w x h per sprite!)
         val idbOff = findAlignedU32Pair(out, MAGIC_IDB9, sprites.size)
         require(idbOff >= 0 && idbOff + 8 + sprites.size * 12 <= out.size) {
-            "Tabela de descritores IDB9 (52 sprites) não encontrada em band9_engine_app.so."
+            "Tabela de descritores IDB9 ($SPRITE_COUNT sprites) não encontrada em band9_engine_app.so."
         }
         val dscBase = idbOff + 8
         for (i in sprites.indices) {

@@ -25,7 +25,13 @@ data class PhotoLayoutConfig(
     val stepsY: Int = 148,
     val inkStyle: InkStyle = InkStyle.WHITE,
     val scrimStyle: ScrimStyle = ScrimStyle.GRADIENT,
+    val fitMode: FitMode = FitMode.FILL,
 ) {
+    enum class FitMode(val label: String) {
+        FILL("Preencher"),
+        FIT("Inteiro"),
+    }
+
     enum class ClockStyle(val label: String, val digitW: Int, val digitH: Int, val blockW: Int, val blockH: Int) {
         HORIZONTAL("Horizontal", 28, 58, 140, 58),
         STACKED_XXL("Empilhado XXL", 48, 76, 104, 158),

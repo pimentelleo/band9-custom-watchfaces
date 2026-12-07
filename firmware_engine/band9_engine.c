@@ -179,8 +179,20 @@ extern const uint8_t wf_wday_3_map[];
 extern const uint8_t wf_wday_4_map[];
 extern const uint8_t wf_wday_5_map[];
 extern const uint8_t wf_wday_6_map[];
+extern const uint8_t wf_gif_1_map[];
+extern const uint8_t wf_gif_2_map[];
+extern const uint8_t wf_gif_3_map[];
+extern const uint8_t wf_gif_4_map[];
+extern const uint8_t wf_gif_5_map[];
+extern const uint8_t wf_gif_6_map[];
+extern const uint8_t wf_gif_7_map[];
+extern const uint8_t wf_gif_8_map[];
+extern const uint8_t wf_gif_9_map[];
+extern const uint8_t wf_gif_10_map[];
+extern const uint8_t wf_gif_11_map[];
 
 #define LV_IMG_HDR(w, h) (25U | ((uint32_t)(w) << 10) | ((uint32_t)(h) << 21))
+#define WF_MAX_GIF_FRAMES 12U
 
 enum {
     IMG_BG        = 0,
@@ -192,7 +204,8 @@ enum {
     IMG_LBL_STEPS = 43,
     IMG_LBL_KCAL  = 44,
     IMG_WDAY_0    = 45,  /* 45..51 (DOM..SAB) */
-    IMG_COUNT     = 52
+    IMG_GIF_1     = 52,  /* 52..62 (optional GIF frames 1..11; frame 0 is IMG_BG) */
+    IMG_COUNT     = 63
 };
 
 typedef struct {
@@ -258,6 +271,17 @@ const wf_img_table_t g_imgs = {
         { LV_IMG_HDR(38,  14),  0U, wf_wday_4_map },
         { LV_IMG_HDR(38,  14),  0U, wf_wday_5_map },
         { LV_IMG_HDR(38,  14),  0U, wf_wday_6_map },
+        { LV_IMG_HDR(2,   2),   0U, wf_gif_1_map },
+        { LV_IMG_HDR(2,   2),   0U, wf_gif_2_map },
+        { LV_IMG_HDR(2,   2),   0U, wf_gif_3_map },
+        { LV_IMG_HDR(2,   2),   0U, wf_gif_4_map },
+        { LV_IMG_HDR(2,   2),   0U, wf_gif_5_map },
+        { LV_IMG_HDR(2,   2),   0U, wf_gif_6_map },
+        { LV_IMG_HDR(2,   2),   0U, wf_gif_7_map },
+        { LV_IMG_HDR(2,   2),   0U, wf_gif_8_map },
+        { LV_IMG_HDR(2,   2),   0U, wf_gif_9_map },
+        { LV_IMG_HDR(2,   2),   0U, wf_gif_10_map },
+        { LV_IMG_HDR(2,   2),   0U, wf_gif_11_map },
     }
 };
 
@@ -296,7 +320,7 @@ static inline const wf_img_table_t *get_imgs(void) {
 
 typedef struct {
     uint32_t magic;          /* +0x00: 0x39424657 ("WFB9") */
-    uint32_t version;        /* +0x04: 2 */
+    uint32_t version;        /* +0x04: 3 */
     char     ams_name[16];   /* +0x08: "dial_15\0" */
     char     title[32];      /* +0x18: Carousel title (ASCII, NUL-terminated) */
     uint16_t ink_rgb565;     /* +0x38: Primary live bar / colon / weekday color */
@@ -318,7 +342,7 @@ typedef struct {
     uint16_t colon_y0;       /* +0x64: Top colon dot Y */
     uint16_t colon_y1;       /* +0x66: Bottom colon dot Y */
     uint16_t warn_y;         /* +0x68: Dedicated low-battery warning strip Y */
-    uint16_t reserved_u16;   /* +0x6a: Padding */
+    uint16_t gif_period_ms;  /* +0x6a: GIF background frame interval in ms (80..2000, 0=off) */
     uint8_t  time_x[4];      /* +0x6c..0x6f: H1, H2, M1, M2 X */
     uint8_t  date_x[4];      /* +0x70..0x73: D0, D1, D2, D3 X */
     uint8_t  batt_x[3];      /* +0x74..0x76: B100, B10, B1 X */
@@ -346,7 +370,7 @@ typedef struct {
     uint8_t  wday_mode;      /* +0x8c: WF_WDAY_* */
     uint8_t  bar_mode;       /* +0x8d: WF_BAR_* */
     uint8_t  anim_mode;      /* +0x8e: 0=off, 1=blink_bot, 2=5rect_alternating */
-    uint8_t  reserved_u8;    /* +0x8f */
+    uint8_t  gif_frames;     /* +0x8f: 0..1=static bg, 2..12=animated GIF frame count */
     uint32_t anim_rects[5];  /* +0x90..0xa3: 5 x packed {x, y, w, h | (anim<<7)} */
 } wf_engine_cfg_t;
 
@@ -355,7 +379,7 @@ _Static_assert(sizeof(wf_engine_cfg_t) == 0xA4U, "wf_engine_cfg_t size mismatch"
 __attribute__((aligned(4), used, visibility("hidden")))
 const wf_engine_cfg_t g_cfg = {
     .magic        = 0x39424657U,
-    .version      = 2U,
+    .version      = 3U,
     .ams_name     = "dial_15",
     .title        = "Band9 Studio",
     .ink_rgb565   = 0x18E2U,
@@ -377,7 +401,7 @@ const wf_engine_cfg_t g_cfg = {
     .colon_y0     = 223U,
     .colon_y1     = 251U,
     .warn_y       = 309U,
-    .reserved_u16 = 0U,
+    .gif_period_ms = 0U,
     .time_x       = { 12U, 47U, 93U, 128U },
     .date_x       = { 14U, 24U, 40U, 50U },
     .batt_x       = { 89U, 99U, 109U },
@@ -405,7 +429,7 @@ const wf_engine_cfg_t g_cfg = {
     .wday_mode    = WF_WDAY_CASIO_RULER,
     .bar_mode     = WF_BAR_SEC60,
     .anim_mode    = 0U,
-    .reserved_u8  = 0U,
+    .gif_frames   = 0U,
     .anim_rects   = {
         PACK_RECT(42,  136, 20, 18, 1),
         PACK_RECT(110, 136, 20, 18, 1),
@@ -468,6 +492,7 @@ typedef struct {
     int32_t  last_kcal;
     int32_t  last_kcal_cnt;
     uint32_t last_anim_mask;
+    uint32_t gif_idx;
 } wf_ctx_t;
 
 static rtc_time_t    g_rtc;
@@ -590,6 +615,7 @@ static void init_dirty_cache(wf_ctx_t *ctx) {
     ctx->last_kcal      = -1;
     ctx->last_kcal_cnt  = -1;
     ctx->last_anim_mask = 0xFFFFFFFFU;
+    ctx->gif_idx        = 0U;
 }
 
 static void update_bar_segments(int32_t lit, uint32_t use_warn) {
@@ -929,6 +955,18 @@ static void update_time_tick(void) {
 
 static void on_timer_cb(void *timer) {
     (void)timer;
+    wf_ctx_t *ctx = g_ctx;
+    if (!ctx) return;
+    const wf_engine_cfg_t *cfg = get_cfg();
+    if (cfg->gif_frames > 1U && ctx->bg_img) {
+        uint32_t total = (uint32_t)cfg->gif_frames;
+        if (total > WF_MAX_GIF_FRAMES) total = WF_MAX_GIF_FRAMES;
+        uint32_t next = ctx->gif_idx + 1U;
+        if (next >= total) next = 0U;
+        ctx->gif_idx = next;
+        uint32_t dsc_idx = (next == 0U) ? IMG_BG : (IMG_GIF_1 + (next - 1U));
+        F(lv_img_set_src)(ctx->bg_img, &get_imgs()->dsc[dsc_idx]);
+    }
     update_time_tick();
 }
 
@@ -1121,7 +1159,14 @@ static void app_on_start(ams_app_t *app) {
     if (vit) update_vitality(vit);
 
     if (!ctx->timer) {
-        uint32_t period = needs_fast_timer(get_cfg()) ? 500U : 1000U;
+        const wf_engine_cfg_t *cfg = get_cfg();
+        uint32_t period;
+        if (cfg->gif_frames > 1U) {
+            period = (cfg->gif_period_ms >= 80U && cfg->gif_period_ms <= 2000U)
+                ? (uint32_t)cfg->gif_period_ms : 200U;
+        } else {
+            period = needs_fast_timer(cfg) ? 500U : 1000U;
+        }
         ctx->timer = F(lv_timer_create)(on_timer_cb, period, NULL);
     }
 }

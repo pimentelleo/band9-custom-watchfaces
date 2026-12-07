@@ -20,8 +20,8 @@ from unicorn.arm_const import (
     UC_ARM_REG_SP, UC_ARM_REG_LR, UC_ARM_REG_PC,
 )
 
-# Exact 52 sprites in g_imgs.dsc order (v2: +7 PT-BR weekday sprites DOM..SAB)
-def make_sprite_specs(time_w: int = 32, time_h: int = 76):
+# Exact 63 sprites in g_imgs.dsc order (v3: 52 base + 11 optional GIF background frames wf_gif_1..11)
+def make_sprite_specs(time_w: int = 32, time_h: int = 76, gif_frames: int = 0):
     specs = [
         ("wf_bg",        172, 320),
         ("wf_preview",   124, 222),
@@ -32,8 +32,12 @@ def make_sprite_specs(time_w: int = 32, time_h: int = 76):
         ("wf_lbl_steps",  50,  20),
         ("wf_lbl_kcal",   36,  20),
         *[(f"wf_wday_{d}",   38, 14) for d in range(7)],
+        *[
+            (f"wf_gif_{idx}", 172 if idx < gif_frames else 2, 320 if idx < gif_frames else 2)
+            for idx in range(1, 12)
+        ],
     ]
-    assert len(specs) == 52
+    assert len(specs) == 63
     return specs
 
 SPRITE_SPECS = make_sprite_specs(32, 76)
@@ -234,15 +238,18 @@ def patch_engine_app_so(
     bar_mode: int = 1,        # 0=off, 1=sec60, 2=steps_goal, 3=battery
     anim_mode: int = 2,
     bar_vertical: bool = False,
+    gif_frames: int = 0,
+    gif_period_ms: int = 0,
 ) -> bytes:
     buf = bytearray(app_template)
-    # Locate WFB9 v2 config block (164 bytes = 0xA4)
-    cfg_off = buf.index(struct.pack('<II', 0x39424657, 2))
+    # Locate WFB9 v3 config block (164 bytes = 0xA4)
+    cfg_off = buf.index(struct.pack('<II', 0x39424657, 3))
     ams = f"dial_{face_id:02d}".encode('ascii')
     buf[cfg_off + 0x08:cfg_off + 0x18] = ams.ljust(16, b'\x00')
     buf[cfg_off + 0x18:cfg_off + 0x38] = title.encode('ascii')[:31].ljust(32, b'\x00')
     # Patch non-default RGB565 colors: ink=0xF800, anim=0x07E0, warn=0xFD20, steps_goal=8000
     struct.pack_into('<HHHH', buf, cfg_off + 0x38, 0xF800, 0x07E0, 0xFD20, 8000)
+    struct.pack_into('<H', buf, cfg_off + 0x6A, gif_period_ms & 0xFFFF)
     if bar_vertical:
         struct.pack_into('<H', buf, cfg_off + 0x62, 276)                 # bar_y
         struct.pack_into('<BBBbbB', buf, cfg_off + 0x7F, 136, 18, 6, 0, -9, 10)  # vertical 10-block bar
@@ -250,9 +257,10 @@ def patch_engine_app_so(
     buf[cfg_off + 0x8C] = wday_mode & 0xFF
     buf[cfg_off + 0x8D] = bar_mode & 0xFF
     buf[cfg_off + 0x8E] = anim_mode & 0xFF
+    buf[cfg_off + 0x8F] = gif_frames & 0xFF
 
-    # Locate IDB9 lv_img_dsc_t table and patch exact header + data_size for all 52 sprites
-    idb_off = buf.index(struct.pack('<II', 0x39424449, 52))
+    # Locate IDB9 lv_img_dsc_t table and patch exact header + data_size for all 63 sprites
+    idb_off = buf.index(struct.pack('<II', 0x39424449, 63))
     dsc_base = idb_off + 8
     for i, (name, w, h, blob) in enumerate(sprites):
         hdr = 25 | (w << 10) | (h << 21)
@@ -384,6 +392,7 @@ def run_strict_simulation(
     expect_time_size: tuple[int, int] | None = None,
     expect_vitality_updates: bool = True,
     expect_style_colors: tuple[int, ...] = (0, 0x07E0, 0xF800, 0xFD20),
+    expect_gif_frames: int = 0,
 ):
     print(f"\n================ SIMULATING: {label} ================")
     # Unpack directly from N69 container (verifies container header, offsets, CRCs & footer!)
@@ -408,7 +417,7 @@ def run_strict_simulation(
     STUB_BASE  = 0x08040000  # Firmware API import stubs
     RET_SENT   = 0x08050000  # Return sentinel
 
-    mu.mem_map(RES_BASE,   0x00100000)
+    mu.mem_map(RES_BASE,   0x00200000)
     mu.mem_map(APP_BASE,   0x00040000)
     mu.mem_map(HEAP_BASE,  0x00040000)
     mu.mem_map(STACK_BASE, 0x00010000)
@@ -496,7 +505,7 @@ def run_strict_simulation(
 
     # Load resource.so FIRST, then app.so linking against resource.so + fw_syms!
     res_syms = load_elf_phdr_only(mu, res_so, RES_BASE, {})
-    assert len(res_syms) == 104, f"Expected 104 exported symbols in resource.so, got {len(res_syms)}"
+    assert len(res_syms) == 126, f"Expected 126 exported symbols in resource.so, got {len(res_syms)}"
     all_ext = {**fw_syms, **res_syms}
     app_syms = load_elf_phdr_only(mu, app_so, APP_BASE, all_ext)
     assert "dlmodule_init" in app_syms and "dlmodule_cleanup" in app_syms
@@ -682,19 +691,33 @@ def run_strict_simulation(
     timer_cb, period = next(iter(state["timers"].values()))
     assert period == expect_period, f"Expected timer period {expect_period}ms, got {period}ms"
 
-    # 5. Dirty-tracking efficiency check!
-    state["lvgl_calls"] = 0
-    call_arm(timer_cb, (0,))  # Same second (10:35:28) -> MUST BE 0 LVGL CALLS!
-    assert state["lvgl_calls"] == 0, f"Dirty tracking failed! Expected 0 LVGL calls on unchanged tick, got {state['lvgl_calls']}"
+    # 5. Dirty-tracking efficiency check (or GIF frame cycling check!)
+    if expect_gif_frames > 1:
+        bg_oids = [oid for oid, o in state["objs"].items() if o.get("kind") == "img" and o.get("size") == (172, 320)]
+        assert len(bg_oids) == 1, f"Expected 1 bg_img widget, got {len(bg_oids)}"
+        bg_oid = bg_oids[0]
+        seen_srcs = [state["objs"][bg_oid]["src"][0]]
+        for step in range(expect_gif_frames):
+            state["lvgl_calls"] = 0
+            call_arm(timer_cb, (0,))
+            assert state["lvgl_calls"] == 1, f"GIF tick should perform ONLY 1 LVGL call (bg swap), got {state['lvgl_calls']}"
+            seen_srcs.append(state["objs"][bg_oid]["src"][0])
+        assert len(set(seen_srcs[:-1])) == expect_gif_frames, f"GIF did not cycle through all {expect_gif_frames} unique frames: {seen_srcs}"
+        assert seen_srcs[-1] == seen_srcs[0], f"GIF did not wrap cleanly back to frame 0! {seen_srcs}"
+        print(f"  GIF cycle verified ({expect_gif_frames} frames @ {period}ms): 1 LVGL call/tick, exact wrap to frame 0!")
+    else:
+        state["lvgl_calls"] = 0
+        call_arm(timer_cb, (0,))  # Same second (10:35:28) -> MUST BE 0 LVGL CALLS!
+        assert state["lvgl_calls"] == 0, f"Dirty tracking failed! Expected 0 LVGL calls on unchanged tick, got {state['lvgl_calls']}"
 
-    # Advance 1 second (10:35:29)
-    state["rtc"][0] = 29
-    state["lvgl_calls"] = 0
-    call_arm(timer_cb, (0,))
-    calls_1s = state["lvgl_calls"]
-    print(f"  Same-sec tick LVGL calls: 0 | +1s tick LVGL calls: {calls_1s} (Xiaomi stock dial15 did 20+ EVERY 500ms!)")
-    if expect_period == 1000:
-        assert calls_1s == 0, f"Static mode should do 0 LVGL calls on sec change, got {calls_1s}!"
+        # Advance 1 second (10:35:29)
+        state["rtc"][0] = 29
+        state["lvgl_calls"] = 0
+        call_arm(timer_cb, (0,))
+        calls_1s = state["lvgl_calls"]
+        print(f"  Same-sec tick LVGL calls: 0 | +1s tick LVGL calls: {calls_1s} (Xiaomi stock dial15 did 20+ EVERY 500ms!)")
+        if expect_period == 1000:
+            assert calls_1s == 0, f"Static mode should do 0 LVGL calls on sec change, got {calls_1s}!"
 
     # Advance across midnight rollover (23:59:59 -> 00:00:00, wday 6 -> 0, day 30 -> 1, mon 4 -> 5)
     state["rtc"] = [59, 59, 23, 6, 30, 4, 2026]
@@ -800,7 +823,20 @@ def main():
     bin4 = build_n69_container(app4, res_cmp, face_id=42)
     run_strict_simulation(bin4, "COMPACT 28x60 + POCKET BOT + PT-BR WDAY (500ms)", expect_period=500, expect_title="Pocket Compact", expect_time_size=(28, 60))
 
-    print("\nALL CLEAN-ROOM ENGINE v2 VERIFICATIONS PASSED 100%!")
+    # Test 5: 8-Frame Full-Screen Animated GIF (172x320 @ 180ms) + Hidden Steps/Kcal!
+    sprites_gif = [(nm, w, h, make_dummy_cf25(w, h)) for nm, w, h in make_sprite_specs(28, 58, gif_frames=8)]
+    res_gif = build_clean_resource_so(sprites_gif)
+    print(f"Clean-room 8-frame GIF resource.so size: {len(res_gif)} bytes ({len(sprites_gif)} sprites)")
+    app5 = patch_engine_app_so(app_tpl, sprites_gif, face_id=88, title="GIF Loop", flags=0x5E, wday_mode=2, bar_mode=0, anim_mode=0, gif_frames=8, gif_period_ms=180)
+    bin5 = build_n69_container(app5, res_gif, face_id=88)
+    run_strict_simulation(bin5, "8-FRAME ANIMATED GIF (172x320 @ 180ms)", expect_period=180, expect_face_id=88, expect_title="GIF Loop", expect_time_size=(28, 58), expect_vitality_updates=False, expect_gif_frames=8)
+
+    # Optional CLI arg: verify a Kotlin-generated N69 .bin directly!
+    if len(sys.argv) > 1 and pathlib.Path(sys.argv[1]).exists():
+        kbin = pathlib.Path(sys.argv[1]).read_bytes()
+        run_strict_simulation(kbin, f"KOTLIN-GENERATED N69 ({pathlib.Path(sys.argv[1]).name})", expect_period=180, expect_face_id=89, expect_title="GIF Kotlin", expect_time_size=(28, 58), expect_vitality_updates=False, expect_style_colors=(0,), expect_gif_frames=6)
+
+    print("\nALL CLEAN-ROOM ENGINE v3 VERIFICATIONS PASSED 100%!")
 
 
 if __name__ == "__main__":

@@ -257,7 +257,7 @@
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
                     android:minHeight="0dp"
-                    android:text="Foto da galeria"
+                    android:text="Foto / GIF"
                     android:textSize="11.5sp" />
 
                 <com.google.android.material.button.MaterialButton
@@ -440,7 +440,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="14dp"
-                        android:text="Engine ARM v2 empacota cada paleta dinamicamente em até 255 cores com alerta automático de bateria baixa (≤ 20%)."
+                        android:text="Engine ARM v3 empacota cada paleta dinamicamente em até 255 cores, suporta GIFs animados e alerta automático de bateria baixa (≤ 20%)."
                         android:textColor="@color/text_muted"
                         android:textSize="11.5sp" />
                 </LinearLayout>
@@ -475,6 +475,7 @@
                         android:padding="16dp">
 
                         <TextView
+                            android:id="@+id/tvPhotoEditorHeading"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="EDITOR DE FOTO · POSIÇÕES (172×320)"
@@ -484,9 +485,122 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
-                            android:text="Deslize os controles vendo o preview acima. Troque o tema (aba Temas) para mudar a fonte dos dígitos."
+                            android:text="Deslize os controles vendo o preview acima. Use ‹ › ao lado do relógio para trocar a fonte dos dígitos."
                             android:textColor="@color/text_secondary"
                             android:textSize="11.5sp" />
+
+                        <!-- GIF Animation Controls (shown only when an animated GIF is loaded) -->
+                        <LinearLayout
+                            android:id="@+id/boxStudioGifControls"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:background="@drawable/bg_recessed_panel"
+                            android:orientation="vertical"
+                            android:padding="12dp"
+                            android:visibility="gone">
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="GIF ANIMADO · ENGINE ARM v3"
+                                    android:textAppearance="@style/TextAppearance.Band9.Kicker"
+                                    android:textColor="@color/brand_brass" />
+
+                                <TextView
+                                    android:id="@+id/tvGifEstimate"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="8q · 5,6 fps · ~530 KB"
+                                    android:textColor="@color/brand_mint"
+                                    android:textSize="11sp"
+                                    android:textStyle="bold" />
+                            </LinearLayout>
+
+                            <TextView
+                                android:id="@+id/tvGifSourceInfo"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:text="Original: 0 quadros · pausa automática com tela apagada"
+                                android:textColor="@color/text_secondary"
+                                android:textSize="11sp" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:text="QUANTIDADE DE QUADROS"
+                                android:textAppearance="@style/TextAppearance.Band9.Kicker" />
+
+                            <com.google.android.material.chip.ChipGroup
+                                android:id="@+id/chipGroupGifFrames"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="6dp"
+                                app:chipSpacingHorizontal="6dp"
+                                app:selectionRequired="true"
+                                app:singleSelection="true" />
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="Intervalo por quadro"
+                                    android:textColor="@color/text_primary"
+                                    android:textSize="12sp" />
+
+                                <TextView
+                                    android:id="@+id/tvGifSpeedVal"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="180 ms (5,6 fps)"
+                                    android:textColor="@color/brand_mint"
+                                    android:textSize="12sp"
+                                    android:textStyle="bold" />
+                            </LinearLayout>
+
+                            <com.google.android.material.slider.Slider
+                                android:id="@+id/sliderGifSpeed"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:stepSize="20"
+                                android:value="180"
+                                android:valueFrom="100"
+                                android:valueTo="500"
+                                app:labelBehavior="gone"
+                                app:thumbColor="@color/brand_brass"
+                                app:trackColorActive="@color/brand_brass"
+                                app:trackColorInactive="@color/stroke_subtle" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:text="ENQUADRAMENTO"
+                            android:textAppearance="@style/TextAppearance.Band9.Kicker" />
+
+                        <com.google.android.material.chip.ChipGroup
+                            android:id="@+id/chipGroupPhotoFit"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            app:chipSpacingHorizontal="6dp"
+                            app:selectionRequired="true"
+                            app:singleSelection="true" />
 
                         <TextView
                             android:layout_width="wrap_content"

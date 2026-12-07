@@ -1,15 +1,19 @@
 package com.pimentel.band9uploader
 
 import com.pimentel.band9uploader.n69.Dial15LiveHook
+import com.pimentel.band9uploader.n69.GifFrameExtractor
 import com.pimentel.band9uploader.n69.N69CleanRoomBuilder
 import com.pimentel.band9uploader.n69.N69ElfFace
 import com.pimentel.band9uploader.n69.N69Watchface
+import com.pimentel.band9uploader.n69.PhotoLayoutConfig
 import com.pimentel.band9uploader.n69.WatchfaceThemes
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -26,8 +30,12 @@ class N69CleanRoomBuilderTest {
         return f.readBytes()
     }
 
-    private fun makeEncodedSprites(timeW: Int = 32, timeH: Int = 76): List<N69CleanRoomBuilder.EncodedSprite> =
-        N69CleanRoomBuilder.spriteSpecs(timeW, timeH).mapIndexed { idx, spec ->
+    private fun makeEncodedSprites(
+        timeW: Int = 32,
+        timeH: Int = 76,
+        gifFrames: Int = 0,
+    ): List<N69CleanRoomBuilder.EncodedSprite> =
+        N69CleanRoomBuilder.spriteSpecs(timeW, timeH, gifFrames).mapIndexed { idx, spec ->
             val pixels = IntArray(spec.width * spec.height) { p ->
                 if ((p + idx) % 5 == 0) 0 else (0xFF000000.toInt() or ((idx * 37) and 0xFF shl 16) or ((p * 13) and 0xFF shl 8) or 0xAA)
             }
@@ -95,12 +103,12 @@ class N69CleanRoomBuilderTest {
         )
         assertTrue(String(bin, footOff + 4, 23, Charsets.US_ASCII).startsWith("ver-2026/04/16"))
 
-        // 2. Verify app.so ELF32 header, PHDR alignments, patched WFB9 v2 & IDB9 (52 sprites) blocks
+        // 2. Verify app.so ELF32 header, PHDR alignments, patched WFB9 v3 & IDB9 (63 sprites) blocks
         verifyElf32Abi(appSo, expectedPhdrCount = 3)
         val appBb = ByteBuffer.wrap(appSo).order(ByteOrder.LITTLE_ENDIAN)
         val cfgOff = findU32(appSo, 0x39424657)
-        assertTrue("WFB9 v2 config block must exist", cfgOff >= 0)
-        assertEquals(2, appBb.getInt(cfgOff + 0x04))
+        assertTrue("WFB9 v3 config block must exist", cfgOff >= 0)
+        assertEquals(3, appBb.getInt(cfgOff + 0x04))
         assertEquals("dial_87", readCString(appSo, cfgOff + 0x08))
         assertEquals("Chrono Atelier", readCString(appSo, cfgOff + 0x18))
         assertEquals(0xF800.toShort(), appBb.getShort(cfgOff + 0x38))
@@ -115,17 +123,18 @@ class N69CleanRoomBuilderTest {
         assertEquals(2, appSo[cfgOff + 0x8C].toInt() and 0xFF) // PTBR_SPRITE
         assertEquals(3, appSo[cfgOff + 0x8D].toInt() and 0xFF) // BATTERY
         assertEquals(0, appSo[cfgOff + 0x8E].toInt() and 0xFF) // anim=0
+        assertEquals(0, appSo[cfgOff + 0x8F].toInt() and 0xFF) // gif_frames=0
 
         val idbOff = findU32(appSo, 0x39424449)
         assertTrue("IDB9 table must exist", idbOff >= 0)
-        assertEquals(52, appBb.getInt(idbOff + 4))
+        assertEquals(63, appBb.getInt(idbOff + 4))
         for (i in sprites.indices) {
             val expectedHdr = 25 or (sprites[i].width shl 10) or (sprites[i].height shl 21)
             assertEquals(expectedHdr, appBb.getInt(idbOff + 8 + i * 12))
             assertEquals(sprites[i].cf25Blob.size, appBb.getInt(idbOff + 8 + i * 12 + 4))
         }
 
-        // 3. Verify resource.so ELF32 header, PHDRs, and SysV DT_HASH lookup for ALL 104 symbols
+        // 3. Verify resource.so ELF32 header, PHDRs, and SysV DT_HASH lookup for ALL 126 symbols
         verifyElf32Abi(resSo, expectedPhdrCount = 3)
         verifyResourceSysVHash(resSo, sprites)
 
@@ -138,6 +147,185 @@ class N69CleanRoomBuilderTest {
         System.getenv("BAND9_DUMP_BIN")?.takeIf { it.isNotBlank() }?.let { dumpPath ->
             File(dumpPath).writeBytes(bin)
         }
+    }
+
+    @Test
+    fun gifFrameExtractorDecodesMultiFrameGif89aWithDisposalTransparencyAndDelays() {
+        assertFalse(GifFrameExtractor.isGif(byteArrayOf(0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte())))
+
+        // Build a valid 3-frame 4x4 GIF89a:
+        // Palette: 0=Black, 1=Red, 2=Green, 3=Blue
+        // Frame 0 (delay 150ms, disposal=1 keep): full 4x4 Red
+        // Frame 1 (delay 200ms, disposal=2 restore bg): 2x2 Green at (1,1) with index 0 transparent -> corners stay Red, center becomes Green!
+        // Frame 2 (delay 250ms, disposal=1): 2x2 Blue at (0,0) -> (1,1) was restored to Black by Frame 1's disposal=2, (3,3) still Red!
+        val gifBytes = buildSynthetic3FrameGif89a()
+        assertTrue(GifFrameExtractor.isGif(gifBytes))
+
+        val decoded = GifFrameExtractor.decode(gifBytes, maxCapturedFrames = 12, maxEdgePx = 64)
+        assertEquals(4, decoded.sourceWidth)
+        assertEquals(4, decoded.sourceHeight)
+        assertEquals(3, decoded.sourceFrameCount)
+        assertEquals(600, decoded.totalDurationMs)
+        assertTrue(decoded.isAnimated)
+        assertEquals(3, decoded.frames.size)
+
+        val red   = 0xFFFF0000.toInt()
+        val green = 0xFF00FF00.toInt()
+        val blue  = 0xFF0000FF.toInt()
+        val black = 0xFF000000.toInt()
+
+        // Frame 0: all Red
+        assertEquals(red, decoded.frames[0].argb[0])
+        assertEquals(red, decoded.frames[0].argb[1 * 4 + 1])
+        assertEquals(150, decoded.frames[0].delayMs)
+
+        // Frame 1: (0,0)=Red (preserved), (1,1)=Green, (2,2)=Red (index 0 was transparent so kept Red!)
+        assertEquals(red, decoded.frames[1].argb[0])
+        assertEquals(green, decoded.frames[1].argb[1 * 4 + 1])
+        assertEquals(red, decoded.frames[1].argb[2 * 4 + 2])
+        assertEquals(200, decoded.frames[1].delayMs)
+
+        // Frame 2: (0,0)=Blue, (1,1)=Blue, (2,2)=Black (restored by Frame 1's disposal=2!), (3,3)=Red
+        assertEquals(blue, decoded.frames[2].argb[0])
+        assertEquals(blue, decoded.frames[2].argb[1 * 4 + 1])
+        assertEquals(black, decoded.frames[2].argb[2 * 4 + 2])
+        assertEquals(red, decoded.frames[2].argb[3 * 4 + 3])
+        assertEquals(250, decoded.frames[2].delayMs)
+
+        // Sampling & suggested period
+        assertEquals(2, decoded.sampleFrames(2).size)
+        assertEquals(3, decoded.sampleFrames(8).size) // clamped to available frames
+        assertEquals(200, decoded.suggestedPeriodMs(3))
+    }
+
+    @Test
+    fun engineV3AnimatedGifBinaryPacks6FullScreenFramesAndPassesExactAbi() {
+        val engineTemplate = loadEngineAsset()
+        val pl = PhotoLayoutConfig.forPreset(PhotoLayoutConfig.Preset.BOTTOM)
+        val spec = pl.toLayoutSpec()
+        val gifFrames = 6
+        val gifPeriod = 180
+        val sprites = makeEncodedSprites(spec.timeW, spec.timeH, gifFrames = gifFrames)
+
+        assertEquals(63, sprites.size)
+        // Verify active GIF frames (52..56 -> wf_gif_1..5) are 172x320, unused (57..62 -> wf_gif_6..11) are 2x2 dummies!
+        for (idx in 1 until gifFrames) {
+            val sp = sprites[51 + idx]
+            assertEquals("wf_gif_$idx", sp.name)
+            assertEquals(172, sp.width)
+            assertEquals(320, sp.height)
+        }
+        for (idx in gifFrames until 12) {
+            val sp = sprites[51 + idx]
+            assertEquals("wf_gif_$idx", sp.name)
+            assertEquals(2, sp.width)
+            assertEquals(2, sp.height)
+        }
+
+        val bin = N69CleanRoomBuilder.buildFromEncodedSprites(
+            engineTemplate = engineTemplate,
+            sprites = sprites,
+            faceId = 89,
+            displayTitle = "GIF Kotlin",
+            inkArgb = 0xFFFFFFFF.toInt(),
+            layoutSpec = spec,
+            wdayMode = WatchfaceThemes.WdayMode.PTBR_SPRITE,
+            barMode = WatchfaceThemes.BarMode.OFF,
+            animMode = 0,
+            blinkColon = false,
+            dateDmy = true,
+            hideSteps = true,
+            hideKcal = true,
+            hideLeadingZeros = true,
+            hideBattNum = true,
+            gifFrames = gifFrames,
+            gifPeriodMs = gifPeriod,
+        )
+
+        val bb = ByteBuffer.wrap(bin).order(ByteOrder.LITTLE_ENDIAN)
+        val appSo = bin.copyOfRange(bb.getInt(0x104), bb.getInt(0x104) + bb.getInt(0x108))
+        val resSo = bin.copyOfRange(bb.getInt(0x150), bb.getInt(0x150) + bb.getInt(0x154))
+        verifyElf32Abi(appSo, expectedPhdrCount = 3)
+        verifyElf32Abi(resSo, expectedPhdrCount = 3)
+        verifyResourceSysVHash(resSo, sprites)
+
+        val appBb = ByteBuffer.wrap(appSo).order(ByteOrder.LITTLE_ENDIAN)
+        val cfgOff = findU32(appSo, 0x39424657)
+        assertEquals(3, appBb.getInt(cfgOff + 0x04))
+        assertEquals(gifPeriod, appBb.getShort(cfgOff + 0x6A).toInt() and 0xFFFF)
+        assertEquals(gifFrames, appSo[cfgOff + 0x8F].toInt() and 0xFF)
+
+        System.getenv("BAND9_DUMP_GIF_BIN")?.takeIf { it.isNotBlank() }?.let { dumpPath ->
+            File(dumpPath).writeBytes(bin)
+        }
+    }
+
+    /** Encodes a tiny valid GIF89a with uncompressed-style LZW (clear code + literal symbols + EOI) for deterministic JVM testing. */
+    private fun buildSynthetic3FrameGif89a(): ByteArray {
+        val out = ByteArrayOutputStream()
+        // Header + Logical Screen Descriptor (4x4, GCT=4 colors, bg=0)
+        out.write("GIF89a".toByteArray(Charsets.US_ASCII))
+        out.write(byteArrayOf(4, 0, 4, 0, 0x91.toByte(), 0, 0))
+        // GCT: 0=Black, 1=Red, 2=Green, 3=Blue
+        out.write(byteArrayOf(
+            0, 0, 0,
+            255.toByte(), 0, 0,
+            0, 255.toByte(), 0,
+            0, 0, 255.toByte(),
+        ))
+
+        fun emitFrame(left: Int, top: Int, w: Int, h: Int, delayCs: Int, disposal: Int, transIdx: Int?, pixels: IntArray) {
+            // GCE
+            val gceFlags = ((disposal and 0x07) shl 2) or (if (transIdx != null) 1 else 0)
+            out.write(byteArrayOf(
+                0x21, 0xF9.toByte(), 0x04,
+                gceFlags.toByte(),
+                (delayCs and 0xFF).toByte(), ((delayCs ushr 8) and 0xFF).toByte(),
+                (transIdx ?: 0).toByte(),
+                0x00,
+            ))
+            // Image Descriptor
+            out.write(byteArrayOf(
+                0x2C,
+                left.toByte(), 0, top.toByte(), 0,
+                w.toByte(), 0, h.toByte(), 0,
+                0x00,
+            ))
+            // LZW minCodeSize = 2 (clear=4, eoi=5, 3 bits per code; re-emit clear before every pixel so table never grows!)
+            out.write(2)
+            val lzw = ByteArrayOutputStream()
+            var bitBuf = 0
+            var bits = 0
+            fun writeCode(c: Int) {
+                bitBuf = bitBuf or (c shl bits)
+                bits += 3
+                while (bits >= 8) {
+                    lzw.write(bitBuf and 0xFF)
+                    bitBuf = bitBuf ushr 8
+                    bits -= 8
+                }
+            }
+            writeCode(4) // clear
+            for (px in pixels) {
+                writeCode(px and 3)
+                writeCode(4) // keep code width pinned at 3 bits
+            }
+            writeCode(5) // EOI
+            if (bits > 0) lzw.write(bitBuf and 0xFF)
+            val payload = lzw.toByteArray()
+            out.write(payload.size)
+            out.write(payload)
+            out.write(0) // block terminator
+        }
+
+        // Frame 0: 4x4 all Red (index 1), 150ms, disposal=1
+        emitFrame(0, 0, 4, 4, delayCs = 15, disposal = 1, transIdx = null, pixels = IntArray(16) { 1 })
+        // Frame 1: 2x2 at (1,1) [2,2,2,0] with trans=0, 200ms, disposal=2 (restore bg)
+        emitFrame(1, 1, 2, 2, delayCs = 20, disposal = 2, transIdx = 0, pixels = intArrayOf(2, 2, 2, 0))
+        // Frame 2: 2x2 at (0,0) all Blue (index 3), 250ms, disposal=1
+        emitFrame(0, 0, 2, 2, delayCs = 25, disposal = 1, transIdx = null, pixels = IntArray(4) { 3 })
+        out.write(0x3B) // Trailer
+        return out.toByteArray()
     }
 
     @Test
