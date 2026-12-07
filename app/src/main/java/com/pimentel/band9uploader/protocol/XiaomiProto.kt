@@ -430,13 +430,16 @@ object XiaomiProto {
         .writeMessage(4) { // System
             writeMessage(11) { // timing_setting (TimingSetting)
                 writeVarint(1, cfg.timingMode)
-                writeMessage(2) { // start_time (Time)
-                    writeVarint(1, cfg.startHour.coerceIn(0, 23))
-                    writeVarint(2, cfg.startMin.coerceIn(0, 59))
-                }
-                writeMessage(3) { // end_time (Time)
-                    writeVarint(1, cfg.endHour.coerceIn(0, 23))
-                    writeVarint(2, cfg.endMin.coerceIn(0, 59))
+                if (cfg.timingMode == TIMING_SCHEDULED) {
+                    writeMessage(2) { // start_time (Time)
+                        writeVarint(1, cfg.startHour.coerceIn(0, 23))
+                        writeVarint(2, cfg.startMin.coerceIn(0, 59))
+                    }
+                    writeMessage(3) { // end_time (Time)
+                        writeVarint(1, cfg.endHour.coerceIn(0, 23))
+                        writeVarint(2, cfg.endMin.coerceIn(0, 59))
+                    }
+                    writeVarint(4, 0x7F) // repeat_days = every day
                 }
             }
         }
@@ -1123,7 +1126,8 @@ object XiaomiProto {
         data class FindPhone(val start: Boolean) : IncomingCommand()
         data class DisplayItemsReply(val items: List<BandAppItem>) : IncomingCommand()
         data class WristScreenReply(val config: WristScreenConfig) : IncomingCommand()
-        data class QuietModeReply(val config: QuietModeConfig) : IncomingCommand()
+        data class QuietModeReply(val config: QuietModeConfig, val rawHex: String = "") : IncomingCommand()
+        data class QuietModeSetAck(val errorCode: Int, val rawHex: String = "") : IncomingCommand()
         data class CameraRemoteReply(val enabled: Boolean) : IncomingCommand()
         data object WatchSilentModeRequest : IncomingCommand()
         data class WatchSilentModeSet(val muted: Boolean) : IncomingCommand()
@@ -1204,7 +1208,13 @@ object XiaomiProto {
 
             TYPE_SYSTEM -> {
                 if (subtype == SYS_SILENT_MODE_GET) return IncomingCommand.WatchSilentModeRequest
-                val sysBytes = top.firstBytes(4) ?: return IncomingCommand.Unknown(type, subtype, topErr)
+                val sysBytes = top.firstBytes(4)
+                if (sysBytes == null) {
+                    if (subtype == SYS_QUIET_MODE_SET) {
+                        return IncomingCommand.QuietModeSetAck(errorCode = topErr ?: 0, rawHex = "")
+                    }
+                    return IncomingCommand.Unknown(type, subtype, topErr)
+                }
                 val sys = parseFields(sysBytes)
                 when (subtype) {
                     SYS_GET_DEVICE_STATUS -> {
@@ -1268,19 +1278,25 @@ object XiaomiProto {
                         )
                     }
                     SYS_QUIET_MODE_GET -> {
+                        val hex = sysBytes.joinToString("") { "%02x".format(it) }
                         val qmBytes = sys.firstBytes(11) ?: return IncomingCommand.Unknown(type, subtype, topErr)
                         val qm = parseFields(qmBytes)
                         val st = qm.firstBytes(2)?.let { parseFields(it) }
                         val en = qm.firstBytes(3)?.let { parseFields(it) }
                         return IncomingCommand.QuietModeReply(
-                            QuietModeConfig(
+                            config = QuietModeConfig(
                                 timingMode = qm.firstVarint(1, TIMING_OFF),
                                 startHour = st?.firstVarint(1, 22) ?: 22,
                                 startMin = st?.firstVarint(2, 0) ?: 0,
                                 endHour = en?.firstVarint(1, 7) ?: 7,
                                 endMin = en?.firstVarint(2, 0) ?: 0,
-                            )
+                            ),
+                            rawHex = hex,
                         )
+                    }
+                    SYS_QUIET_MODE_SET -> {
+                        val hex = sysBytes.joinToString("") { "%02x".format(it) }
+                        return IncomingCommand.QuietModeSetAck(errorCode = topErr ?: 0, rawHex = hex)
                     }
                     SYS_HID_GET -> {
                         val hidBytes = sys.firstBytes(15) ?: return IncomingCommand.Unknown(type, subtype, topErr)

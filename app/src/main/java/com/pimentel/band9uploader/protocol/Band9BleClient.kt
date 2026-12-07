@@ -1170,7 +1170,12 @@ class Band9BleClient(
             }
 
             is XiaomiProto.IncomingCommand.QuietModeReply -> {
+                log("DND lido da pulseira: mode=${cmd.config.timingMode} (${cmd.config.startHour}:${"%02d".format(cmd.config.startMin)}-${cmd.config.endHour}:${"%02d".format(cmd.config.endMin)}) [raw=${cmd.rawHex}]")
                 mainHandler.post { listener.onQuietModeUpdated(cmd.config) }
+            }
+
+            is XiaomiProto.IncomingCommand.QuietModeSetAck -> {
+                log("DND SET resposta da pulseira: err=${cmd.errorCode} [raw=${cmd.rawHex}]")
             }
 
             is XiaomiProto.IncomingCommand.CameraRemoteReply -> {
@@ -1293,7 +1298,7 @@ class Band9BleClient(
             }
 
             is XiaomiProto.IncomingCommand.Unknown -> {
-                if (cmd.type == XiaomiProto.TYPE_SYSTEM && cmd.subtype in intArrayOf(7, 8, 90, 91)) {
+                if (cmd.type == XiaomiProto.TYPE_SYSTEM && cmd.subtype in intArrayOf(7, 8, 22, 23, 24, 25, 90, 91)) {
                     log("System reply type=${cmd.type} sub=${cmd.subtype} err=${cmd.errorCode}")
                 } else if (isDebuggable) {
                     Log.d(TAG, "Unhandled packet type=${cmd.type} subtype=${cmd.subtype} err=${cmd.errorCode}")

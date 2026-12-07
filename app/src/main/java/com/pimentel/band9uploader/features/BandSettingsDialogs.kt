@@ -516,10 +516,11 @@ object BandSettingsDialogs {
         }
 
         val presets = intArrayOf(5000, 6000, 8000, 10000, 12000, 15000)
+        val ptBr = Locale.forLanguageTag("pt-BR")
         for (goal in presets) {
             val chip = Chip(context).apply {
                 id = View.generateViewId()
-                text = String.format(Locale("pt", "BR"), "%,d", goal)
+                text = String.format(ptBr, "%,d", goal)
                 isCheckable = true
                 isChecked = goal == currentGoal
                 setOnClickListener { input.setText(goal.toString()) }
@@ -545,7 +546,7 @@ object BandSettingsDialogs {
     }
 
     fun formatStepsGoalSummary(goal: Int): String =
-        String.format(Locale("pt", "BR"), "%,d passos/dia · sincronizada na pulseira e no Studio", goal)
+        String.format(Locale.forLanguageTag("pt-BR"), "%,d passos/dia · sincronizada na pulseira e no Studio", goal)
 
     private fun showSingleChoiceList(
         context: Context,
