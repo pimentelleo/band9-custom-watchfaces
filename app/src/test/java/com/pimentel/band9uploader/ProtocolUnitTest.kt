@@ -423,6 +423,55 @@ class ProtocolUnitTest {
         assertEquals(9, parsedStand.startHour)
         assertEquals(19, parsedStand.endHour)
 
+        // 8d. On-demand Notification App Icon protocol (APP_ICON_APPLY=16 -> PREPARE_APP_ICON=15 -> MASS type=50) & pixel encoders
+        val iconApplyPkt = XiaomiProto.Writer()
+            .writeVarint(1, XiaomiProto.TYPE_NOTIFICATION)
+            .writeVarint(2, XiaomiProto.NOTIF_APP_ICON_APPLY)
+            .writeMessage(9) {
+                writeMessage(16) { writeString(1, "br.com.ifood.beneficios") }
+            }
+            .toByteArray()
+        val iconQuery = XiaomiProto.parseWearPacket(iconApplyPkt) as XiaomiProto.IncomingCommand.WatchAppIconQuery
+        assertEquals("br.com.ifood.beneficios", iconQuery.packageName)
+
+        val prepReq = XiaomiProto.buildPrepareAppIconRequest("br.com.ifood.beneficios")
+        val prepReqTop = XiaomiProto.parseFields(prepReq)
+        assertEquals(XiaomiProto.NOTIF_PREPARE_APP_ICON, prepReqTop.first { it.number == 2 }.varint.toInt())
+        val prepReqNotif = XiaomiProto.parseFields(prepReqTop.first { it.number == 9 }.bytes!!)
+        assertEquals("br.com.ifood.beneficios", XiaomiProto.parseFields(prepReqNotif.first { it.number == 14 }.bytes!!).first { it.number == 1 }.bytes!!.toString(Charsets.UTF_8))
+
+        val prepRespPkt = XiaomiProto.Writer()
+            .writeVarint(1, XiaomiProto.TYPE_NOTIFICATION)
+            .writeVarint(2, XiaomiProto.NOTIF_PREPARE_APP_ICON)
+            .writeMessage(9) {
+                writeMessage(15) {
+                    writeVarint(1, 0) // READY
+                    writeVarint(2, com.pimentel.band9uploader.features.NotificationIconEncoder.FMT_ARGB_8565_LE)
+                    writeVarint(3, 48)
+                    writeVarint(4, 0)
+                    writeVarint(5, 2048)
+                }
+            }
+            .toByteArray()
+        val iconPrep = XiaomiProto.parseWearPacket(prepRespPkt) as XiaomiProto.IncomingCommand.WatchAppIconPrepareReply
+        assertEquals(0, iconPrep.status)
+        assertEquals(7, iconPrep.pixelFormat)
+        assertEquals(48, iconPrep.size)
+
+        // Verify RGB565 blue-channel shift fix (pure blue 0xFF0000FF -> 0x001F, pure red -> 0xF800) & ARGB8565 3B/px
+        val samplePixels = intArrayOf(0xFFFF0000.toInt(), 0xFF0000FF.toInt())
+        val rgb565Le = com.pimentel.band9uploader.features.NotificationIconEncoder.encodePixels(
+            samplePixels, com.pimentel.band9uploader.features.NotificationIconEncoder.FMT_RGB_565_LE
+        )!!
+        assertEquals(4, rgb565Le.size)
+        assertEquals(0x00.toByte(), rgb565Le[0]); assertEquals(0xF8.toByte(), rgb565Le[1]) // red
+        assertEquals(0x1F.toByte(), rgb565Le[2]); assertEquals(0x00.toByte(), rgb565Le[3]) // blue (0x001F)
+        val argb8565 = com.pimentel.band9uploader.features.NotificationIconEncoder.encodePixels(
+            samplePixels, com.pimentel.band9uploader.features.NotificationIconEncoder.FMT_ARGB_8565_LE
+        )!!
+        assertEquals(6, argb8565.size)
+        assertEquals(0xFF.toByte(), argb8565[2]) // alpha=255
+
         // 9. All 39 Watchface Studio themes have >=4 palettes & valid customAnimRects (0 or 5 in-bounds entries)
         val themes = com.pimentel.band9uploader.n69.WatchfaceThemes.ThemeStyle.values()
         assertEquals(39, themes.size)

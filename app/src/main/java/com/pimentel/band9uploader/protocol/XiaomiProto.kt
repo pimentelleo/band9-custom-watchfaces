@@ -74,6 +74,8 @@ object XiaomiProto {
     const val NOTIF_HANG_UP = 2
     const val NOTIF_CALL_MUTE = 5
     const val NOTIF_OPEN = 8
+    const val NOTIF_PREPARE_APP_ICON = 15
+    const val NOTIF_APP_ICON_APPLY = 16
 
     // Fitness IDs
     const val FITNESS_SPO2_GET = 8
@@ -129,6 +131,7 @@ object XiaomiProto {
     // Mass Upload IDs
     const val MASS_PREPARE = 0
     const val MASS_DATA_TYPE_WATCHFACE = 16
+    const val MASS_DATA_TYPE_APP_ICON = 50
 
     // ----- Low-level Protobuf writer -----
     class Writer {
@@ -687,6 +690,16 @@ object XiaomiProto {
 
     fun buildEndCall(): ByteArray = buildRemoveNotification(uid = 0, packageName = "phone")
 
+    fun buildPrepareAppIconRequest(packageName: String): ByteArray = Writer()
+        .writeVarint(1, TYPE_NOTIFICATION)
+        .writeVarint(2, NOTIF_PREPARE_APP_ICON)
+        .writeMessage(9) { // Notification
+            writeMessage(14) { // app_icon_request (PrepareAppIcon.Request)
+                writeString(1, packageName)
+            }
+        }
+        .toByteArray()
+
     // =========================================================================
     // Builders — Media / Music (type=18)
     // =========================================================================
@@ -1112,6 +1125,14 @@ object XiaomiProto {
         data class WatchfaceAck(val subtype: Int, val success: Boolean) : IncomingCommand()
         data class WatchDismissNotifications(val uids: List<Int>, val keys: List<String>) : IncomingCommand()
         data class WatchOpenNotification(val uid: Int, val packageName: String, val key: String) : IncomingCommand()
+        data class WatchAppIconQuery(val packageName: String) : IncomingCommand()
+        data class WatchAppIconPrepareReply(
+            val status: Int,
+            val pixelFormat: Int,
+            val size: Int,
+            val compressMode: Int,
+            val sliceLen: Int,
+        ) : IncomingCommand()
         data class WatchCallAction(val reject: Boolean) : IncomingCommand()
         data object WatchMediaInfoRequest : IncomingCommand()
         data class WatchMediaControl(val command: Int, val volume: Int?) : IncomingCommand()
@@ -1333,6 +1354,24 @@ object XiaomiProto {
                             uid = idf.firstVarint(1, -1),
                             packageName = idf.firstString(2),
                             key = idf.firstString(4),
+                        )
+                    }
+                    NOTIF_APP_ICON_APPLY -> {
+                        val nBytes = top.firstBytes(9) ?: return IncomingCommand.Unknown(type, subtype, topErr)
+                        val applyBytes = parseFields(nBytes).firstBytes(16) ?: return IncomingCommand.Unknown(type, subtype, topErr)
+                        val pkg = parseFields(applyBytes).firstString(1)
+                        if (pkg.isNotEmpty()) return IncomingCommand.WatchAppIconQuery(pkg)
+                    }
+                    NOTIF_PREPARE_APP_ICON -> {
+                        val nBytes = top.firstBytes(9) ?: return IncomingCommand.Unknown(type, subtype, topErr)
+                        val respBytes = parseFields(nBytes).firstBytes(15) ?: return IncomingCommand.Unknown(type, subtype, topErr)
+                        val r = parseFields(respBytes)
+                        return IncomingCommand.WatchAppIconPrepareReply(
+                            status = r.firstVarint(1, -1),
+                            pixelFormat = r.firstVarint(2, 0),
+                            size = r.firstVarint(3, 48),
+                            compressMode = r.firstVarint(4, 0),
+                            sliceLen = r.firstVarint(5, 2048),
                         )
                     }
                 }
