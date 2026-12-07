@@ -18,6 +18,7 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.slider.Slider
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.timepicker.MaterialTimePicker
 import com.google.android.material.timepicker.TimeFormat
@@ -365,5 +366,98 @@ object ChronoDialogs {
             dialog.dismiss()
         }
         dialog.show()
+    }
+
+    /** Clean RGB + live hex swatch picker dialog for free digit color customization in Watchface Studio. */
+    fun showColorPicker(
+        context: Context,
+        initialArgb: Int,
+        onSelected: (Int) -> Unit,
+    ) {
+        val density = context.resources.displayMetrics.density
+        val pad = (18 * density).toInt()
+        val root = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad, pad, (8 * density).toInt())
+        }
+
+        var r = (initialArgb ushr 16) and 0xFF
+        var g = (initialArgb ushr 8) and 0xFF
+        var b = initialArgb and 0xFF
+
+        val preview = TextView(context).apply {
+            gravity = android.view.Gravity.CENTER
+            textSize = 18f
+            typeface = android.graphics.Typeface.MONOSPACE
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setPadding(pad, (14 * density).toInt(), pad, (14 * density).toInt())
+        }
+        root.addView(preview)
+
+        fun currentColor(): Int = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+
+        fun refreshPreview() {
+            val col = currentColor()
+            val luma = 0.299 * r + 0.587 * g + 0.114 * b
+            preview.text = String.format(Locale.ROOT, "10:35  ·  #%02X%02X%02X", r, g, b)
+            preview.setTextColor(if (luma >= 125.0) 0xFF0A0D12.toInt() else 0xFFFFFFFF.toInt())
+            preview.background = GradientDrawable().apply {
+                cornerRadius = 12 * density
+                setColor(col)
+                setStroke((1.5f * density).toInt(), ContextCompat.getColor(context, R.color.stroke_subtle))
+            }
+        }
+
+        fun addChannelRow(label: String, tintColor: Int, initial: Int, onChange: (Int) -> Unit) {
+            val row = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, (10 * density).toInt(), 0, 0)
+            }
+            val tvName = TextView(context).apply {
+                text = label
+                textSize = 12f
+                setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            val tvVal = TextView(context).apply {
+                text = initial.toString()
+                textSize = 12f
+                setTextColor(tintColor)
+                setTypeface(null, android.graphics.Typeface.BOLD)
+            }
+            row.addView(tvName)
+            row.addView(tvVal)
+            root.addView(row)
+
+            val slider = Slider(context).apply {
+                valueFrom = 0f
+                valueTo = 255f
+                stepSize = 1f
+                value = initial.toFloat()
+                labelBehavior = com.google.android.material.slider.LabelFormatter.LABEL_GONE
+                thumbTintList = ColorStateList.valueOf(tintColor)
+                trackActiveTintList = ColorStateList.valueOf(tintColor)
+                trackInactiveTintList = ColorStateList.valueOf(ContextCompat.getColor(context, R.color.stroke_subtle))
+                addOnChangeListener { _, v, _ ->
+                    val iv = v.toInt().coerceIn(0, 255)
+                    tvVal.text = iv.toString()
+                    onChange(iv)
+                    refreshPreview()
+                }
+            }
+            root.addView(slider)
+        }
+
+        addChannelRow("Vermelho (R)", 0xFFFB7185.toInt(), r) { r = it }
+        addChannelRow("Verde (G)", 0xFF34D399.toInt(), g) { g = it }
+        addChannelRow("Azul (B)", 0xFF38BDF8.toInt(), b) { b = it }
+        refreshPreview()
+
+        MaterialAlertDialogBuilder(context, R.style.ThemeOverlay_Band9_Dialog)
+            .setTitle("Cor livre dos dígitos")
+            .setView(root)
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Aplicar") { _, _ -> onSelected(currentColor()) }
+            .show()
     }
 }

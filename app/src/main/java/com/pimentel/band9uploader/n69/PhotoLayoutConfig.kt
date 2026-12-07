@@ -1,11 +1,12 @@
 package com.pimentel.band9uploader.n69
 
+import com.pimentel.band9uploader.n69.WatchfaceThemes.BarMode
 import com.pimentel.band9uploader.n69.WatchfaceThemes.ThemeLayoutSpec
 
 /**
- * Pure-Kotlin customizable layout model for Watchface Studio Photo Watchfaces (172x320).
+ * Pure-Kotlin customizable layout model for Watchface Studio Photo & GIF Watchfaces (172x320).
  * Every widget coordinate is strictly clamped to stay 100% inside the Band 9 Active LCD
- * and maps directly onto Clean-Room ARMv8-M Engine v2 (`WFB9` v2) without firmware changes.
+ * and maps directly onto Clean-Room ARMv8-M Engine v3 (`WFB9` v3) without firmware changes.
  */
 data class PhotoLayoutConfig(
     val clockStyle: ClockStyle = ClockStyle.HORIZONTAL,
@@ -13,6 +14,7 @@ data class PhotoLayoutConfig(
     val clockY: Int = 214,
     val showDate: Boolean = true,
     val showWday: Boolean = true,
+    val dateDmy: Boolean = true,
     val dateX: Int = 16,
     val dateY: Int = 290,
     val showBattery: Boolean = true,
@@ -23,9 +25,19 @@ data class PhotoLayoutConfig(
     val showKcal: Boolean = false,
     val stepsX: Int = 56,
     val stepsY: Int = 148,
+    val barMode: PhotoBarMode = PhotoBarMode.OFF,
+    val barX: Int = 27,
+    val barY: Int = 276,
+    val captionText: String = "",
+    val captionY: Int = 14,
     val inkStyle: InkStyle = InkStyle.WHITE,
+    val customInkArgb: Int? = null,
+    val textEffect: TextEffect = TextEffect.SHADOW,
     val scrimStyle: ScrimStyle = ScrimStyle.GRADIENT,
     val fitMode: FitMode = FitMode.FILL,
+    val mediaZoom: Float = 1.0f,
+    val mediaPanX: Int = 0, // -100..+100 (% of available pan travel)
+    val mediaPanY: Int = 0, // -100..+100 (% of available pan travel)
 ) {
     enum class FitMode(val label: String) {
         FILL("Tela cheia"),
@@ -34,7 +46,9 @@ data class PhotoLayoutConfig(
     }
 
     enum class ClockStyle(val label: String, val digitW: Int, val digitH: Int, val blockW: Int, val blockH: Int) {
-        HORIZONTAL("Horizontal", 28, 58, 140, 58),
+        COMPACT("Compacto", 22, 44, 109, 44),
+        HORIZONTAL("Normal", 28, 58, 140, 58),
+        LARGE("Grande", 32, 70, 148, 70),
         STACKED_XXL("Empilhado XXL", 48, 76, 104, 158),
     }
 
@@ -42,6 +56,31 @@ data class PhotoLayoutConfig(
         WHITE("Branco"),
         DARK("Escuro"),
         THEME("Paleta"),
+        CUSTOM("Cor livre"),
+    }
+
+    enum class TextEffect(val label: String) {
+        SHADOW("Sombra"),
+        OUTLINE("Contorno"),
+        NONE("Nenhum"),
+    }
+
+    enum class PhotoBarMode(val label: String, val engineBarMode: BarMode) {
+        OFF("Nenhuma", BarMode.OFF),
+        STEPS_GOAL("Meta passos", BarMode.STEPS_GOAL),
+        BATTERY("Bateria", BarMode.BATTERY),
+    }
+
+    enum class ColorSwatch(val label: String, val argb: Int) {
+        WHITE("Branco", 0xFFFFFFFF.toInt()),
+        DARK("Escuro", 0xFF111827.toInt()),
+        MINT("Menta", 0xFF34D399.toInt()),
+        GOLD("Ouro", 0xFFFBBF24.toInt()),
+        CORAL("Coral", 0xFFFB7185.toInt()),
+        CYAN("Ciano", 0xFF22D3EE.toInt()),
+        LIME("Neon", 0xFFA3E635.toInt()),
+        VIOLET("Violeta", 0xFFC084FC.toInt()),
+        ORANGE("Âmbar", 0xFFFB923C.toInt()),
     }
 
     enum class ScrimStyle(val label: String) {
@@ -74,6 +113,16 @@ data class PhotoLayoutConfig(
 
     fun maxStepsX(): Int = if (showKcal) 13 else 106
 
+    // Progress bar: 12 segments * 8px wide with dx=10 -> 118px total width
+    fun maxBarX(): Int = 48
+    fun resolvedBarX(): Int = barX.coerceIn(6, maxBarX())
+    fun resolvedBarY(): Int = barY.coerceIn(6, 308)
+    fun resolvedCaptionY(): Int = captionY.coerceIn(6, 306)
+
+    fun resolvedZoom(): Float = mediaZoom.coerceIn(1.0f, 2.5f)
+    fun resolvedPanX(): Int = mediaPanX.coerceIn(-100, 100)
+    fun resolvedPanY(): Int = mediaPanY.coerceIn(-100, 100)
+
     fun resolvedClockX(): Int = clockX.coerceIn(6, maxClockX())
     fun resolvedClockY(): Int = clockY.coerceIn(8, maxClockY())
     fun resolvedDateX(): Int = dateX.coerceIn(6, maxDateX())
@@ -83,36 +132,41 @@ data class PhotoLayoutConfig(
     fun resolvedStepsX(): Int = if (showKcal) 13 else stepsX.coerceIn(6, maxStepsX())
     fun resolvedStepsY(): Int = stepsY.coerceIn(6, 266)
 
-    /** Resolves foreground ink, highlight core, shadow, and accent color for digits/icons over the photo. */
-    fun resolveColors(palette: WatchfaceThemes.ColorPalette): ResolvedColors = when (inkStyle) {
-        InkStyle.WHITE -> ResolvedColors(
-            ink = 0xFFFFFFFF.toInt(),
-            core = 0xFFFFFFFF.toInt(),
-            shadow = 0xFF0A0D12.toInt(),
-            ghost = 0xFF333C46.toInt(),
-            accent = 0xFF34D399.toInt(),
-            isLightInk = true,
-        )
-        InkStyle.DARK -> ResolvedColors(
-            ink = 0xFF111827.toInt(),
-            core = 0xFF090D16.toInt(),
-            shadow = 0xFFE5E7EB.toInt(),
-            ghost = 0xFF9CA3AF.toInt(),
-            accent = 0xFF0F766E.toInt(),
-            isLightInk = false,
-        )
-        InkStyle.THEME -> {
-            val luma = (0.299 * ((palette.ink ushr 16) and 0xFF) +
-                0.587 * ((palette.ink ushr 8) and 0xFF) +
-                0.114 * (palette.ink and 0xFF))
-            ResolvedColors(
-                ink = palette.ink,
-                core = palette.inkCore,
-                shadow = if (luma >= 120.0) 0xFF0A0D12.toInt() else 0xFFE5E7EB.toInt(),
-                ghost = palette.ghost,
-                accent = palette.accentPrimary,
-                isLightInk = luma >= 120.0,
+    /** Resolves foreground ink, highlight core, shadow/outline, and accent color for digits/icons over the photo/GIF. */
+    fun resolveColors(palette: WatchfaceThemes.ColorPalette): ResolvedColors {
+        val explicit = customInkArgb?.let { it or 0xFF000000.toInt() }
+        if (explicit != null) {
+            return colorsForInk(explicit)
+        }
+        return when (inkStyle) {
+            InkStyle.WHITE -> ResolvedColors(
+                ink = 0xFFFFFFFF.toInt(),
+                core = 0xFFFFFFFF.toInt(),
+                shadow = 0xFF0A0D12.toInt(),
+                ghost = 0xFF333C46.toInt(),
+                accent = 0xFF34D399.toInt(),
+                isLightInk = true,
             )
+            InkStyle.DARK -> ResolvedColors(
+                ink = 0xFF111827.toInt(),
+                core = 0xFF090D16.toInt(),
+                shadow = 0xFFF3F4F6.toInt(),
+                ghost = 0xFF9CA3AF.toInt(),
+                accent = 0xFF0F766E.toInt(),
+                isLightInk = false,
+            )
+            InkStyle.CUSTOM -> colorsForInk(0xFF34D399.toInt())
+            InkStyle.THEME -> {
+                val luma = relativeLuma(palette.ink)
+                ResolvedColors(
+                    ink = palette.ink,
+                    core = palette.inkCore,
+                    shadow = if (luma >= 115.0) 0xFF0A0D12.toInt() else 0xFFF3F4F6.toInt(),
+                    ghost = palette.ghost,
+                    accent = palette.accentPrimary,
+                    isLightInk = luma >= 115.0,
+                )
+            }
         }
     }
 
@@ -141,20 +195,49 @@ data class PhotoLayoutConfig(
         val colonX: Int
         val colonY0: Int
         val colonY1: Int
-        if (clockStyle == ClockStyle.HORIZONTAL) {
-            timeX = intArrayOf(cx, cx + 32, cx + 80, cx + 112)
-            timeY = intArrayOf(cy, cy, cy, cy)
-            showColon = true
-            colonX = cx + 68
-            colonY0 = cy + 14
-            colonY1 = cy + 35
-        } else {
-            timeX = intArrayOf(cx, cx + 56, cx, cx + 56)
-            timeY = intArrayOf(cy, cy, cy + 82, cy + 82)
-            showColon = false
-            colonX = 83
-            colonY0 = 100
-            colonY1 = 128
+        val colonW: Int
+        val colonH: Int
+        when (clockStyle) {
+            ClockStyle.COMPACT -> {
+                timeX = intArrayOf(cx, cx + 25, cx + 62, cx + 87)
+                timeY = intArrayOf(cy, cy, cy, cy)
+                showColon = true
+                colonX = cx + 52
+                colonY0 = cy + 10
+                colonY1 = cy + 28
+                colonW = 4
+                colonH = 5
+            }
+            ClockStyle.HORIZONTAL -> {
+                timeX = intArrayOf(cx, cx + 32, cx + 80, cx + 112)
+                timeY = intArrayOf(cy, cy, cy, cy)
+                showColon = true
+                colonX = cx + 68
+                colonY0 = cy + 14
+                colonY1 = cy + 35
+                colonW = 5
+                colonH = 6
+            }
+            ClockStyle.LARGE -> {
+                timeX = intArrayOf(cx, cx + 35, cx + 81, cx + 116)
+                timeY = intArrayOf(cy, cy, cy, cy)
+                showColon = true
+                colonX = cx + 72
+                colonY0 = cy + 18
+                colonY1 = cy + 44
+                colonW = 5
+                colonH = 7
+            }
+            ClockStyle.STACKED_XXL -> {
+                timeX = intArrayOf(cx, cx + 56, cx, cx + 56)
+                timeY = intArrayOf(cy, cy, cy + 82, cy + 82)
+                showColon = false
+                colonX = 83
+                colonY0 = 100
+                colonY1 = 128
+                colonW = 5
+                colonH = 6
+            }
         }
 
         val dateBaseX = if (showWday) dx + 44 else dx
@@ -171,6 +254,7 @@ data class PhotoLayoutConfig(
         val stepsXPos = if (showKcal) 13 else sx
         val stepsLblXPos = if (showKcal) 18 else (sx + 5).coerceAtMost(122)
 
+        val hasBar = barMode != PhotoBarMode.OFF
         return ThemeLayoutSpec(
             label = "Foto · ${clockStyle.label}",
             timeW = clockStyle.digitW,
@@ -181,8 +265,8 @@ data class PhotoLayoutConfig(
             colonX = colonX,
             colonY0 = colonY0,
             colonY1 = colonY1,
-            colonW = 5,
-            colonH = 6,
+            colonW = colonW,
+            colonH = colonH,
             forceStaticColon = true,
             dateX = dateXArr,
             dateYArr = dateYArr,
@@ -202,7 +286,13 @@ data class PhotoLayoutConfig(
             singleStepsColumn = !showKcal,
             wdaySpriteX = dx,
             wdaySpriteY = dy,
-            barCount = 0,
+            barX = resolvedBarX(),
+            barY = resolvedBarY(),
+            barW = 8,
+            barH = 6,
+            barDx = 10,
+            barDy = 0,
+            barCount = if (hasBar) 12 else 0,
             warnX = battIconX,
             warnY = (by + 16).coerceAtMost(315),
             warnW = if (showBattery) 24 else 0,
@@ -213,6 +303,32 @@ data class PhotoLayoutConfig(
     }
 
     companion object {
+        fun relativeLuma(argb: Int): Double =
+            0.299 * ((argb ushr 16) and 0xFF) +
+                0.587 * ((argb ushr 8) and 0xFF) +
+                0.114 * (argb and 0xFF)
+
+        fun colorsForInk(argb: Int): ResolvedColors {
+            val solid = argb or 0xFF000000.toInt()
+            val isLight = relativeLuma(solid) >= 115.0
+            val r = (solid ushr 16) and 0xFF
+            val g = (solid ushr 8) and 0xFF
+            val b = solid and 0xFF
+            // Bright core highlight for neon/chrome digit styles
+            val cr = (r + (255 - r) * 55 / 100).coerceIn(0, 255)
+            val cg = (g + (255 - g) * 55 / 100).coerceIn(0, 255)
+            val cb = (b + (255 - b) * 55 / 100).coerceIn(0, 255)
+            val core = if (isLight) (0xFF shl 24) or (cr shl 16) or (cg shl 8) or cb else solid
+            return ResolvedColors(
+                ink = solid,
+                core = core,
+                shadow = if (isLight) 0xFF0A0D12.toInt() else 0xFFF3F4F6.toInt(),
+                ghost = if (isLight) 0xFF333C46.toInt() else 0xFF9CA3AF.toInt(),
+                accent = solid,
+                isLightInk = isLight,
+            )
+        }
+
         fun forPreset(preset: Preset, current: PhotoLayoutConfig = PhotoLayoutConfig()): PhotoLayoutConfig = when (preset) {
             Preset.BOTTOM -> current.copy(
                 clockStyle = ClockStyle.HORIZONTAL,
@@ -220,6 +336,7 @@ data class PhotoLayoutConfig(
                 showDate = true, showWday = true, dateX = 16, dateY = 290,
                 showBattery = true, battX = if (current.showBattPercent) 98 else 134, battY = 290,
                 stepsX = 56, stepsY = 152,
+                barY = 278,
             )
             Preset.TOP -> current.copy(
                 clockStyle = ClockStyle.HORIZONTAL,
@@ -227,6 +344,7 @@ data class PhotoLayoutConfig(
                 showDate = true, showWday = true, dateX = 16, dateY = 290,
                 showBattery = true, battX = if (current.showBattPercent) 98 else 134, battY = 290,
                 stepsX = 56, stepsY = 228,
+                barY = 86,
             )
             Preset.EDITORIAL -> current.copy(
                 clockStyle = ClockStyle.STACKED_XXL,
@@ -234,6 +352,7 @@ data class PhotoLayoutConfig(
                 showDate = true, showWday = true, dateX = 16, dateY = 290,
                 showBattery = true, battX = if (current.showBattPercent) 98 else 134, battY = 290,
                 stepsX = 56, stepsY = 222,
+                barY = 190,
             )
             Preset.CENTER -> current.copy(
                 clockStyle = ClockStyle.HORIZONTAL,
@@ -241,6 +360,7 @@ data class PhotoLayoutConfig(
                 showDate = true, showWday = true, dateX = 16, dateY = 290,
                 showBattery = true, battX = if (current.showBattPercent) 98 else 134, battY = 290,
                 stepsX = 56, stepsY = 208,
+                barY = 194,
             )
         }
     }

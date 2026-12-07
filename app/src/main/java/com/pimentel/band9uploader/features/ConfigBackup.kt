@@ -16,6 +16,10 @@ object ConfigBackup {
         val liveArm: Boolean,
         val anim: Boolean,
         val ghosts: Boolean,
+        val fontOverride: String = "",
+        val inkOverride: Int = 0,
+        val effectOverride: String = "",
+        val dateDmy: Boolean = true,
     )
 
     data class Snapshot(
@@ -107,6 +111,10 @@ object ConfigBackup {
             append("\"liveArm\":").append(f.liveArm).append(',')
             append("\"anim\":").append(f.anim).append(',')
             append("\"ghosts\":").append(f.ghosts)
+            if (f.fontOverride.isNotBlank()) append(",\"font\":\"").append(esc(f.fontOverride)).append("\"")
+            if (f.inkOverride != 0) append(",\"ink\":").append(f.inkOverride)
+            if (f.effectOverride.isNotBlank()) append(",\"effect\":\"").append(esc(f.effectOverride)).append("\"")
+            if (!f.dateDmy) append(",\"dateDmy\":false")
             append('}')
         }
         append(']')
@@ -129,6 +137,10 @@ object ConfigBackup {
                     liveArm = (m["liveArm"] as? Boolean) ?: true,
                     anim = (m["anim"] as? Boolean) ?: false,
                     ghosts = (m["ghosts"] as? Boolean) ?: true,
+                    fontOverride = (m["font"] as? String).orEmpty(),
+                    inkOverride = (m["ink"] as? Number)?.toInt() ?: 0,
+                    effectOverride = (m["effect"] as? String).orEmpty(),
+                    dateDmy = (m["dateDmy"] as? Boolean) ?: true,
                 )
             }
         } catch (_: Exception) {

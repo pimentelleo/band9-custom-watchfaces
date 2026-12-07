@@ -9,10 +9,13 @@ import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
+import android.graphics.Typeface
 import com.pimentel.band9uploader.n69.WatchfaceThemes.BarMode
 import com.pimentel.band9uploader.n69.WatchfaceThemes.ColorPalette
+import com.pimentel.band9uploader.n69.WatchfaceThemes.DigitStyle
 import com.pimentel.band9uploader.n69.WatchfaceThemes.ThemeStyle
 import com.pimentel.band9uploader.n69.WatchfaceThemes.WdayMode
+import java.text.Normalizer
 
 /**
  * Unified 33-Theme on-device Watchface Studio renderer for Xiaomi Smart Band 9 Active
@@ -31,6 +34,11 @@ object RetroLcdGenerator {
         val enableAnimation: Boolean = true,
         val showStepsKcal: Boolean = !theme.defaultHideStepsKcal,
         val stepsGoal: Int = 8000,
+        val dateDmy: Boolean = true,
+        val digitStyleOverride: DigitStyle? = null,
+        val customTypeface: Typeface? = null,
+        val customInkArgbOverride: Int? = null,
+        val digitEffectOverride: PhotoLayoutConfig.TextEffect? = null,
         val customPhoto: Bitmap? = null,
         val customGifFrames: List<Bitmap> = emptyList(),
         val gifPeriodMs: Int = 180,
@@ -49,6 +57,7 @@ object RetroLcdGenerator {
         val activeAnimMode: Int,
         val wdayMode: WdayMode,
         val barMode: BarMode,
+        val dateDmy: Boolean = true,
         val hideSteps: Boolean,
         val hideKcal: Boolean,
         val hideDate: Boolean = false,
@@ -161,11 +170,13 @@ object RetroLcdGenerator {
 
     fun generate(cfg: Config): GeneratedPack {
         val p = cfg.palette
-        val style = cfg.theme.digitStyle
+        val style = cfg.digitStyleOverride ?: cfg.theme.digitStyle
+        val customTf = cfg.customTypeface
         val gifList = cfg.customGifFrames.take(N69CleanRoomBuilder.MAX_GIF_FRAMES)
         val isGif = gifList.size > 1
         val isPhoto = isGif || cfg.customPhoto != null
         val pl = cfg.photoLayout
+        val dateDmy = if (isPhoto) pl.dateDmy else cfg.dateDmy
         val layoutMode = if (isPhoto) WatchfaceThemes.LayoutMode.PHOTO_CLEAN else cfg.theme.layoutMode
         val layout = if (isPhoto) pl.toLayoutSpec() else cfg.theme.layoutSpec
         val activeAnim = if (!isPhoto && cfg.enableAnimation) cfg.theme.animMode else 0
@@ -176,7 +187,7 @@ object RetroLcdGenerator {
             else -> cfg.theme.defaultWdayMode
         }
         val barMode = when {
-            isPhoto -> BarMode.OFF
+            isPhoto -> pl.barMode.engineBarMode
             !cfg.liveArmMode && cfg.theme.defaultBarMode == BarMode.SEC60 -> BarMode.BATTERY
             else -> cfg.theme.defaultBarMode
         }
@@ -190,12 +201,22 @@ object RetroLcdGenerator {
 
         val frames = LinkedHashMap<String, Bitmap>()
 
-        val photoColors = if (isPhoto) pl.resolveColors(p) else null
-        val inkColor = photoColors?.ink ?: p.ink
-        val coreColor = photoColors?.core ?: p.inkCore
-        val dropColor = photoColors?.shadow ?: p.dropShadow
+        val effectivePhotoLayout = if (isPhoto && cfg.customInkArgbOverride != null) {
+            pl.copy(customInkArgb = cfg.customInkArgbOverride)
+        } else {
+            pl
+        }
+        val photoColors = if (isPhoto) effectivePhotoLayout.resolveColors(p) else null
+        val themeInkOverride = if (!isPhoto && cfg.customInkArgbOverride != null) {
+            PhotoLayoutConfig.colorsForInk(cfg.customInkArgbOverride)
+        } else {
+            null
+        }
+        val inkColor = photoColors?.ink ?: themeInkOverride?.ink ?: p.ink
+        val coreColor = photoColors?.core ?: themeInkOverride?.core ?: p.inkCore
+        val dropColor = photoColors?.shadow ?: themeInkOverride?.shadow ?: p.dropShadow
         val ghostColor = photoColors?.ghost ?: p.ghost
-        val liveBarColor = photoColors?.accent ?: p.liveBarInk
+        val liveBarColor = photoColors?.accent ?: themeInkOverride?.accent ?: p.liveBarInk
         // High-contrast low-battery warning color (amber on red themes, crimson everywhere else)
         val warnColor = if (p.id.contains("red") || p.id.contains("crimson") || p.id.contains("firewall")) {
             0xFFF59E0B.toInt()
@@ -207,7 +228,7 @@ object RetroLcdGenerator {
             2 -> p.accentPrimary
             else -> liveBarColor
         }
-        val useDrop = isPhoto || (cfg.theme != ThemeStyle.MINIMAL_NOTHING &&
+        val defaultThemeDrop = cfg.theme != ThemeStyle.MINIMAL_NOTHING &&
             cfg.theme != ThemeStyle.EINK_PAPER &&
             cfg.theme != ThemeStyle.UKIYOE_ZEN &&
             cfg.theme != ThemeStyle.METRO_SWISS &&
@@ -219,7 +240,18 @@ object RetroLcdGenerator {
             cfg.theme != ThemeStyle.ULTRA_ECO_1HZ &&
             cfg.theme != ThemeStyle.SYNTH_OP1 &&
             cfg.theme != ThemeStyle.BOARDING_PASS &&
-            cfg.theme != ThemeStyle.BRASIL_MODERN)
+            cfg.theme != ThemeStyle.BRASIL_MODERN
+        val activeEffect = cfg.digitEffectOverride ?: if (isPhoto) pl.textEffect else null
+        val useDrop = when (activeEffect) {
+            PhotoLayoutConfig.TextEffect.SHADOW -> true
+            PhotoLayoutConfig.TextEffect.OUTLINE, PhotoLayoutConfig.TextEffect.NONE -> false
+            null -> defaultThemeDrop
+        }
+        val digitOutline: Int? = if (activeEffect == PhotoLayoutConfig.TextEffect.OUTLINE) {
+            if (PhotoLayoutConfig.relativeLuma(inkColor) >= 115.0) 0xFF06080C.toInt() else 0xFFF8FAFC.toInt()
+        } else {
+            null
+        }
         val customAnimRects = if (activeAnim != 0 && cfg.theme.customAnimRects.size == 5) {
             cfg.theme.customAnimRects
         } else {
@@ -229,6 +261,7 @@ object RetroLcdGenerator {
         val bgPhoto = if (isGif) gifList.first() else cfg.customPhoto
         val bg = renderBackground(
             cfg = cfg,
+            activeStyle = style,
             layoutMode = layoutMode,
             layout = layout,
             wdayMode = wdayMode,
@@ -241,6 +274,8 @@ object RetroLcdGenerator {
             blinkColon = blinkColon,
             inkColor = inkColor,
             dropColor = dropColor,
+            useDrop = useDrop,
+            digitOutline = digitOutline,
             photoColors = photoColors,
             photoOverride = bgPhoto,
         )
@@ -255,6 +290,7 @@ object RetroLcdGenerator {
             for (idx in 1 until gifList.size) {
                 val frameBg = renderBackground(
                     cfg = cfg,
+                    activeStyle = style,
                     layoutMode = layoutMode,
                     layout = layout,
                     wdayMode = wdayMode,
@@ -267,6 +303,8 @@ object RetroLcdGenerator {
                     blinkColon = blinkColon,
                     inkColor = inkColor,
                     dropColor = dropColor,
+                    useDrop = useDrop,
+                    digitOutline = digitOutline,
                     photoColors = photoColors,
                     photoOverride = gifList[idx],
                 )
@@ -285,7 +323,7 @@ object RetroLcdGenerator {
             }
         }
 
-        val digitShadow = if (useDrop || cfg.theme == ThemeStyle.FLIP_CLOCK || cfg.theme == ThemeStyle.ART_DECO) dropColor else null
+        val digitShadow = if (digitOutline == null && (useDrop || (!isPhoto && (style == DigitStyle.FLIP_CARD || style == DigitStyle.DECO_DOUBLE)))) dropColor else null
         for (d in 0..9) {
             frames["dl15_time_$d"] = DigitRenderers.renderTimeDigit(
                 style = style,
@@ -296,21 +334,40 @@ object RetroLcdGenerator {
                 ghostAll = false,
                 width = layout.timeW,
                 height = layout.timeH,
+                outline = digitOutline,
+                customTypeface = customTf,
             )
-            frames["dl15_steps_$d"] = DigitRenderers.renderStepsDigit(style, d, inkColor, digitShadow, ghostAll = false)
-            frames["dl15_date_$d"] = DigitRenderers.renderDateDigit(style, d, inkColor, digitShadow, ghostAll = false)
+            frames["dl15_steps_$d"] = DigitRenderers.renderStepsDigit(
+                style = style,
+                digit = d,
+                ink = inkColor,
+                shadow = digitShadow,
+                ghostAll = false,
+                outline = digitOutline,
+                customTypeface = customTf,
+            )
+            frames["dl15_date_$d"] = DigitRenderers.renderDateDigit(
+                style = style,
+                digit = d,
+                ink = inkColor,
+                shadow = digitShadow,
+                ghostAll = false,
+                outline = digitOutline,
+                customTypeface = customTf,
+            )
         }
         frames["dl15_date_10"] = renderDateSlash(inkColor, digitShadow)
 
-        // 7 themed PT-BR weekday sprites (DOM..SÁB) for Engine v2
-        val wdayAccent = photoColors?.accent ?: p.accentPrimary
+        // 7 themed PT-BR weekday sprites (DOM..SÁB) for Engine v3
+        val wdayAccent = photoColors?.accent ?: themeInkOverride?.accent ?: p.accentPrimary
         for (dayIdx in 0..6) {
             frames["wf_wday_$dayIdx"] = DigitRenderers.renderWeekdaySprite(
                 style = style,
                 dayIndex = dayIdx,
                 ink = inkColor,
                 accent = wdayAccent,
-                shadow = if (useDrop) dropColor else null,
+                shadow = if (useDrop && digitOutline == null) dropColor else null,
+                outline = digitOutline,
             )
         }
 
@@ -318,8 +375,10 @@ object RetroLcdGenerator {
             frames["dl15_battery_icon_$lvl"] = renderBatteryIcon(cfg.theme, lvl, inkColor, digitShadow, ghostColor, warnColor)
         }
 
-        val lblSteps = renderLabel(cfg.theme, "STEPS", 50, 20, 2, 14, inkColor, digitShadow, wdayAccent)
-        val lblKcal = renderLabel(cfg.theme, "KCAL", 36, 20, 4, 16, inkColor, digitShadow, wdayAccent)
+        val rawLblSteps = renderLabel(cfg.theme, "STEPS", 50, 20, 2, 14, inkColor, digitShadow, wdayAccent)
+        val rawLblKcal = renderLabel(cfg.theme, "KCAL", 36, 20, 4, 16, inkColor, digitShadow, wdayAccent)
+        val lblSteps = if (digitOutline != null) DigitRenderers.applyCrispOutline(rawLblSteps, digitOutline, 1) else rawLblSteps
+        val lblKcal = if (digitOutline != null) DigitRenderers.applyCrispOutline(rawLblKcal, digitOutline, 1) else rawLblKcal
         frames["dl15_steps_en"] = lblSteps
         frames["dl15_steps_zh"] = lblSteps
         frames["dl15_kcal_en"] = lblKcal
@@ -354,9 +413,10 @@ object RetroLcdGenerator {
                 c.drawBitmap(frames["dl15_time_$ch"]!!, layout.timeX[i].toFloat(), layout.timeY[i].toFloat(), null)
             }
 
-            // Date (DD/MM -> 06/12)
+            // Date (DD/MM -> 06/12, or MM/DD -> 12/06)
             if (!hideDate) {
-                "0612".forEachIndexed { i, ch ->
+                val dateDigits = if (dateDmy) "0612" else "1206"
+                dateDigits.forEachIndexed { i, ch ->
                     c.drawBitmap(frames["dl15_date_$ch"]!!, layout.dateX[i].toFloat(), layout.dateYArr[i].toFloat(), null)
                 }
             }
@@ -480,6 +540,7 @@ object RetroLcdGenerator {
             activeAnimMode = activeAnim,
             wdayMode = wdayMode,
             barMode = barMode,
+            dateDmy = dateDmy,
             hideSteps = hideSteps,
             hideKcal = hideKcal,
             hideDate = hideDate,
@@ -501,6 +562,7 @@ object RetroLcdGenerator {
     // =========================================================================
     private fun renderBackground(
         cfg: Config,
+        activeStyle: DigitStyle,
         layoutMode: WatchfaceThemes.LayoutMode,
         layout: WatchfaceThemes.ThemeLayoutSpec,
         wdayMode: WdayMode,
@@ -513,6 +575,8 @@ object RetroLcdGenerator {
         blinkColon: Boolean,
         inkColor: Int,
         dropColor: Int,
+        useDrop: Boolean,
+        digitOutline: Int?,
         photoColors: PhotoLayoutConfig.ResolvedColors?,
         photoOverride: Bitmap? = cfg.customPhoto,
     ): Bitmap {
@@ -522,27 +586,56 @@ object RetroLcdGenerator {
         val canvas = Canvas(bmp)
         val paint = Paint().apply { isAntiAlias = false }
         val isPhoto = photoOverride != null
-        val useDrop = isPhoto || (theme != ThemeStyle.MINIMAL_NOTHING &&
-            theme != ThemeStyle.EINK_PAPER &&
-            theme != ThemeStyle.UKIYOE_ZEN &&
-            theme != ThemeStyle.METRO_SWISS &&
-            theme != ThemeStyle.FLIP_CLOCK &&
-            theme != ThemeStyle.ART_DECO &&
-            theme != ThemeStyle.MIL_COMPASS &&
-            theme != ThemeStyle.NORDIC_MINIMAL &&
-            theme != ThemeStyle.CHRONO_ATELIER &&
-            theme != ThemeStyle.ULTRA_ECO_1HZ &&
-            theme != ThemeStyle.SYNTH_OP1 &&
-            theme != ThemeStyle.BOARDING_PASS &&
-            theme != ThemeStyle.BRASIL_MODERN)
 
         if (photoOverride != null) {
             if (photoOverride.width == 172 && photoOverride.height == 320) {
                 canvas.drawBitmap(photoOverride, 0f, 0f, null)
             } else {
-                GifFrameExtractor.renderFramedBitmap(canvas, photoOverride, 172, 320, cfg.photoLayout.fitMode)
+                GifFrameExtractor.renderFramedBitmap(
+                    canvas,
+                    photoOverride,
+                    172,
+                    320,
+                    cfg.photoLayout.fitMode,
+                    zoom = cfg.photoLayout.resolvedZoom(),
+                    panX = cfg.photoLayout.resolvedPanX(),
+                    panY = cfg.photoLayout.resolvedPanY(),
+                )
             }
             drawPhotoScrim(canvas, cfg.photoLayout, layout, photoColors, hideDate, hideBattIcon, hideSteps, hideKcal)
+
+            // Photo/GIF optional progress bar unlit track (live segments painted by Engine v3 on top)
+            if (barMode != BarMode.OFF && layout.barCount > 0) {
+                val trackFill = if (photoColors?.isLightInk != false) 0x88111622.toInt() else 0x88E5E7EB.toInt()
+                val trackStroke = digitOutline ?: if (photoColors?.isLightInk != false) 0xAA000000.toInt() else 0xAAFFFFFF.toInt()
+                for (i in 0 until layout.barCount) {
+                    val bx = (layout.barX + i * layout.barDx).toFloat()
+                    val by = (layout.barY + i * layout.barDy).toFloat()
+                    paint.style = Paint.Style.FILL; paint.color = trackFill
+                    canvas.drawRect(bx, by, bx + layout.barW, by + layout.barH, paint)
+                    paint.style = Paint.Style.STROKE; paint.strokeWidth = 1f; paint.color = trackStroke
+                    canvas.drawRect(bx - 0.5f, by - 0.5f, bx + layout.barW + 0.5f, by + layout.barH + 0.5f, paint)
+                }
+                paint.style = Paint.Style.FILL
+            }
+
+            // Photo/GIF optional custom caption / signature
+            val rawCaption = sanitizeCaption(cfg.photoLayout.captionText)
+            if (rawCaption.isNotEmpty()) {
+                val tw = textWidth(rawCaption, FONT_5X7)
+                val tx = ((172 - tw) / 2).coerceIn(4, 168)
+                val ty = cfg.photoLayout.resolvedCaptionY()
+                drawPixelText(
+                    bmp = bmp,
+                    text = rawCaption,
+                    x = tx,
+                    y = ty,
+                    color = inkColor,
+                    font = FONT_5X7,
+                    shadow = if (useDrop && digitOutline == null) dropColor else null,
+                    outline = digitOutline,
+                )
+            }
         } else {
             canvas.drawColor(p.bgOuter)
             val handledBespoke = MinimalEditorialThemes.drawBackground(bmp, canvas, theme, p, cfg, barMode, hideSteps) ||
@@ -582,10 +675,10 @@ object RetroLcdGenerator {
             }
         }
 
-        // Ghosted 88 segments at exact layout positions (skip steps/kcal ghosts when digits dynamically center!)
-        if (cfg.showGhosts && !isPhoto && theme.supportsGhosts) {
+        // Ghosted 88 segments at exact layout positions (skip when custom TTF font or photo/GIF is active)
+        if (cfg.showGhosts && !isPhoto && theme.supportsGhosts && cfg.customTypeface == null) {
             if ((!hideSteps || !hideKcal) && !theme.defaultHideLeadingZeros) {
-                val ghostStep = DigitRenderers.renderStepsDigit(theme.digitStyle, 8, p.ghost, null, ghostAll = true)
+                val ghostStep = DigitRenderers.renderStepsDigit(activeStyle, 8, p.ghost, null, ghostAll = true)
                 if (!hideSteps) {
                     for (i in 0 until 5) canvas.drawBitmap(ghostStep, (layout.stepsX + i * 12).toFloat(), layout.stepsY.toFloat(), null)
                 }
@@ -594,12 +687,12 @@ object RetroLcdGenerator {
                 }
             }
             val ghostTime = DigitRenderers.renderTimeDigit(
-                theme.digitStyle, 8, p.ghost, p.ghost, null, ghostAll = true, width = layout.timeW, height = layout.timeH,
+                activeStyle, 8, p.ghost, p.ghost, null, ghostAll = true, width = layout.timeW, height = layout.timeH,
             )
             for (i in 0 until 4) {
                 canvas.drawBitmap(ghostTime, layout.timeX[i].toFloat(), layout.timeY[i].toFloat(), null)
             }
-            val ghostDate = DigitRenderers.renderDateDigit(theme.digitStyle, 8, p.ghost, null, ghostAll = true)
+            val ghostDate = DigitRenderers.renderDateDigit(activeStyle, 8, p.ghost, null, ghostAll = true)
             for (i in 0 until 4) canvas.drawBitmap(ghostDate, layout.dateX[i].toFloat(), layout.dateYArr[i].toFloat(), null)
             if (!hideBattNum) {
                 for (bx in layout.battX) canvas.drawBitmap(ghostDate, bx.toFloat(), layout.battY.toFloat(), null)
@@ -613,7 +706,10 @@ object RetroLcdGenerator {
                     paint.color = p.ghost
                     canvas.drawRect(layout.colonX.toFloat(), cy.toFloat(), (layout.colonX + layout.colonW).toFloat(), (cy + layout.colonH).toFloat(), paint)
                 } else {
-                    if (useDrop) {
+                    if (digitOutline != null) {
+                        paint.color = digitOutline
+                        canvas.drawRect((layout.colonX - 1).toFloat(), (cy - 1).toFloat(), (layout.colonX + layout.colonW + 1).toFloat(), (cy + layout.colonH + 1).toFloat(), paint)
+                    } else if (useDrop) {
                         paint.color = dropColor
                         canvas.drawRect((layout.colonX + 2).toFloat(), (cy + 2).toFloat(), (layout.colonX + layout.colonW + 2).toFloat(), (cy + layout.colonH + 2).toFloat(), paint)
                     }
@@ -629,7 +725,16 @@ object RetroLcdGenerator {
                 val gapX = layout.dateX[1] + 10
                 val dy0 = layout.dateYArr[0] + 1
                 val slashPts = (0..9).map { k -> (gapX + 4 - k / 2) to (dy0 + k) }
-                if (useDrop) {
+                if (digitOutline != null) {
+                    for ((sx, sy) in slashPts) {
+                        for (oy in -1..1) {
+                            for (ox in -1..2) {
+                                val px = sx + ox; val py = sy + oy
+                                if (px in 0 until 172 && py in 0 until 320) bmp.setPixel(px, py, digitOutline)
+                            }
+                        }
+                    }
+                } else if (useDrop) {
                     for ((sx, sy) in slashPts) {
                         if (sy + 1 < 320 && sx + 2 < 172) {
                             bmp.setPixel(sx + 1, sy + 1, dropColor)
@@ -654,7 +759,16 @@ object RetroLcdGenerator {
         if (!hideBattNum) {
             val pctX = (layout.battX[2] + 13).coerceAtMost(164)
             val pctFont = if (layout.compactPctFont) FONT_3X5 else FONT_5X7
-            drawPixelText(bmp, "%", pctX, layout.battY + 3, inkColor, pctFont, shadow = if (useDrop) dropColor else null)
+            drawPixelText(
+                bmp,
+                "%",
+                pctX,
+                layout.battY + 3,
+                inkColor,
+                pctFont,
+                shadow = if (useDrop && digitOutline == null) dropColor else null,
+                outline = digitOutline,
+            )
         }
 
         return bmp
@@ -2234,6 +2348,19 @@ object RetroLcdGenerator {
         return text.sumOf { (font[it]?.firstOrNull()?.length ?: 3) + spacing } - spacing
     }
 
+    internal fun sanitizeCaption(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return ""
+        val decomposed = Normalizer.normalize(trimmed, Normalizer.Form.NFD)
+        val ascii = buildString(decomposed.length) {
+            for (ch in decomposed) {
+                val u = ch.uppercaseChar()
+                if (u in FONT_5X7) append(u)
+            }
+        }
+        return ascii.trim().take(18)
+    }
+
     private fun drawPixelText(
         bmp: Bitmap,
         text: String,
@@ -2243,9 +2370,30 @@ object RetroLcdGenerator {
         font: Map<Char, List<String>>,
         spacing: Int = 1,
         shadow: Int? = null,
+        outline: Int? = null,
     ) {
         val w = bmp.width; val h = bmp.height
-        if (shadow != null) {
+        if (outline != null) {
+            var cx = x
+            for (ch in text) {
+                val g = font[ch] ?: font[' ']!!
+                for (r in g.indices) {
+                    val row = g[r]
+                    for (k in row.indices) {
+                        if (row[k] == '1') {
+                            for (oy in -1..1) {
+                                for (ox in -1..1) {
+                                    if (ox == 0 && oy == 0) continue
+                                    val tx = cx + k + ox; val ty = y + r + oy
+                                    if (tx in 0 until w && ty in 0 until h) bmp.setPixel(tx, ty, outline)
+                                }
+                            }
+                        }
+                    }
+                }
+                cx += g[0].length + spacing
+            }
+        } else if (shadow != null) {
             var cx = x
             for (ch in text) {
                 val g = font[ch] ?: font[' ']!!

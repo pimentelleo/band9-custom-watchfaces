@@ -348,6 +348,110 @@ class N69CleanRoomBuilderTest {
     }
 
     @Test
+    fun studioCustomizationsZoomPanClockSizesProgressBarDateMdyAndFavoritesRoundTrip() {
+        // 1. All 18 native digit fonts have readable PT-BR labels
+        assertEquals(18, WatchfaceThemes.DigitStyle.entries.size)
+        for (st in WatchfaceThemes.DigitStyle.entries) {
+            assertTrue("Missing displayName for $st", st.displayName.isNotBlank())
+        }
+
+        // 2. All 4 photo clock sizes + progress bar + MM/DD + custom ink stay strictly in bounds
+        val engineTemplate = loadEngineAsset()
+        for (cs in PhotoLayoutConfig.ClockStyle.entries) {
+            val pl = PhotoLayoutConfig(
+                clockStyle = cs,
+                clockX = 999,
+                clockY = 999,
+                showDate = true,
+                showWday = true,
+                dateDmy = false,
+                barMode = PhotoLayoutConfig.PhotoBarMode.STEPS_GOAL,
+                barX = 999,
+                barY = 999,
+                captionText = "Léo · São Paulo!",
+                captionY = 999,
+                inkStyle = PhotoLayoutConfig.InkStyle.CUSTOM,
+                customInkArgb = 0xFF22D3EE.toInt(),
+                textEffect = PhotoLayoutConfig.TextEffect.OUTLINE,
+            )
+            val spec = pl.toLayoutSpec()
+            for (i in 0 until 4) {
+                assertTrue("$cs time[$i] X out of bounds", spec.timeX[i] in 0..(172 - spec.timeW))
+                assertTrue("$cs time[$i] Y out of bounds", spec.timeY[i] in 0..(320 - spec.timeH))
+            }
+            assertEquals(12, spec.barCount)
+            assertTrue("bar right edge out of bounds", spec.barX + 11 * spec.barDx + spec.barW <= 172)
+            assertTrue("bar bottom edge out of bounds", spec.barY + spec.barH <= 320)
+            assertTrue("captionY out of bounds", pl.resolvedCaptionY() in 6..306)
+            assertEquals(0xFF22D3EE.toInt(), pl.resolveColors(WatchfaceThemes.ThemeStyle.CHRONO_ATELIER.palettes.first()).ink)
+
+            val bin = N69CleanRoomBuilder.buildFromEncodedSprites(
+                engineTemplate = engineTemplate,
+                sprites = makeEncodedSprites(spec.timeW, spec.timeH),
+                faceId = 90,
+                displayTitle = "Custom $cs",
+                inkArgb = pl.resolveColors(WatchfaceThemes.ThemeStyle.CHRONO_ATELIER.palettes.first()).accent,
+                layoutSpec = spec,
+                wdayMode = WatchfaceThemes.WdayMode.PTBR_SPRITE,
+                barMode = pl.barMode.engineBarMode,
+                dateDmy = pl.dateDmy,
+                hideSteps = true,
+                hideKcal = true,
+            )
+            val bb = ByteBuffer.wrap(bin).order(ByteOrder.LITTLE_ENDIAN)
+            val appSo = bin.copyOfRange(bb.getInt(0x104), bb.getInt(0x104) + bb.getInt(0x108))
+            val cfgOff = findU32(appSo, 0x39424657)
+            // DATE_DMY bit (0x08) MUST be cleared for MM/DD!
+            assertEquals(0, appSo[cfgOff + 0x8B].toInt() and 0x08)
+            assertEquals(WatchfaceThemes.BarMode.STEPS_GOAL.wireCode, appSo[cfgOff + 0x8D].toInt() and 0xFF)
+        }
+
+        // 3. Caption accent normalization
+        assertEquals("LEO  SAO PAULO!", com.pimentel.band9uploader.n69.RetroLcdGenerator.sanitizeCaption("  Léo · São Paulo!  "))
+
+        // 4. Zoom & Pan crop window geometry across extremes
+        val base = GifFrameExtractor.computeSourceCropBox(800, 600, 172f / 320f, zoom = 1.0f, panX = 0, panY = 0)
+        assertTrue(base.left > 0 && base.right < 800 && base.top == 0 && base.bottom == 600)
+        val zoomedTL = GifFrameExtractor.computeSourceCropBox(800, 600, 172f / 320f, zoom = 2.5f, panX = -100, panY = -100)
+        assertEquals(0, zoomedTL.left)
+        assertEquals(0, zoomedTL.top)
+        assertTrue(zoomedTL.width < base.width && zoomedTL.height < base.height)
+        val zoomedBR = GifFrameExtractor.computeSourceCropBox(800, 600, 172f / 320f, zoom = 2.5f, panX = 100, panY = 100)
+        assertEquals(800, zoomedBR.right)
+        assertEquals(600, zoomedBR.bottom)
+        assertEquals(zoomedTL.width, zoomedBR.width)
+        assertEquals(zoomedTL.height, zoomedBR.height)
+
+        // 5. StudioFavorite backwards-compatible JSON round-trip with font/ink/effect/dateDmy
+        val fav = com.pimentel.band9uploader.features.ConfigBackup.StudioFavorite(
+            id = "test_fav",
+            themeName = "CHRONO_ATELIER",
+            paletteId = "atelier_obsidian",
+            title = "MEU TEMA",
+            subtitle = "SUB",
+            liveArm = false,
+            anim = false,
+            ghosts = true,
+            fontOverride = "NIXIE_TUBE",
+            inkOverride = 0xFF34D399.toInt(),
+            effectOverride = "OUTLINE",
+            dateDmy = false,
+        )
+        val encoded = com.pimentel.band9uploader.features.ConfigBackup.encodeFavorites(listOf(fav))
+        val decoded = com.pimentel.band9uploader.features.ConfigBackup.decodeFavorites(encoded)
+        assertEquals(1, decoded.size)
+        assertEquals(fav, decoded[0])
+
+        // Legacy favorite without new fields still decodes cleanly with safe defaults
+        val legacyJson = """[{"id":"old","theme":"RETRO_LCD","palette":"lcd_classic","title":"T","subtitle":"S","liveArm":true,"anim":false,"ghosts":true}]"""
+        val legacy = com.pimentel.band9uploader.features.ConfigBackup.decodeFavorites(legacyJson)
+        assertEquals(1, legacy.size)
+        assertEquals("", legacy[0].fontOverride)
+        assertEquals(0, legacy[0].inkOverride)
+        assertTrue(legacy[0].dateDmy)
+    }
+
+    @Test
     fun staticPhotoCleanModePacksCompactDigitsAndZeroStepsClutter() {
         val engineTemplate = loadEngineAsset()
         val layout = WatchfaceThemes.LayoutMode.PHOTO_CLEAN

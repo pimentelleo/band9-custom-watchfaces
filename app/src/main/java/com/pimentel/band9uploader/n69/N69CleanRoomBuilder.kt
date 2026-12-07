@@ -168,7 +168,7 @@ object N69CleanRoomBuilder {
         pack: RetroLcdGenerator.GeneratedPack,
         faceId: Int,
         displayTitle: String,
-        dateDmy: Boolean = true,
+        dateDmy: Boolean = pack.dateDmy,
         stepsGoal: Int = 8000,
     ): ByteArray {
         val engineTemplate = context.assets.open(ENGINE_ASSET_NAME).use { it.readBytes() }

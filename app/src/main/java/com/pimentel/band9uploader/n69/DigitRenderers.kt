@@ -4,7 +4,9 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.Typeface
 import com.pimentel.band9uploader.n69.WatchfaceThemes.DigitStyle
 
 /**
@@ -74,7 +76,7 @@ object DigitRenderers {
 
     /**
      * Render a crisp 38x14 PT-BR weekday sprite ("DOM".."SÁB") tailored to the theme's DigitStyle.
-     * Updated only once every 24 hours by Engine v2 (zero watch battery cost!).
+     * Updated only once every 24 hours by Engine v3 (zero watch battery cost!).
      */
     fun renderWeekdaySprite(
         style: DigitStyle,
@@ -82,6 +84,7 @@ object DigitRenderers {
         ink: Int,
         accent: Int,
         shadow: Int?,
+        outline: Int? = null,
     ): Bitmap {
         val w = 38
         val h = 14
@@ -136,17 +139,156 @@ object DigitRenderers {
                     if (glyph[r][col] != '1') continue
                     val px = gx + col
                     val py = startY + r
-                    if (shadow != null && px + 1 < w && py + 1 < h) {
+                    if (shadow != null && outline == null && px + 1 < w && py + 1 < h) {
                         bmp.setPixel(px + 1, py + 1, shadow)
                     }
                     bmp.setPixel(px, py, textCol)
                 }
             }
         }
-        return bmp
+        return if (outline != null) applyCrispOutline(bmp, outline, radius = 1) else bmp
     }
 
-    /** Render main HH:MM time digit at native proportional dimensions (e.g. 48x82 XXL, 32x76 standard, 28x60 compact). */
+    /**
+     * Applies a pixel-crisp 8-neighbor solid outline around opaque glyph pixels.
+     * Zero anti-alias smear so LVGL cf=25 sprites stay razor-sharp over photos & GIFs.
+     */
+    fun applyCrispOutline(src: Bitmap, outlineArgb: Int, radius: Int = 1): Bitmap {
+        val w = src.width
+        val h = src.height
+        val px = IntArray(w * h)
+        src.getPixels(px, 0, w, 0, 0, w, h)
+        val out = px.copyOf()
+        val solidOutline = outlineArgb or 0xFF000000.toInt()
+        val r = radius.coerceIn(1, 2)
+        for (y in 0 until h) {
+            val rowOff = y * w
+            for (x in 0 until w) {
+                if (((px[rowOff + x] ushr 24) and 0xFF) >= 8) continue
+                var hit = false
+                val yMin = maxOf(0, y - r)
+                val yMax = minOf(h - 1, y + r)
+                val xMin = maxOf(0, x - r)
+                val xMax = minOf(w - 1, x + r)
+                outer@ for (ny in yMin..yMax) {
+                    val nRow = ny * w
+                    for (nx in xMin..xMax) {
+                        if (r == 2 && kotlin.math.abs(nx - x) == 2 && kotlin.math.abs(ny - y) == 2) continue
+                        if (((px[nRow + nx] ushr 24) and 0xFF) >= 8) {
+                            hit = true
+                            break@outer
+                        }
+                    }
+                }
+                if (hit) out[rowOff + x] = solidOutline
+            }
+        }
+        val res = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        res.setPixels(out, 0, w, 0, 0, w, h)
+        return res
+    }
+
+    /**
+     * Renders any digit (0..9) using a user-imported `.ttf`/`.otf` [Typeface] at 2x supersampling
+     * with clean binary alpha thresholding so LVGL cf=25 sprites look crisp on Band 9 Active LCD.
+     */
+    fun renderCustomTypefaceDigit(
+        typeface: Typeface,
+        digit: Int,
+        width: Int,
+        height: Int,
+        ink: Int,
+        shadow: Int?,
+        outline: Int?,
+    ): Bitmap {
+        val text = digit.coerceIn(0, 9).toString()
+        val pad = if (outline != null) 2 else 1
+        val targetW = (width - pad * 2 - 2).coerceAtLeast(4).toFloat()
+        val targetH = (height - pad * 2 - 2).coerceAtLeast(6).toFloat()
+
+        // Binary-search exact font size against "8" so all 10 digits share uniform visual height
+        val probe = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.typeface = typeface
+            textAlign = Paint.Align.LEFT
+        }
+        val bounds = Rect()
+        var lo = 6f
+        var hi = height * 2.2f
+        for (iter in 0 until 10) {
+            val mid = (lo + hi) * 0.5f
+            probe.textSize = mid
+            probe.getTextBounds("8", 0, 1, bounds)
+            val bw = bounds.width().coerceAtLeast(1).toFloat()
+            val bh = bounds.height().coerceAtLeast(1).toFloat()
+            if (bw <= targetW && bh <= targetH) lo = mid else hi = mid
+        }
+        // Also ensure this specific digit fits horizontally (e.g. wide "0" or "4")
+        probe.textSize = lo
+        probe.getTextBounds(text, 0, 1, bounds)
+        if (bounds.width() > targetW && bounds.width() > 0) {
+            lo *= (targetW / bounds.width().toFloat())
+            probe.textSize = lo
+            probe.getTextBounds(text, 0, 1, bounds)
+        }
+
+        // Render at 2x supersampling, then threshold alpha cleanly to remove fuzzy cf=25 fringes
+        val ss = 2
+        val hiBmp = Bitmap.createBitmap(width * ss, height * ss, Bitmap.Config.ARGB_8888)
+        val hc = Canvas(hiBmp)
+        probe.textSize = lo * ss
+        probe.color = 0xFFFFFFFF.toInt()
+        probe.getTextBounds(text, 0, 1, bounds)
+        val drawX = (width * ss - bounds.width()) * 0.5f - bounds.left
+        val drawY = (height * ss - bounds.height()) * 0.5f - bounds.top
+        hc.drawText(text, drawX, drawY, probe)
+
+        val hiPx = IntArray(width * ss * height * ss)
+        hiBmp.getPixels(hiPx, 0, width * ss, 0, 0, width * ss, height * ss)
+        hiBmp.recycle()
+
+        val solidInk = ink or 0xFF000000.toInt()
+        val mask = BooleanArray(width * height)
+        for (y in 0 until height) {
+            val sy = y * ss
+            for (x in 0 until width) {
+                val sx = x * ss
+                var aSum = 0
+                for (dy in 0 until ss) {
+                    val row = (sy + dy) * (width * ss)
+                    for (dx in 0 until ss) {
+                        aSum += (hiPx[row + sx + dx] ushr 24) and 0xFF
+                    }
+                }
+                if (aSum >= 115 * ss * ss) {
+                    mask[y * width + x] = true
+                }
+            }
+        }
+
+        val out = IntArray(width * height)
+        if (shadow != null && outline == null) {
+            val solidShadow = shadow or 0xFF000000.toInt()
+            val dOff = if (height >= 40) 2 else 1
+            for (y in 0 until height - dOff) {
+                for (x in 0 until width - dOff) {
+                    if (mask[y * width + x]) out[(y + dOff) * width + (x + dOff)] = solidShadow
+                }
+            }
+        }
+        for (i in mask.indices) {
+            if (mask[i]) out[i] = solidInk
+        }
+
+        val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        bmp.setPixels(out, 0, width, 0, 0, width, height)
+        return if (outline != null) {
+            applyCrispOutline(bmp, outline, radius = if (height >= 40) 2 else 1)
+        } else {
+            bmp
+        }
+    }
+
+    /** Render main HH:MM time digit at native proportional dimensions (e.g. 48x82 XXL, 32x76 standard, 28x58 normal, 22x44 compact). */
     fun renderTimeDigit(
         style: DigitStyle,
         digit: Int,
@@ -156,25 +298,38 @@ object DigitRenderers {
         ghostAll: Boolean = false,
         width: Int = 32,
         height: Int = 76,
-    ): Bitmap = when (style) {
-        DigitStyle.CLASSIC_7SEG -> render7SegTime(digit, ink, shadow, ghostAll, thickness = 6f, slant = 0f, core = null, w = width, h = height)
-        DigitStyle.DOT_MATRIX -> renderDotMatrixTime(digit, ink, shadow, ghostAll, w = width, h = height)
-        DigitStyle.CYBER_ANGULAR -> renderCyberTime(digit, ink, inkCore, shadow, ghostAll, w = width, h = height)
-        DigitStyle.CRT_MONO -> renderCrtTime(digit, ink, inkCore, shadow, ghostAll, w = width, h = height)
-        DigitStyle.BOLD_SPORT -> render7SegTime(digit, ink, shadow, ghostAll, thickness = 8f, slant = 0f, core = null, w = width, h = height)
-        DigitStyle.NIXIE_TUBE -> renderNixieTime(digit, ink, inkCore, shadow, ghostAll, w = width, h = height)
-        DigitStyle.PIXEL_8BIT -> renderPixelArcadeTime(digit, ink, inkCore, shadow, ghostAll, w = width, h = height)
-        DigitStyle.COCKPIT_TECH -> renderCockpitTime(digit, ink, shadow, ghostAll, w = width, h = height)
-        DigitStyle.RACING_ITALIC -> render7SegTime(digit, ink, shadow, ghostAll, thickness = 6.5f, slant = 3.5f, core = inkCore, w = width, h = height)
-        DigitStyle.BAUHAUS_SANS -> renderBauhausTime(digit, ink, shadow, ghostAll, w = width, h = height)
-        DigitStyle.POCKET_ROUND -> renderPocketRoundTime(digit, ink, shadow, ghostAll, w = width, h = height)
-        DigitStyle.PORTAL_NEON -> renderPortalNeonTime(digit, ink, inkCore, shadow, ghostAll, w = width, h = height)
-        DigitStyle.PET_PIXEL -> renderPetPixelTime(digit, ink, shadow, ghostAll, w = width, h = height)
-        DigitStyle.COMIC_BOLD -> renderComicBoldTime(digit, ink, inkCore, shadow, ghostAll, w = width, h = height)
-        DigitStyle.FLIP_CARD -> renderFlipCardTime(digit, ink, shadow, ghostAll, w = width, h = height)
-        DigitStyle.SYNTH_CHROME -> renderSynthChromeTime(digit, ink, inkCore, shadow, ghostAll, w = width, h = height)
-        DigitStyle.DECO_DOUBLE -> renderDecoDoubleTime(digit, ink, inkCore, shadow, ghostAll, w = width, h = height)
-        DigitStyle.STENCIL_MIL -> renderStencilMilTime(digit, ink, shadow, ghostAll, w = width, h = height)
+        outline: Int? = null,
+        customTypeface: Typeface? = null,
+    ): Bitmap {
+        if (customTypeface != null && !ghostAll) {
+            return renderCustomTypefaceDigit(customTypeface, digit, width, height, ink, shadow, outline)
+        }
+        val effectiveShadow = if (outline != null) null else shadow
+        val bmp = when (style) {
+            DigitStyle.CLASSIC_7SEG -> render7SegTime(digit, ink, effectiveShadow, ghostAll, thickness = 6f, slant = 0f, core = null, w = width, h = height)
+            DigitStyle.DOT_MATRIX -> renderDotMatrixTime(digit, ink, effectiveShadow, ghostAll, w = width, h = height)
+            DigitStyle.CYBER_ANGULAR -> renderCyberTime(digit, ink, inkCore, effectiveShadow, ghostAll, w = width, h = height)
+            DigitStyle.CRT_MONO -> renderCrtTime(digit, ink, inkCore, effectiveShadow, ghostAll, w = width, h = height)
+            DigitStyle.BOLD_SPORT -> render7SegTime(digit, ink, effectiveShadow, ghostAll, thickness = 8f, slant = 0f, core = null, w = width, h = height)
+            DigitStyle.NIXIE_TUBE -> renderNixieTime(digit, ink, inkCore, effectiveShadow, ghostAll, w = width, h = height)
+            DigitStyle.PIXEL_8BIT -> renderPixelArcadeTime(digit, ink, inkCore, effectiveShadow, ghostAll, w = width, h = height)
+            DigitStyle.COCKPIT_TECH -> renderCockpitTime(digit, ink, effectiveShadow, ghostAll, w = width, h = height)
+            DigitStyle.RACING_ITALIC -> render7SegTime(digit, ink, effectiveShadow, ghostAll, thickness = 6.5f, slant = 3.5f, core = inkCore, w = width, h = height)
+            DigitStyle.BAUHAUS_SANS -> renderBauhausTime(digit, ink, effectiveShadow, ghostAll, w = width, h = height)
+            DigitStyle.POCKET_ROUND -> renderPocketRoundTime(digit, ink, effectiveShadow, ghostAll, w = width, h = height)
+            DigitStyle.PORTAL_NEON -> renderPortalNeonTime(digit, ink, inkCore, effectiveShadow, ghostAll, w = width, h = height)
+            DigitStyle.PET_PIXEL -> renderPetPixelTime(digit, ink, effectiveShadow, ghostAll, w = width, h = height)
+            DigitStyle.COMIC_BOLD -> renderComicBoldTime(digit, ink, inkCore, effectiveShadow, ghostAll, w = width, h = height)
+            DigitStyle.FLIP_CARD -> renderFlipCardTime(digit, ink, effectiveShadow, ghostAll, w = width, h = height)
+            DigitStyle.SYNTH_CHROME -> renderSynthChromeTime(digit, ink, inkCore, effectiveShadow, ghostAll, w = width, h = height)
+            DigitStyle.DECO_DOUBLE -> renderDecoDoubleTime(digit, ink, inkCore, effectiveShadow, ghostAll, w = width, h = height)
+            DigitStyle.STENCIL_MIL -> renderStencilMilTime(digit, ink, effectiveShadow, ghostAll, w = width, h = height)
+        }
+        return if (outline != null && !ghostAll) {
+            applyCrispOutline(bmp, outline, radius = if (height >= 54) 2 else 1)
+        } else {
+            bmp
+        }
     }
 
     /** Render 12x28 STEPS/KCAL telemetry digit tailored to the theme style (uniform 22px height: y=2..23). */
@@ -184,7 +339,12 @@ object DigitRenderers {
         ink: Int,
         shadow: Int?,
         ghostAll: Boolean = false,
+        outline: Int? = null,
+        customTypeface: Typeface? = null,
     ): Bitmap {
+        if (customTypeface != null && !ghostAll) {
+            return renderCustomTypefaceDigit(customTypeface, digit, 12, 28, ink, shadow, outline)
+        }
         val bmp = Bitmap.createBitmap(12, 28, Bitmap.Config.ARGB_8888)
         if (style == DigitStyle.DOT_MATRIX) {
             val c = Canvas(bmp)
@@ -200,7 +360,7 @@ object DigitRenderers {
                     }
                 }
             }
-            return bmp
+            return if (outline != null && !ghostAll) applyCrispOutline(bmp, outline, radius = 1) else bmp
         }
         val active = if (ghostAll) "ABCDEFG" else SEG_MAP[digit]!!
         val bold = style == DigitStyle.BOLD_SPORT || style == DigitStyle.PIXEL_8BIT ||
@@ -229,11 +389,11 @@ object DigitRenderers {
         }
         val coords = HashSet<Pair<Int, Int>>()
         for (ch in active) coords.addAll(map[ch]!!)
-        if (shadow != null) {
+        if (shadow != null && outline == null) {
             for ((x, y) in coords) if (x + 1 < 12 && y + 1 < 28) bmp.setPixel(x + 1, y + 1, shadow)
         }
         for ((x, y) in coords) bmp.setPixel(x, y, ink)
-        return bmp
+        return if (outline != null && !ghostAll) applyCrispOutline(bmp, outline, radius = 1) else bmp
     }
 
     /** Render 10x14 small digit (used for MM/DD, Battery %, AND live ARM digital :SS seconds; uniform y=1..11). */
@@ -243,7 +403,12 @@ object DigitRenderers {
         ink: Int,
         shadow: Int?,
         ghostAll: Boolean = false,
+        outline: Int? = null,
+        customTypeface: Typeface? = null,
     ): Bitmap {
+        if (customTypeface != null && !ghostAll) {
+            return renderCustomTypefaceDigit(customTypeface, digit, 10, 14, ink, shadow, outline)
+        }
         val bmp = Bitmap.createBitmap(10, 14, Bitmap.Config.ARGB_8888)
         if (style == DigitStyle.DOT_MATRIX) {
             val g = PIXEL_5X7_DIGITS[if (ghostAll) 8 else digit]!!
@@ -260,7 +425,7 @@ object DigitRenderers {
                     }
                 }
             }
-            return bmp
+            return if (outline != null && !ghostAll) applyCrispOutline(bmp, outline, radius = 1) else bmp
         }
         val active = if (ghostAll) "ABCDEFG" else SEG_MAP[digit]!!
         val map = mapOf(
@@ -274,22 +439,22 @@ object DigitRenderers {
         )
         val coords = HashSet<Pair<Int, Int>>()
         for (ch in active) coords.addAll(map[ch]!!)
-        if (shadow != null) {
+        if (shadow != null && outline == null) {
             for ((x, y) in coords) if (x + 1 < 10 && y + 1 < 14) bmp.setPixel(x + 1, y + 1, shadow)
         }
         for ((x, y) in coords) bmp.setPixel(x, y, ink)
-        return bmp
+        return if (outline != null && !ghostAll) applyCrispOutline(bmp, outline, radius = 1) else bmp
     }
 
     // =========================================================================
-    // Dynamic Proportional Main Clock Optical Bounds (supports 48x82 XXL, 32x76, 28x60!)
+    // Dynamic Proportional Main Clock Optical Bounds (supports 48x82 XXL, 32x76, 28x58, 22x44!)
     // Reserves 2px left, 3px right & 5px bottom headroom for optional drop shadows/halos.
     // =========================================================================
     private fun boxL(): Float = 2f
     private fun boxR(w: Int): Float = (w - 3).toFloat()
     private fun boxT(): Float = 3f
     private fun boxB(h: Int): Float = (h - 5).toFloat()
-    private fun strokeScale(w: Int, h: Int): Float = (minOf(w / 32f, h / 76f) * 0.65f + (w / 32f) * 0.35f).coerceIn(0.76f, 1.38f)
+    private fun strokeScale(w: Int, h: Int): Float = (minOf(w / 32f, h / 76f) * 0.65f + (w / 32f) * 0.35f).coerceIn(0.62f, 1.38f)
 
     private fun render7SegTime(
         d: Int,

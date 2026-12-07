@@ -320,7 +320,7 @@
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center"
-                android:text="Cores"
+                android:text="Estilo"
                 android:textSize="12sp"
                 android:textStyle="bold" />
 
@@ -399,7 +399,7 @@
                 android:visibility="gone" />
         </LinearLayout>
 
-        <!-- TAB 1: Palette Selection -->
+        <!-- TAB 1: Palette, Font, Digit Color & Outline Selection -->
         <ScrollView
             android:id="@+id/panelStudioColors"
             android:layout_width="match_parent"
@@ -408,43 +408,196 @@
             android:padding="14dp"
             android:visibility="gone">
 
-            <com.google.android.material.card.MaterialCardView
-                style="@style/Widget.Band9.Card"
+            <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content">
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
 
-                <LinearLayout
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/cardStudioPalettes"
+                    style="@style/Widget.Band9.Card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <TextView
+                            android:id="@+id/tvStudioColorsHeading"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="PALETA DE CORES"
+                            android:textAppearance="@style/TextAppearance.Band9.Kicker" />
+
+                        <com.google.android.material.chip.ChipGroup
+                            android:id="@+id/chipGroupPresets"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            app:chipSpacingHorizontal="8dp"
+                            app:chipSpacingVertical="6dp"
+                            app:selectionRequired="true"
+                            app:singleSelection="true" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/cardStudioTypography"
+                    style="@style/Widget.Band9.Card"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:padding="16dp">
+                    android:layout_marginTop="12dp">
 
-                    <TextView
-                        android:id="@+id/tvStudioColorsHeading"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="PALETA DE CORES"
-                        android:textAppearance="@style/TextAppearance.Band9.Kicker" />
-
-                    <com.google.android.material.chip.ChipGroup
-                        android:id="@+id/chipGroupPresets"
+                    <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        app:chipSpacingHorizontal="8dp"
-                        app:chipSpacingVertical="6dp"
-                        app:selectionRequired="true"
-                        app:singleSelection="true" />
+                        android:orientation="vertical"
+                        android:padding="16dp">
 
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="14dp"
-                        android:text="Engine ARM v3 empacota cada paleta dinamicamente em até 255 cores, suporta GIFs animados e alerta automático de bateria baixa (≤ 20%)."
-                        android:textColor="@color/text_muted"
-                        android:textSize="11.5sp" />
-                </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="FONTE DOS DÍGITOS (18 NATIVAS + TTF/OTF)"
+                            android:textAppearance="@style/TextAppearance.Band9.Kicker" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:text="Misture qualquer fonte com qualquer tema, foto ou GIF — ou importe um arquivo .ttf / .otf do seu celular."
+                            android:textColor="@color/text_secondary"
+                            android:textSize="11.5sp" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnStudioImportFont"
+                                style="@style/Widget.Band9.Button.Tonal"
+                                android:layout_width="0dp"
+                                android:layout_height="38dp"
+                                android:layout_weight="1"
+                                android:insetTop="0dp"
+                                android:insetBottom="0dp"
+                                android:text="Importar fonte .TTF / .OTF"
+                                android:textSize="12sp" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnStudioClearFont"
+                                style="@style/Widget.Material3.Button.TextButton"
+                                android:layout_width="wrap_content"
+                                android:layout_height="38dp"
+                                android:insetTop="0dp"
+                                android:insetBottom="0dp"
+                                android:text="Usar nativa"
+                                android:textColor="@color/status_warn_fg"
+                                android:textSize="12sp"
+                                android:visibility="gone" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/tvStudioCustomFontInfo"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:textColor="@color/brand_mint"
+                            android:textSize="11.5sp"
+                            android:visibility="gone" />
+
+                        <com.google.android.material.chip.ChipGroup
+                            android:id="@+id/chipGroupDigitFonts"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            app:chipSpacingHorizontal="6dp"
+                            app:chipSpacingVertical="4dp"
+                            app:selectionRequired="true"
+                            app:singleSelection="true" />
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:layout_marginTop="12dp"
+                            android:layout_marginBottom="10dp"
+                            android:background="@color/stroke_subtle" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="COR DOS DÍGITOS"
+                                android:textAppearance="@style/TextAppearance.Band9.Kicker" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnStudioCustomColor"
+                                style="@style/Widget.Material3.Button.TextButton"
+                                android:layout_width="wrap_content"
+                                android:layout_height="32dp"
+                                android:insetTop="0dp"
+                                android:insetBottom="0dp"
+                                android:minHeight="0dp"
+                                android:paddingStart="8dp"
+                                android:paddingEnd="8dp"
+                                android:text="# Cor livre"
+                                android:textColor="@color/brand_mint"
+                                android:textSize="11.5sp" />
+                        </LinearLayout>
+
+                        <com.google.android.material.chip.ChipGroup
+                            android:id="@+id/chipGroupDigitColors"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            app:chipSpacingHorizontal="6dp"
+                            app:chipSpacingVertical="4dp"
+                            app:selectionRequired="true"
+                            app:singleSelection="true" />
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:layout_marginTop="12dp"
+                            android:layout_marginBottom="10dp"
+                            android:background="@color/stroke_subtle" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="CONTORNO &amp; SOMBRA DOS DÍGITOS"
+                            android:textAppearance="@style/TextAppearance.Band9.Kicker" />
+
+                        <com.google.android.material.chip.ChipGroup
+                            android:id="@+id/chipGroupDigitEffect"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            app:chipSpacingHorizontal="6dp"
+                            app:selectionRequired="true"
+                            app:singleSelection="true" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:text="Dica: o Contorno cria uma borda nítida em volta dos dígitos para leitura perfeita sobre fotos e GIFs claros sem escurecer o fundo."
+                            android:textColor="@color/text_muted"
+                            android:textSize="11.5sp" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+            </LinearLayout>
         </ScrollView>
 
         <!-- TAB 2: Engine Options & Visor Text Customization -->
@@ -485,8 +638,19 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
-                            android:text="Deslize os controles vendo o preview acima. Use ‹ › ao lado do relógio para trocar a fonte dos dígitos."
+                            android:text="Deslize os controles vendo o preview acima."
                             android:textColor="@color/text_secondary"
+                            android:textSize="11.5sp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnPhotoOpenFonts"
+                            style="@style/Widget.Band9.Button.Tonal"
+                            android:layout_width="match_parent"
+                            android:layout_height="36dp"
+                            android:layout_marginTop="8dp"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:text="Fontes (18 + TTF), Cor livre &amp; Contorno →"
                             android:textSize="11.5sp" />
 
                         <!-- GIF Animation Controls (shown only when an animated GIF is loaded) -->
@@ -602,10 +766,148 @@
                             app:selectionRequired="true"
                             app:singleSelection="true" />
 
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="ZOOM &amp; RECORTE DA IMAGEM"
+                                android:textAppearance="@style/TextAppearance.Band9.Kicker" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnPhotoResetZoom"
+                                style="@style/Widget.Material3.Button.TextButton"
+                                android:layout_width="wrap_content"
+                                android:layout_height="30dp"
+                                android:insetTop="0dp"
+                                android:insetBottom="0dp"
+                                android:minHeight="0dp"
+                                android:paddingStart="8dp"
+                                android:paddingEnd="8dp"
+                                android:text="Centralizar"
+                                android:textColor="@color/brand_mint"
+                                android:textSize="11sp" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Zoom"
+                                android:textColor="@color/text_secondary"
+                                android:textSize="12sp" />
+
+                            <TextView
+                                android:id="@+id/tvPhotoZoomVal"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="1,0×"
+                                android:textColor="@color/brand_mint"
+                                android:textSize="12sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+
+                        <com.google.android.material.slider.Slider
+                            android:id="@+id/sliderPhotoZoom"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:stepSize="0.1"
+                            android:value="1.0"
+                            android:valueFrom="1.0"
+                            android:valueTo="2.5"
+                            app:labelBehavior="gone"
+                            app:thumbColor="@color/brand_mint"
+                            app:trackColorActive="@color/brand_mint"
+                            app:trackColorInactive="@color/stroke_subtle" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Deslocar Horizontal (X)"
+                                android:textColor="@color/text_secondary"
+                                android:textSize="12sp" />
+
+                            <TextView
+                                android:id="@+id/tvPhotoPanXVal"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="0%"
+                                android:textColor="@color/brand_mint"
+                                android:textSize="12sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+
+                        <com.google.android.material.slider.Slider
+                            android:id="@+id/sliderPhotoPanX"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:stepSize="5"
+                            android:value="0"
+                            android:valueFrom="-100"
+                            android:valueTo="100"
+                            app:labelBehavior="gone"
+                            app:thumbColor="@color/brand_mint"
+                            app:trackColorActive="@color/brand_mint"
+                            app:trackColorInactive="@color/stroke_subtle" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Deslocar Vertical (Y)"
+                                android:textColor="@color/text_secondary"
+                                android:textSize="12sp" />
+
+                            <TextView
+                                android:id="@+id/tvPhotoPanYVal"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="0%"
+                                android:textColor="@color/brand_mint"
+                                android:textSize="12sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+
+                        <com.google.android.material.slider.Slider
+                            android:id="@+id/sliderPhotoPanY"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:stepSize="5"
+                            android:value="0"
+                            android:valueFrom="-100"
+                            android:valueTo="100"
+                            app:labelBehavior="gone"
+                            app:thumbColor="@color/brand_mint"
+                            app:trackColorActive="@color/brand_mint"
+                            app:trackColorInactive="@color/stroke_subtle" />
+
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="12dp"
+                            android:layout_marginTop="10dp"
                             android:text="ATALHOS RÁPIDOS"
                             android:textAppearance="@style/TextAppearance.Band9.Kicker" />
 
@@ -643,6 +945,22 @@
 
                         <com.google.android.material.chip.ChipGroup
                             android:id="@+id/chipGroupPhotoInk"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            app:chipSpacingHorizontal="6dp"
+                            app:selectionRequired="true"
+                            app:singleSelection="true" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:text="CONTORNO &amp; SOMBRA"
+                            android:textAppearance="@style/TextAppearance.Band9.Kicker" />
+
+                        <com.google.android.material.chip.ChipGroup
+                            android:id="@+id/chipGroupPhotoEffect"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="6dp"
@@ -780,6 +1098,14 @@
                             android:layout_height="wrap_content"
                             android:checked="true"
                             android:text="Exibir dia da semana (DOM..SÁB)"
+                            android:textColor="@color/text_primary" />
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/swPhotoDateMdy"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:checked="false"
+                            android:text="Formato americano (MM/DD em vez de DD/MM)"
                             android:textColor="@color/text_primary" />
 
                         <LinearLayout
@@ -1090,6 +1416,184 @@
                                     app:trackColorInactive="@color/stroke_subtle" />
                             </LinearLayout>
                         </LinearLayout>
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:layout_marginTop="8dp"
+                            android:layout_marginBottom="10dp"
+                            android:background="@color/stroke_subtle" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="BARRA DE PROGRESSO"
+                            android:textAppearance="@style/TextAppearance.Band9.Kicker" />
+
+                        <com.google.android.material.chip.ChipGroup
+                            android:id="@+id/chipGroupPhotoBarMode"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            app:chipSpacingHorizontal="6dp"
+                            app:selectionRequired="true"
+                            app:singleSelection="true" />
+
+                        <LinearLayout
+                            android:id="@+id/boxPhotoBarSliders"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:visibility="gone">
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="Barra — Vertical (Y)"
+                                    android:textColor="@color/text_secondary"
+                                    android:textSize="12sp" />
+
+                                <TextView
+                                    android:id="@+id/tvPhotoBarYVal"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="276 px"
+                                    android:textColor="@color/brand_mint"
+                                    android:textSize="12sp"
+                                    android:textStyle="bold" />
+                            </LinearLayout>
+
+                            <com.google.android.material.slider.Slider
+                                android:id="@+id/sliderPhotoBarY"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:stepSize="2"
+                                android:value="276"
+                                android:valueFrom="6"
+                                android:valueTo="308"
+                                app:labelBehavior="gone"
+                                app:thumbColor="@color/brand_mint"
+                                app:trackColorActive="@color/brand_mint"
+                                app:trackColorInactive="@color/stroke_subtle" />
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="Barra — Horizontal (X)"
+                                    android:textColor="@color/text_secondary"
+                                    android:textSize="12sp" />
+
+                                <TextView
+                                    android:id="@+id/tvPhotoBarXVal"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="27 px"
+                                    android:textColor="@color/brand_mint"
+                                    android:textSize="12sp"
+                                    android:textStyle="bold" />
+                            </LinearLayout>
+
+                            <com.google.android.material.slider.Slider
+                                android:id="@+id/sliderPhotoBarX"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:stepSize="2"
+                                android:value="27"
+                                android:valueFrom="6"
+                                android:valueTo="48"
+                                app:labelBehavior="gone"
+                                app:thumbColor="@color/brand_mint"
+                                app:trackColorActive="@color/brand_mint"
+                                app:trackColorInactive="@color/stroke_subtle" />
+                        </LinearLayout>
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:layout_marginTop="8dp"
+                            android:layout_marginBottom="10dp"
+                            android:background="@color/stroke_subtle" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="TEXTO / ASSINATURA NA TELA"
+                            android:textAppearance="@style/TextAppearance.Band9.Kicker" />
+
+                        <com.google.android.material.textfield.TextInputLayout
+                            style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:hint="Frase ou assinatura curta (até 18 caracteres)">
+
+                            <com.google.android.material.textfield.TextInputEditText
+                                android:id="@+id/etPhotoCaption"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:inputType="textCapCharacters"
+                                android:maxLength="18"
+                                android:maxLines="1"
+                                android:textColor="@color/text_primary" />
+                        </com.google.android.material.textfield.TextInputLayout>
+
+                        <LinearLayout
+                            android:id="@+id/boxPhotoCaptionY"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:orientation="vertical"
+                            android:visibility="gone">
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="Assinatura — Vertical (Y)"
+                                    android:textColor="@color/text_secondary"
+                                    android:textSize="12sp" />
+
+                                <TextView
+                                    android:id="@+id/tvPhotoCaptionYVal"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="14 px"
+                                    android:textColor="@color/brand_mint"
+                                    android:textSize="12sp"
+                                    android:textStyle="bold" />
+                            </LinearLayout>
+
+                            <com.google.android.material.slider.Slider
+                                android:id="@+id/sliderPhotoCaptionY"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:stepSize="2"
+                                android:value="14"
+                                android:valueFrom="6"
+                                android:valueTo="306"
+                                app:labelBehavior="gone"
+                                app:thumbColor="@color/brand_mint"
+                                app:trackColorActive="@color/brand_mint"
+                                app:trackColorInactive="@color/stroke_subtle" />
+                        </LinearLayout>
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
@@ -1146,6 +1650,15 @@
                             android:layout_marginTop="2dp"
                             android:checked="true"
                             android:text="Segmentos fantasma 88:88 no LCD"
+                            android:textColor="@color/text_primary" />
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/swStudioDateMdy"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:checked="false"
+                            android:text="Data no formato MM/DD (padrão DD/MM)"
                             android:textColor="@color/text_primary" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>

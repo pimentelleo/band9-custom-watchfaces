@@ -7,25 +7,25 @@ package com.pimentel.band9uploader.n69
  */
 object WatchfaceThemes {
 
-    enum class DigitStyle {
-        CLASSIC_7SEG,
-        DOT_MATRIX,
-        CYBER_ANGULAR,
-        CRT_MONO,
-        BOLD_SPORT,
-        NIXIE_TUBE,
-        PIXEL_8BIT,
-        COCKPIT_TECH,
-        RACING_ITALIC,
-        BAUHAUS_SANS,
-        POCKET_ROUND,
-        PORTAL_NEON,
-        PET_PIXEL,
-        COMIC_BOLD,
-        FLIP_CARD,
-        SYNTH_CHROME,
-        DECO_DOUBLE,
-        STENCIL_MIL,
+    enum class DigitStyle(val displayName: String) {
+        CLASSIC_7SEG("7-Seg Casio"),
+        DOT_MATRIX("Dot-Matrix"),
+        CYBER_ANGULAR("Cyber Angular"),
+        CRT_MONO("CRT Terminal"),
+        BOLD_SPORT("Bold Sport"),
+        NIXIE_TUBE("Nixie Tube"),
+        PIXEL_8BIT("Pixel 8-Bit"),
+        COCKPIT_TECH("Cockpit"),
+        RACING_ITALIC("Racing Itálico"),
+        BAUHAUS_SANS("Bauhaus Sans"),
+        POCKET_ROUND("Pocket Round"),
+        PORTAL_NEON("Portal Neon"),
+        PET_PIXEL("Pet Pixel"),
+        COMIC_BOLD("Comic Bold"),
+        FLIP_CARD("Flip Card"),
+        SYNTH_CHROME("Synth Chrome"),
+        DECO_DOUBLE("Art Déco"),
+        STENCIL_MIL("Stencil Militar"),
     }
 
     data class ColorPalette(

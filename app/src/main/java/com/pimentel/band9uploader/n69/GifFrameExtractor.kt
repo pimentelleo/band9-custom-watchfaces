@@ -290,10 +290,47 @@ object GifFrameExtractor {
         )
     }
 
+    /** Pure-JVM source crop window for zoom (`1.0f..2.5f`) and pan (`-100..+100` %). */
+    data class CropBox(val left: Int, val top: Int, val right: Int, val bottom: Int) {
+        val width: Int get() = right - left
+        val height: Int get() = bottom - top
+    }
+
+    fun computeSourceCropBox(
+        srcW: Int,
+        srcH: Int,
+        dstRatio: Float,
+        zoom: Float = 1.0f,
+        panX: Int = 0,
+        panY: Int = 0,
+    ): CropBox {
+        val sw = srcW.coerceAtLeast(1)
+        val sh = srcH.coerceAtLeast(1)
+        val srcRatio = sw.toFloat() / sh.toFloat()
+        val safeZoom = zoom.coerceIn(1.0f, 2.5f)
+        val baseW: Float
+        val baseH: Float
+        if (srcRatio > dstRatio) {
+            baseH = sh.toFloat()
+            baseW = sh * dstRatio
+        } else {
+            baseW = sw.toFloat()
+            baseH = sw / dstRatio
+        }
+        val cropW = (baseW / safeZoom).roundToInt().coerceIn(1, sw)
+        val cropH = (baseH / safeZoom).roundToInt().coerceIn(1, sh)
+        val maxOffX = (sw - cropW).coerceAtLeast(0)
+        val maxOffY = (sh - cropH).coerceAtLeast(0)
+        val fx = (panX.coerceIn(-100, 100) + 100) / 200f
+        val fy = (panY.coerceIn(-100, 100) + 100) / 200f
+        val x0 = (maxOffX * fx).roundToInt().coerceIn(0, maxOffX)
+        val y0 = (maxOffY * fy).roundToInt().coerceIn(0, maxOffY)
+        return CropBox(x0, y0, x0 + cropW, y0 + cropH)
+    }
+
     /**
-     * Converts sampled [DecodedGif] frames into crisp 172x320 Android [Bitmap]s using either
-     * [PhotoLayoutConfig.FitMode.FILL] (center-crop full-screen) or [PhotoLayoutConfig.FitMode.FIT]
-     * (full GIF visible inside 172x320 over a matching dark ambient backdrop).
+     * Converts sampled [DecodedGif] frames into crisp 172x320 Android [Bitmap]s using
+     * [fitMode] (FILL / STAGE / FIT) plus optional [zoom] (`1.0..2.5`) and [panX]/[panY] (`-100..+100`).
      */
     fun renderBandFrames(
         gif: DecodedGif,
@@ -301,6 +338,9 @@ object GifFrameExtractor {
         fitMode: PhotoLayoutConfig.FitMode = PhotoLayoutConfig.FitMode.FILL,
         targetW: Int = 172,
         targetH: Int = 320,
+        zoom: Float = 1.0f,
+        panX: Int = 0,
+        panY: Int = 0,
     ): List<Bitmap> {
         val sampled = gif.sampleFrames(targetFrames)
         val filterPaint = Paint(Paint.FILTER_BITMAP_FLAG)
@@ -308,13 +348,13 @@ object GifFrameExtractor {
             val srcBmp = Bitmap.createBitmap(rf.argb, rf.width, rf.height, Bitmap.Config.ARGB_8888)
             val out = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(out)
-            renderFramedBitmap(canvas, srcBmp, targetW, targetH, fitMode, filterPaint)
+            renderFramedBitmap(canvas, srcBmp, targetW, targetH, fitMode, filterPaint, zoom, panX, panY)
             srcBmp.recycle()
             out
         }
     }
 
-    /** Draws any Bitmap into a target WxH canvas using FILL (full-screen), STAGE (172x184), or FIT (letterboxed). */
+    /** Draws any Bitmap into a target WxH canvas using FILL (full-screen), STAGE (172x184), or FIT (letterboxed), with zoom & pan. */
     fun renderFramedBitmap(
         canvas: Canvas,
         src: Bitmap,
@@ -322,43 +362,38 @@ object GifFrameExtractor {
         dstH: Int,
         fitMode: PhotoLayoutConfig.FitMode,
         paint: Paint = Paint(Paint.FILTER_BITMAP_FLAG),
+        zoom: Float = 1.0f,
+        panX: Int = 0,
+        panY: Int = 0,
     ) {
         val srcW = src.width.coerceAtLeast(1)
         val srcH = src.height.coerceAtLeast(1)
-        val srcRatio = srcW.toFloat() / srcH.toFloat()
 
         when (fitMode) {
             PhotoLayoutConfig.FitMode.FILL -> {
-                val dstRatio = dstW.toFloat() / dstH.toFloat()
-                val srcRect = centerCropRect(srcW, srcH, srcRatio, dstRatio)
+                val box = computeSourceCropBox(srcW, srcH, dstW.toFloat() / dstH.toFloat(), zoom, panX, panY)
                 canvas.drawColor(0xFF000000.toInt())
-                canvas.drawBitmap(src, srcRect, Rect(0, 0, dstW, dstH), paint)
+                canvas.drawBitmap(src, Rect(box.left, box.top, box.right, box.bottom), Rect(0, 0, dstW, dstH), paint)
             }
             PhotoLayoutConfig.FitMode.STAGE -> {
                 val vp = computeViewport(srcW, srcH, fitMode, dstW, dstH)
                 canvas.drawColor(sampleAmbientBackdrop(src))
-                val stageRatio = vp.width.toFloat() / vp.height.toFloat()
-                val srcRect = centerCropRect(srcW, srcH, srcRatio, stageRatio)
-                canvas.drawBitmap(src, srcRect, Rect(vp.x, vp.y, vp.x + vp.width, vp.y + vp.height), paint)
+                val box = computeSourceCropBox(srcW, srcH, vp.width.toFloat() / vp.height.toFloat(), zoom, panX, panY)
+                canvas.drawBitmap(src, Rect(box.left, box.top, box.right, box.bottom), Rect(vp.x, vp.y, vp.x + vp.width, vp.y + vp.height), paint)
             }
             PhotoLayoutConfig.FitMode.FIT -> {
                 val vp = computeViewport(srcW, srcH, fitMode, dstW, dstH)
                 canvas.drawColor(sampleAmbientBackdrop(src))
-                canvas.drawBitmap(src, Rect(0, 0, srcW, srcH), Rect(vp.x, vp.y, vp.x + vp.width, vp.y + vp.height), paint)
+                val safeZoom = zoom.coerceIn(1.0f, 2.5f)
+                val box = if (safeZoom > 1.01f) {
+                    computeSourceCropBox(srcW, srcH, srcW.toFloat() / srcH.toFloat(), safeZoom, panX, panY)
+                } else {
+                    CropBox(0, 0, srcW, srcH)
+                }
+                canvas.drawBitmap(src, Rect(box.left, box.top, box.right, box.bottom), Rect(vp.x, vp.y, vp.x + vp.width, vp.y + vp.height), paint)
             }
         }
     }
-
-    private fun centerCropRect(srcW: Int, srcH: Int, srcRatio: Float, dstRatio: Float): Rect =
-        if (srcRatio > dstRatio) {
-            val cropW = (srcH * dstRatio).roundToInt().coerceIn(1, srcW)
-            val x0 = (srcW - cropW) / 2
-            Rect(x0, 0, x0 + cropW, srcH)
-        } else {
-            val cropH = (srcW / dstRatio).roundToInt().coerceIn(1, srcH)
-            val y0 = (srcH - cropH) / 2
-            Rect(0, y0, srcW, y0 + cropH)
-        }
 
     private fun sampleAmbientBackdrop(bmp: Bitmap): Int {
         val w = bmp.width.coerceAtLeast(1)
