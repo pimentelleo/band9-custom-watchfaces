@@ -143,5 +143,18 @@ class AppPrefs(context: Context) {
         get() = sp.getBoolean("dnd_sync_enabled", false)
         set(v) = sp.edit().putBoolean("dnd_sync_enabled", v).apply()
 
+    // User-owned GIF/Sticker search API keys (stored locally only — intentionally NEVER exported in ConfigBackup)
+    var gifSearchProvider: String
+        get() = sp.getString("gif_search_provider", "GIPHY") ?: "GIPHY"
+        set(v) = sp.edit().putString("gif_search_provider", v.trim()).apply()
+
+    var giphyApiKey: String
+        get() = sp.getString("giphy_api_key", "") ?: ""
+        set(v) = sp.edit().putString("giphy_api_key", v.trim()).apply()
+
+    var klipyApiKey: String
+        get() = sp.getString("klipy_api_key", "") ?: ""
+        set(v) = sp.edit().putString("klipy_api_key", v.trim()).apply()
+
     fun hasWeatherCity(): Boolean = weatherCity.isNotBlank() && (weatherLat != 0.0 || weatherLon != 0.0)
 }

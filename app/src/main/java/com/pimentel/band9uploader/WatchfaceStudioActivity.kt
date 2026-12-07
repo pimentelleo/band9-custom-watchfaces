@@ -43,6 +43,7 @@ import com.google.android.material.slider.Slider
 import com.google.android.material.textfield.TextInputEditText
 import com.pimentel.band9uploader.features.AppPrefs
 import com.pimentel.band9uploader.features.ChronoDialogs
+import com.pimentel.band9uploader.features.GifSearchDialog
 import com.pimentel.band9uploader.features.StudioLibrary
 import com.pimentel.band9uploader.n69.GifFrameExtractor
 import com.pimentel.band9uploader.n69.N69CleanRoomBuilder
@@ -52,6 +53,7 @@ import com.pimentel.band9uploader.n69.WatchfaceThemes
 import com.pimentel.band9uploader.protocol.Band9BleClient
 import com.pimentel.band9uploader.service.Band9CompanionService
 import java.io.File
+import java.nio.ByteBuffer
 import java.util.Locale
 import java.util.concurrent.Executors
 
@@ -112,6 +114,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
     private lateinit var btnStudioNext: MaterialButton
     private lateinit var btnStudioSaveFav: MaterialButton
     private lateinit var btnStudioPhoto: MaterialButton
+    private lateinit var btnStudioSearchGif: MaterialButton
     private lateinit var btnStudioClearPhoto: MaterialButton
 
     private lateinit var tabStudioThemes: TextView
@@ -315,8 +318,15 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         updateGalleryHeaderCounts()
         selectTab(0)
         selectTheme(selectedTheme, resetPalette = true)
+        handleIncomingShareIntent(intent)
 
         bindService(Intent(this, Band9CompanionService::class.java), serviceConn, Context.BIND_AUTO_CREATE)
+    }
+
+    private fun handleIncomingShareIntent(incoming: Intent?) {
+        if (incoming?.action != Intent.ACTION_SEND) return
+        val uri = incoming.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java) ?: return
+        loadPhotoFromUri(uri)
     }
 
     override fun onResume() {
@@ -373,6 +383,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         btnStudioNext = findViewById(R.id.btnStudioNext)
         btnStudioSaveFav = findViewById(R.id.btnStudioSaveFav)
         btnStudioPhoto = findViewById(R.id.btnStudioPhoto)
+        btnStudioSearchGif = findViewById(R.id.btnStudioSearchGif)
         btnStudioClearPhoto = findViewById(R.id.btnStudioClearPhoto)
 
         tabStudioThemes = findViewById(R.id.tabStudioThemes)
@@ -902,6 +913,11 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         btnStudioNext.setOnClickListener { stepVisibleTheme(1) }
         btnStudioSaveFav.setOnClickListener { saveCurrentAsFavorite() }
         btnStudioPhoto.setOnClickListener { pickPhotoLauncher.launch("image/*") }
+        btnStudioSearchGif.setOnClickListener {
+            GifSearchDialog.show(this, prefs) { bytes, label ->
+                loadMediaBytes(bytes, label)
+            }
+        }
         btnStudioClearPhoto.setOnClickListener {
             clearCustomMedia()
             selectTheme(selectedTheme, resetPalette = false)
@@ -1039,105 +1055,127 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
 
     private fun loadPhotoFromUri(uri: Uri) {
         tvStudioStatus.text = "Carregando mídia da galeria..."
-        val paletteSnap = selectedPalette
         worker.execute {
             try {
                 val rawBytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
                     ?: error("Não foi possível abrir o arquivo selecionado.")
-
-                if (GifFrameExtractor.isGif(rawBytes)) {
-                    val gif = GifFrameExtractor.decode(rawBytes, maxCapturedFrames = 24, maxEdgePx = 420)
-                    if (gif.isAnimated) {
-                        val resetLayout = photoLayout.copy(mediaZoom = 1.0f, mediaPanX = 0, mediaPanY = 0)
-                        val vp = GifFrameExtractor.computeViewport(gif.sourceWidth, gif.sourceHeight, resetLayout.fitMode)
-                        val safeCap = N69CleanRoomBuilder.maxSafeGifFrames(
-                            gifW = vp.width,
-                            gifH = vp.height,
-                            timeW = resetLayout.clockStyle.digitW,
-                            timeH = resetLayout.clockStyle.digitH,
-                            hideSteps = !resetLayout.showSteps,
-                        )
-                        val maxAllowed = minOf(safeCap, gif.frames.size).coerceAtLeast(2)
-                        val defaultFrames = minOf(GifFrameExtractor.DEFAULT_BAND_GIF_FRAMES, maxAllowed).coerceAtLeast(2)
-                        val defaultPeriod = gif.suggestedPeriodMs(defaultFrames)
-                        val rendered = GifFrameExtractor.renderBandFrames(
-                            gif,
-                            defaultFrames,
-                            resetLayout.fitMode,
-                            backdropArgb = resetLayout.resolveExplicitBackdropArgb(paletteSnap),
-                        )
-                        runOnUiThread {
-                            if (isDestroyed) return@runOnUiThread
-                            photoLayout = resetLayout
-                            rawGifBytes = rawBytes
-                            decodedGif = gif
-                            rawPhotoSource = null
-                            customPhoto = null
-                            activeSavedId = null
-                            activeSavedName = null
-                            gifTargetFrames = rendered.size
-                            gifPeriodMs = defaultPeriod
-                            customGifFrames = rendered
-                            btnStudioClearPhoto.visibility = View.VISIBLE
-                            rebuildGifFrameChips(maxAllowed)
-                            syncPhotoEditorVisibility()
-                            hydratePhotoEditorControls()
-                            hydrateTypographyControls()
-                            selectTab(2)
-                            renderLivePreview()
-                            tvStudioStatus.text = "✓ GIF carregado (${gif.sourceFrameCount} quadros → ${rendered.size}q na Band 9)"
-                        }
-                        return@execute
-                    }
-                }
-
-                // Static photo (PNG/JPEG/WebP/HEIC or single-frame GIF) with EXIF-aware ImageDecoder (up to 960px for crisp 2.5x zoom)
-                val source = ImageDecoder.createSource(contentResolver, uri)
-                val decoded = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
-                    decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-                    val w = info.size.width.coerceAtLeast(1)
-                    val h = info.size.height.coerceAtLeast(1)
-                    val longest = maxOf(w, h)
-                    if (longest > 960) {
-                        val scale = 960f / longest
-                        decoder.setTargetSize((w * scale).toInt().coerceAtLeast(172), (h * scale).toInt().coerceAtLeast(172))
-                    }
-                }
-                val resetLayout = photoLayout.copy(mediaZoom = 1.0f, mediaPanX = 0, mediaPanY = 0)
-                val framed = Bitmap.createBitmap(172, 320, Bitmap.Config.ARGB_8888)
-                GifFrameExtractor.renderFramedBitmap(
-                    Canvas(framed),
-                    decoded,
-                    172,
-                    320,
-                    resetLayout.fitMode,
-                    backdropArgb = resetLayout.resolveExplicitBackdropArgb(paletteSnap),
-                )
-
-                runOnUiThread {
-                    if (isDestroyed) return@runOnUiThread
-                    photoLayout = resetLayout
-                    rawGifBytes = null
-                    decodedGif = null
-                    customGifFrames = emptyList()
-                    rawPhotoSource = decoded
-                    customPhoto = framed
-                    activeSavedId = null
-                    activeSavedName = null
-                    btnStudioClearPhoto.visibility = View.VISIBLE
-                    syncPhotoEditorVisibility()
-                    hydratePhotoEditorControls()
-                    hydrateTypographyControls()
-                    selectTab(2)
-                    renderLivePreview()
-                    tvStudioStatus.text = "✓ Foto carregada. Ajuste posições, zoom, cor do fundo e fontes."
-                }
+                processMediaBytesOnWorker(rawBytes, sourceUri = uri, sourceLabel = null)
             } catch (e: Exception) {
                 runOnUiThread {
                     tvStudioStatus.text = "Erro ao carregar mídia: ${e.message}"
                     toast("Erro ao carregar mídia: ${e.message}")
                 }
             }
+        }
+    }
+
+    private fun loadMediaBytes(rawBytes: ByteArray, label: String) {
+        tvStudioStatus.text = "Processando '$label'..."
+        worker.execute {
+            try {
+                processMediaBytesOnWorker(rawBytes, sourceUri = null, sourceLabel = label)
+            } catch (e: Exception) {
+                runOnUiThread {
+                    tvStudioStatus.text = "Erro ao carregar '$label': ${e.message}"
+                    toast("Erro ao processar mídia: ${e.message}")
+                }
+            }
+        }
+    }
+
+    private fun processMediaBytesOnWorker(rawBytes: ByteArray, sourceUri: Uri?, sourceLabel: String?) {
+        val paletteSnap = selectedPalette
+        if (GifFrameExtractor.isGif(rawBytes)) {
+            val gif = GifFrameExtractor.decode(rawBytes, maxCapturedFrames = 24, maxEdgePx = 420)
+            if (gif.isAnimated) {
+                val resetLayout = photoLayout.copy(mediaZoom = 1.0f, mediaPanX = 0, mediaPanY = 0)
+                val vp = GifFrameExtractor.computeViewport(gif.sourceWidth, gif.sourceHeight, resetLayout.fitMode)
+                val safeCap = N69CleanRoomBuilder.maxSafeGifFrames(
+                    gifW = vp.width,
+                    gifH = vp.height,
+                    timeW = resetLayout.clockStyle.digitW,
+                    timeH = resetLayout.clockStyle.digitH,
+                    hideSteps = !resetLayout.showSteps,
+                )
+                val maxAllowed = minOf(safeCap, gif.frames.size).coerceAtLeast(2)
+                val defaultFrames = minOf(GifFrameExtractor.DEFAULT_BAND_GIF_FRAMES, maxAllowed).coerceAtLeast(2)
+                val defaultPeriod = gif.suggestedPeriodMs(defaultFrames)
+                val rendered = GifFrameExtractor.renderBandFrames(
+                    gif,
+                    defaultFrames,
+                    resetLayout.fitMode,
+                    backdropArgb = resetLayout.resolveExplicitBackdropArgb(paletteSnap),
+                )
+                runOnUiThread {
+                    if (isDestroyed) return@runOnUiThread
+                    photoLayout = resetLayout
+                    rawGifBytes = rawBytes
+                    decodedGif = gif
+                    rawPhotoSource = null
+                    customPhoto = null
+                    activeSavedId = null
+                    activeSavedName = null
+                    gifTargetFrames = rendered.size
+                    gifPeriodMs = defaultPeriod
+                    customGifFrames = rendered
+                    btnStudioClearPhoto.visibility = View.VISIBLE
+                    rebuildGifFrameChips(maxAllowed)
+                    syncPhotoEditorVisibility()
+                    hydratePhotoEditorControls()
+                    hydrateTypographyControls()
+                    selectTab(2)
+                    renderLivePreview()
+                    val titlePrefix = sourceLabel?.take(20)?.takeIf { it.isNotBlank() }?.let { "'$it'" } ?: "GIF"
+                    tvStudioStatus.text = "✓ $titlePrefix carregado (${gif.sourceFrameCount} quadros → ${rendered.size}q na Band 9)"
+                }
+                return
+            }
+        }
+
+        // Static photo (PNG/JPEG/WebP/HEIC or single-frame GIF) with EXIF-aware ImageDecoder (up to 960px for crisp 2.5x zoom)
+        val source = if (sourceUri != null) {
+            ImageDecoder.createSource(contentResolver, sourceUri)
+        } else {
+            ImageDecoder.createSource(ByteBuffer.wrap(rawBytes))
+        }
+        val decoded = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            val w = info.size.width.coerceAtLeast(1)
+            val h = info.size.height.coerceAtLeast(1)
+            val longest = maxOf(w, h)
+            if (longest > 960) {
+                val scale = 960f / longest
+                decoder.setTargetSize((w * scale).toInt().coerceAtLeast(172), (h * scale).toInt().coerceAtLeast(172))
+            }
+        }
+        val resetLayout = photoLayout.copy(mediaZoom = 1.0f, mediaPanX = 0, mediaPanY = 0)
+        val framed = Bitmap.createBitmap(172, 320, Bitmap.Config.ARGB_8888)
+        GifFrameExtractor.renderFramedBitmap(
+            Canvas(framed),
+            decoded,
+            172,
+            320,
+            resetLayout.fitMode,
+            backdropArgb = resetLayout.resolveExplicitBackdropArgb(paletteSnap),
+        )
+
+        runOnUiThread {
+            if (isDestroyed) return@runOnUiThread
+            photoLayout = resetLayout
+            rawGifBytes = null
+            decodedGif = null
+            customGifFrames = emptyList()
+            rawPhotoSource = decoded
+            customPhoto = framed
+            activeSavedId = null
+            activeSavedName = null
+            btnStudioClearPhoto.visibility = View.VISIBLE
+            syncPhotoEditorVisibility()
+            hydratePhotoEditorControls()
+            hydrateTypographyControls()
+            selectTab(2)
+            renderLivePreview()
+            tvStudioStatus.text = "✓ Imagem carregada. Ajuste posições, zoom, cor do fundo e fontes."
         }
     }
 

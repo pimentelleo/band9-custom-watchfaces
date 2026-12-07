@@ -561,6 +561,79 @@ class N69CleanRoomBuilderTest {
         val decodedSaved = com.pimentel.band9uploader.features.StudioLibrary.decodeMeta(metaJson)
         assertEquals(savedGif, decodedSaved)
         assertEquals("wf_safe_id", com.pimentel.band9uploader.features.StudioLibrary.sanitizeId("../../wf/safe id").replace(Regex("_+"), "_").trim('_'))
+
+        // 7. GifOnlineClient BYOK URL builders & JSON parsers (GIPHY + KLIPY Stickers & GIFs)
+        val giphySearchUrl = com.pimentel.band9uploader.features.GifOnlineClient.buildGiphyUrl(
+            apiKey = "test_key_123",
+            query = "pixel cat",
+            kind = com.pimentel.band9uploader.features.GifOnlineClient.MediaKind.STICKERS,
+        )
+        assertTrue(giphySearchUrl.startsWith("https://api.giphy.com/v1/stickers/search?"))
+        assertTrue(giphySearchUrl.contains("api_key=test_key_123"))
+        assertTrue(giphySearchUrl.contains("q=pixel+cat"))
+
+        val giphyTrendingUrl = com.pimentel.band9uploader.features.GifOnlineClient.buildGiphyUrl(
+            apiKey = "test_key_123",
+            query = "",
+            kind = com.pimentel.band9uploader.features.GifOnlineClient.MediaKind.GIFS,
+        )
+        assertTrue(giphyTrendingUrl.startsWith("https://api.giphy.com/v1/gifs/trending?"))
+
+        val klipySearchUrl = com.pimentel.band9uploader.features.GifOnlineClient.buildKlipyUrl(
+            apiKey = "klipy_app_99",
+            query = "anime",
+            kind = com.pimentel.band9uploader.features.GifOnlineClient.MediaKind.STICKERS,
+        )
+        assertTrue(klipySearchUrl.startsWith("https://api.klipy.com/api/v1/klipy_app_99/stickers/search?"))
+        assertTrue(klipySearchUrl.contains("q=anime"))
+
+        val giphyJson = """
+            {
+              "data": [
+                {
+                  "id": "abc123",
+                  "title": "Pixel Cat Sticker",
+                  "images": {
+                    "fixed_width_small_still": {"url": "https://media.giphy.com/small_still.gif"},
+                    "downsized_medium": {"url": "https://media.giphy.com/medium.gif", "width": "320", "height": "320", "size": "240000"},
+                    "original": {"url": "https://media.giphy.com/orig.gif", "width": "800", "height": "800", "size": "9500000"}
+                  }
+                }
+              ]
+            }
+        """.trimIndent()
+        val giphyItems = com.pimentel.band9uploader.features.GifOnlineClient.parseGiphyResponse(giphyJson)
+        assertEquals(1, giphyItems.size)
+        assertEquals("Pixel Cat Sticker", giphyItems[0].title)
+        assertEquals("https://media.giphy.com/small_still.gif", giphyItems[0].previewUrl)
+        assertEquals("https://media.giphy.com/medium.gif", giphyItems[0].gifUrl)
+        assertEquals(320, giphyItems[0].width)
+
+        val klipyJson = """
+            {
+              "result": true,
+              "data": {
+                "data": [
+                  {
+                    "id": 8041071659142944,
+                    "title": "Neon Ghost",
+                    "file": {
+                      "hd": {"gif": {"url": "https://static.klipy.com/hd.gif", "width": 498, "height": 498}},
+                      "md": {"gif": {"url": "https://static.klipy.com/md.gif", "width": 320, "height": 300}},
+                      "sm": {"webp": {"url": "https://static.klipy.com/sm.webp"}}
+                    }
+                  }
+                ]
+              }
+            }
+        """.trimIndent()
+        val klipyItems = com.pimentel.band9uploader.features.GifOnlineClient.parseKlipyResponse(klipyJson)
+        assertEquals(1, klipyItems.size)
+        assertEquals("Neon Ghost", klipyItems[0].title)
+        assertEquals("https://static.klipy.com/sm.webp", klipyItems[0].previewUrl)
+        assertEquals("https://static.klipy.com/md.gif", klipyItems[0].gifUrl)
+        assertEquals(320, klipyItems[0].width)
+        assertEquals(300, klipyItems[0].height)
     }
 
     @Test
