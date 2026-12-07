@@ -34,8 +34,10 @@ class N69CleanRoomBuilderTest {
         timeW: Int = 32,
         timeH: Int = 76,
         gifFrames: Int = 0,
+        gifW: Int = 172,
+        gifH: Int = 320,
     ): List<N69CleanRoomBuilder.EncodedSprite> =
-        N69CleanRoomBuilder.spriteSpecs(timeW, timeH, gifFrames).mapIndexed { idx, spec ->
+        N69CleanRoomBuilder.spriteSpecs(timeW, timeH, gifFrames, gifW, gifH).mapIndexed { idx, spec ->
             val pixels = IntArray(spec.width * spec.height) { p ->
                 if ((p + idx) % 5 == 0) 0 else (0xFF000000.toInt() or ((idx * 37) and 0xFF shl 16) or ((p * 13) and 0xFF shl 8) or 0xAA)
             }
@@ -199,34 +201,42 @@ class N69CleanRoomBuilderTest {
     }
 
     @Test
-    fun engineV3AnimatedGifBinaryPacks6FullScreenFramesAndPassesExactAbi() {
+    fun engineV3AnimatedGifBinaryPacks12CroppedStageFramesUnderSafeLimitAndPassesAbi() {
         val engineTemplate = loadEngineAsset()
         val pl = PhotoLayoutConfig.forPreset(PhotoLayoutConfig.Preset.BOTTOM)
+            .copy(fitMode = PhotoLayoutConfig.FitMode.STAGE)
         val spec = pl.toLayoutSpec()
-        val gifFrames = 6
-        val gifPeriod = 180
-        val sprites = makeEncodedSprites(spec.timeW, spec.timeH, gifFrames = gifFrames)
+        val vp = GifFrameExtractor.computeViewport(480, 480, PhotoLayoutConfig.FitMode.STAGE)
+        assertEquals(GifFrameExtractor.GifViewport(0, 12, 172, 184), vp)
 
+        // Verify hardware-safe frame caps: FILL <= 8q, STAGE = 12q, FIT 1:1 = 12q, FIT 16:9 = 12q
+        assertEquals(8, N69CleanRoomBuilder.maxSafeGifFrames(172, 320))
+        assertEquals(12, N69CleanRoomBuilder.maxSafeGifFrames(vp.width, vp.height))
+        val fitSquare = GifFrameExtractor.computeViewport(500, 500, PhotoLayoutConfig.FitMode.FIT)
+        assertEquals(172, fitSquare.width)
+        assertEquals(172, fitSquare.height)
+        assertEquals(12, N69CleanRoomBuilder.maxSafeGifFrames(fitSquare.width, fitSquare.height))
+        val fitWide = GifFrameExtractor.computeViewport(640, 360, PhotoLayoutConfig.FitMode.FIT)
+        assertEquals(172, fitWide.width)
+        assertTrue(fitWide.height in 96..98)
+        assertEquals(12, N69CleanRoomBuilder.maxSafeGifFrames(fitWide.width, fitWide.height))
+
+        val gifFrames = 12
+        val gifPeriod = 80
+        val sprites = makeEncodedSprites(spec.timeW, spec.timeH, gifFrames = gifFrames, gifW = vp.width, gifH = vp.height)
         assertEquals(63, sprites.size)
-        // Verify active GIF frames (52..56 -> wf_gif_1..5) are 172x320, unused (57..62 -> wf_gif_6..11) are 2x2 dummies!
         for (idx in 1 until gifFrames) {
             val sp = sprites[51 + idx]
             assertEquals("wf_gif_$idx", sp.name)
             assertEquals(172, sp.width)
-            assertEquals(320, sp.height)
-        }
-        for (idx in gifFrames until 12) {
-            val sp = sprites[51 + idx]
-            assertEquals("wf_gif_$idx", sp.name)
-            assertEquals(2, sp.width)
-            assertEquals(2, sp.height)
+            assertEquals(184, sp.height)
         }
 
         val bin = N69CleanRoomBuilder.buildFromEncodedSprites(
             engineTemplate = engineTemplate,
             sprites = sprites,
             faceId = 89,
-            displayTitle = "GIF Kotlin",
+            displayTitle = "GIF Stage",
             inkArgb = 0xFFFFFFFF.toInt(),
             layoutSpec = spec,
             wdayMode = WatchfaceThemes.WdayMode.PTBR_SPRITE,
@@ -240,6 +250,14 @@ class N69CleanRoomBuilderTest {
             hideBattNum = true,
             gifFrames = gifFrames,
             gifPeriodMs = gifPeriod,
+            gifX = vp.x,
+            gifY = vp.y,
+        )
+
+        // 12-frame cropped Stage GIF MUST stay strictly inside Band 9 Active's proven ~535 KB ceiling!
+        assertTrue(
+            "12-frame stage GIF (${bin.size} B) must fit under ${N69CleanRoomBuilder.MAX_SAFE_BIN_BYTES} B",
+            bin.size <= N69CleanRoomBuilder.MAX_SAFE_BIN_BYTES,
         )
 
         val bb = ByteBuffer.wrap(bin).order(ByteOrder.LITTLE_ENDIAN)
@@ -254,6 +272,7 @@ class N69CleanRoomBuilderTest {
         assertEquals(3, appBb.getInt(cfgOff + 0x04))
         assertEquals(gifPeriod, appBb.getShort(cfgOff + 0x6A).toInt() and 0xFFFF)
         assertEquals(gifFrames, appSo[cfgOff + 0x8F].toInt() and 0xFF)
+        assertEquals(vp.x or (vp.y shl 16), appBb.getInt(cfgOff + 0x90))
 
         System.getenv("BAND9_DUMP_GIF_BIN")?.takeIf { it.isNotBlank() }?.let { dumpPath ->
             File(dumpPath).writeBytes(bin)

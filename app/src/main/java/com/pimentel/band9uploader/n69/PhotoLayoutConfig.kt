@@ -28,7 +28,8 @@ data class PhotoLayoutConfig(
     val fitMode: FitMode = FitMode.FILL,
 ) {
     enum class FitMode(val label: String) {
-        FILL("Preencher"),
+        FILL("Tela cheia"),
+        STAGE("Palco 12q"),
         FIT("Inteiro"),
     }
 

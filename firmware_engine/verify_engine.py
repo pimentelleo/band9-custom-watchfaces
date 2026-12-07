@@ -21,7 +21,7 @@ from unicorn.arm_const import (
 )
 
 # Exact 63 sprites in g_imgs.dsc order (v3: 52 base + 11 optional GIF background frames wf_gif_1..11)
-def make_sprite_specs(time_w: int = 32, time_h: int = 76, gif_frames: int = 0):
+def make_sprite_specs(time_w: int = 32, time_h: int = 76, gif_frames: int = 0, gif_w: int = 172, gif_h: int = 320):
     specs = [
         ("wf_bg",        172, 320),
         ("wf_preview",   124, 222),
@@ -33,7 +33,7 @@ def make_sprite_specs(time_w: int = 32, time_h: int = 76, gif_frames: int = 0):
         ("wf_lbl_kcal",   36,  20),
         *[(f"wf_wday_{d}",   38, 14) for d in range(7)],
         *[
-            (f"wf_gif_{idx}", 172 if idx < gif_frames else 2, 320 if idx < gif_frames else 2)
+            (f"wf_gif_{idx}", gif_w if idx < gif_frames else 2, gif_h if idx < gif_frames else 2)
             for idx in range(1, 12)
         ],
     ]
@@ -240,6 +240,7 @@ def patch_engine_app_so(
     bar_vertical: bool = False,
     gif_frames: int = 0,
     gif_period_ms: int = 0,
+    gif_pos: tuple[int, int] = (0, 0),
 ) -> bytes:
     buf = bytearray(app_template)
     # Locate WFB9 v3 config block (164 bytes = 0xA4)
@@ -258,6 +259,8 @@ def patch_engine_app_so(
     buf[cfg_off + 0x8D] = bar_mode & 0xFF
     buf[cfg_off + 0x8E] = anim_mode & 0xFF
     buf[cfg_off + 0x8F] = gif_frames & 0xFF
+    if gif_frames > 1:
+        struct.pack_into('<HH', buf, cfg_off + 0x90, gif_pos[0] & 0xFFFF, gif_pos[1] & 0xFFFF)
 
     # Locate IDB9 lv_img_dsc_t table and patch exact header + data_size for all 63 sprites
     idb_off = buf.index(struct.pack('<II', 0x39424449, 63))
@@ -393,6 +396,7 @@ def run_strict_simulation(
     expect_vitality_updates: bool = True,
     expect_style_colors: tuple[int, ...] = (0, 0x07E0, 0xF800, 0xFD20),
     expect_gif_frames: int = 0,
+    expect_gif_stage: tuple[int, int, int, int] | None = None,
 ):
     print(f"\n================ SIMULATING: {label} ================")
     # Unpack directly from N69 container (verifies container header, offsets, CRCs & footer!)
@@ -692,7 +696,28 @@ def run_strict_simulation(
     assert period == expect_period, f"Expected timer period {expect_period}ms, got {period}ms"
 
     # 5. Dirty-tracking efficiency check (or GIF frame cycling check!)
-    if expect_gif_frames > 1:
+    if expect_gif_frames > 1 and expect_gif_stage is not None:
+        gx, gy, gw, gh = expect_gif_stage
+        gif_oids = [oid for oid, o in state["objs"].items() if o.get("kind") == "img" and o.get("size") == (gw, gh)]
+        assert len(gif_oids) == 1, f"Expected 1 cropped gif_img widget of {(gw, gh)}, got {len(gif_oids)}"
+        gif_oid = gif_oids[0]
+        assert state["objs"][gif_oid].get("pos") == (gx, gy), f"Unexpected gif_img pos: {state['objs'][gif_oid].get('pos')}"
+        assert state["objs"][gif_oid].get("hidden", False), "Cropped gif_img must start HIDDEN on frame 0!"
+        seen_srcs = []
+        for step in range(expect_gif_frames):
+            state["lvgl_calls"] = 0
+            call_arm(timer_cb, (0,))
+            is_hidden = bool(state["objs"][gif_oid].get("hidden", False))
+            if step == expect_gif_frames - 1:
+                assert is_hidden, "gif_img must hide cleanly when wrapping back to frame 0!"
+                assert state["lvgl_calls"] == 1
+            else:
+                assert not is_hidden, f"gif_img must be visible on frame {step + 1}!"
+                assert state["lvgl_calls"] == (2 if step == 0 else 1)
+                seen_srcs.append(state["objs"][gif_oid]["src"][0])
+        assert len(set(seen_srcs)) == expect_gif_frames - 1, f"Cropped GIF did not cycle all {expect_gif_frames - 1} overlay frames!"
+        print(f"  Cropped GIF Stage verified ({expect_gif_frames} frames @ {period}ms, {gw}x{gh} at ({gx},{gy})): exact wrap to frame 0!")
+    elif expect_gif_frames > 1:
         bg_oids = [oid for oid, o in state["objs"].items() if o.get("kind") == "img" and o.get("size") == (172, 320)]
         assert len(bg_oids) == 1, f"Expected 1 bg_img widget, got {len(bg_oids)}"
         bg_oid = bg_oids[0]
@@ -823,18 +848,27 @@ def main():
     bin4 = build_n69_container(app4, res_cmp, face_id=42)
     run_strict_simulation(bin4, "COMPACT 28x60 + POCKET BOT + PT-BR WDAY (500ms)", expect_period=500, expect_title="Pocket Compact", expect_time_size=(28, 60))
 
-    # Test 5: 8-Frame Full-Screen Animated GIF (172x320 @ 180ms) + Hidden Steps/Kcal!
+    # Test 5: 8-Frame Full-Screen Animated GIF (172x320 @ 100ms) + Hidden Steps/Kcal!
     sprites_gif = [(nm, w, h, make_dummy_cf25(w, h)) for nm, w, h in make_sprite_specs(28, 58, gif_frames=8)]
     res_gif = build_clean_resource_so(sprites_gif)
     print(f"Clean-room 8-frame GIF resource.so size: {len(res_gif)} bytes ({len(sprites_gif)} sprites)")
-    app5 = patch_engine_app_so(app_tpl, sprites_gif, face_id=88, title="GIF Loop", flags=0x5E, wday_mode=2, bar_mode=0, anim_mode=0, gif_frames=8, gif_period_ms=180)
+    app5 = patch_engine_app_so(app_tpl, sprites_gif, face_id=88, title="GIF Loop", flags=0x5E, wday_mode=2, bar_mode=0, anim_mode=0, gif_frames=8, gif_period_ms=100)
     bin5 = build_n69_container(app5, res_gif, face_id=88)
-    run_strict_simulation(bin5, "8-FRAME ANIMATED GIF (172x320 @ 180ms)", expect_period=180, expect_face_id=88, expect_title="GIF Loop", expect_time_size=(28, 58), expect_vitality_updates=False, expect_gif_frames=8)
+    run_strict_simulation(bin5, "8-FRAME FULLSCREEN GIF (172x320 @ 100ms)", expect_period=100, expect_face_id=88, expect_title="GIF Loop", expect_time_size=(28, 58), expect_vitality_updates=False, expect_gif_frames=8)
+
+    # Test 6: 12-Frame Cropped Stage GIF (172x184 at (0,12) @ 60ms) — fits cleanly under 500 KB!
+    sprites_stage = [(nm, w, h, make_dummy_cf25(w, h)) for nm, w, h in make_sprite_specs(28, 58, gif_frames=12, gif_w=172, gif_h=184)]
+    res_stage = build_clean_resource_so(sprites_stage)
+    app6 = patch_engine_app_so(app_tpl, sprites_stage, face_id=86, title="GIF Stage 12q", flags=0x5E, wday_mode=2, bar_mode=0, anim_mode=0, gif_frames=12, gif_period_ms=60, gif_pos=(0, 12))
+    bin6 = build_n69_container(app6, res_stage, face_id=86)
+    print(f"Clean-room 12-frame STAGE GIF total .bin size: {len(bin6)} bytes ({len(bin6)/1024:.1f} KB)")
+    assert len(bin6) < 512 * 1024, f"12-frame stage GIF exceeded 512 KB! ({len(bin6)} B)"
+    run_strict_simulation(bin6, "12-FRAME CROPPED STAGE GIF (172x184 @ 60ms)", expect_period=60, expect_face_id=86, expect_title="GIF Stage 12q", expect_time_size=(28, 58), expect_vitality_updates=False, expect_gif_frames=12, expect_gif_stage=(0, 12, 172, 184))
 
     # Optional CLI arg: verify a Kotlin-generated N69 .bin directly!
     if len(sys.argv) > 1 and pathlib.Path(sys.argv[1]).exists():
         kbin = pathlib.Path(sys.argv[1]).read_bytes()
-        run_strict_simulation(kbin, f"KOTLIN-GENERATED N69 ({pathlib.Path(sys.argv[1]).name})", expect_period=180, expect_face_id=89, expect_title="GIF Kotlin", expect_time_size=(28, 58), expect_vitality_updates=False, expect_style_colors=(0,), expect_gif_frames=6)
+        run_strict_simulation(kbin, f"KOTLIN-GENERATED N69 ({pathlib.Path(sys.argv[1]).name})", expect_period=80, expect_face_id=89, expect_title="GIF Stage", expect_time_size=(28, 58), expect_vitality_updates=False, expect_style_colors=(0,), expect_gif_frames=12, expect_gif_stage=(0, 12, 172, 184))
 
     print("\nALL CLEAN-ROOM ENGINE v3 VERIFICATIONS PASSED 100%!")
 

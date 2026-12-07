@@ -584,11 +584,46 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         syncPhotoEditorVisibility()
     }
 
+    private fun currentGifViewport(): GifFrameExtractor.GifViewport {
+        val gif = decodedGif ?: return GifFrameExtractor.GifViewport(0, 0, 172, 320)
+        return GifFrameExtractor.computeViewport(gif.sourceWidth, gif.sourceHeight, photoLayout.fitMode)
+    }
+
+    private fun currentMaxSafeGifFrames(): Int {
+        val gif = decodedGif ?: return GifFrameExtractor.MAX_BAND_GIF_FRAMES
+        val vp = currentGifViewport()
+        val safeCap = N69CleanRoomBuilder.maxSafeGifFrames(
+            gifW = vp.width,
+            gifH = vp.height,
+            timeW = photoLayout.clockStyle.digitW,
+            timeH = photoLayout.clockStyle.digitH,
+            hideSteps = !photoLayout.showSteps,
+        )
+        return minOf(safeCap, gif.frames.size).coerceAtLeast(2)
+    }
+
+    private fun syncGifFrameCapAndRender(preferMaxFrames: Boolean = false) {
+        val gif = decodedGif
+        if (gif == null || !gif.isAnimated) return
+        val maxAllowed = currentMaxSafeGifFrames()
+        val desired = if (preferMaxFrames) maxAllowed else gifTargetFrames.coerceIn(2, maxAllowed)
+        val changed = desired != gifTargetFrames || customGifFrames.size != desired
+        gifTargetFrames = desired
+        if (changed) {
+            customGifFrames = GifFrameExtractor.renderBandFrames(gif, gifTargetFrames, photoLayout.fitMode)
+        }
+        rebuildGifFrameChips(maxAllowed)
+        hydratePhotoEditorControls()
+    }
+
     private fun refitCustomMedia() {
         val gif = decodedGif
         if (gif != null && gif.isAnimated) {
+            val maxAllowed = currentMaxSafeGifFrames()
+            gifTargetFrames = gifTargetFrames.coerceIn(2, maxAllowed)
             customGifFrames = GifFrameExtractor.renderBandFrames(gif, gifTargetFrames, photoLayout.fitMode)
             customPhoto = null
+            rebuildGifFrameChips(maxAllowed)
         } else {
             val raw = rawPhotoSource ?: return
             val framed = Bitmap.createBitmap(172, 320, Bitmap.Config.ARGB_8888)
@@ -608,7 +643,16 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
                 if (GifFrameExtractor.isGif(rawBytes)) {
                     val gif = GifFrameExtractor.decode(rawBytes, maxCapturedFrames = 24, maxEdgePx = 344)
                     if (gif.isAnimated) {
-                        val defaultFrames = minOf(GifFrameExtractor.DEFAULT_BAND_GIF_FRAMES, gif.frames.size).coerceAtLeast(2)
+                        val vp = GifFrameExtractor.computeViewport(gif.sourceWidth, gif.sourceHeight, photoLayout.fitMode)
+                        val safeCap = N69CleanRoomBuilder.maxSafeGifFrames(
+                            gifW = vp.width,
+                            gifH = vp.height,
+                            timeW = photoLayout.clockStyle.digitW,
+                            timeH = photoLayout.clockStyle.digitH,
+                            hideSteps = !photoLayout.showSteps,
+                        )
+                        val maxAllowed = minOf(safeCap, gif.frames.size).coerceAtLeast(2)
+                        val defaultFrames = minOf(GifFrameExtractor.DEFAULT_BAND_GIF_FRAMES, maxAllowed).coerceAtLeast(2)
                         val defaultPeriod = gif.suggestedPeriodMs(defaultFrames)
                         val rendered = GifFrameExtractor.renderBandFrames(gif, defaultFrames, photoLayout.fitMode)
                         runOnUiThread {
@@ -620,12 +664,12 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
                             gifPeriodMs = defaultPeriod
                             customGifFrames = rendered
                             btnStudioClearPhoto.visibility = View.VISIBLE
-                            rebuildGifFrameChips(gif.frames.size)
+                            rebuildGifFrameChips(maxAllowed)
                             syncPhotoEditorVisibility()
                             hydratePhotoEditorControls()
                             selectTab(2)
                             renderLivePreview()
-                            tvStudioStatus.text = "✓ GIF carregado (${gif.sourceFrameCount} quadros originais → ${rendered.size} quadros na Band 9)"
+                            tvStudioStatus.text = "✓ GIF carregado (${gif.sourceFrameCount} quadros → ${rendered.size}q na Band 9)"
                         }
                         return@execute
                     }
@@ -668,12 +712,12 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         }
     }
 
-    private fun rebuildGifFrameChips(availableFrames: Int) {
+    private fun rebuildGifFrameChips(maxAllowedFrames: Int) {
         chipGroupGifFrames.removeAllViews()
-        val maxAvail = availableFrames.coerceAtMost(N69CleanRoomBuilder.MAX_GIF_FRAMES)
+        val maxAvail = maxAllowedFrames.coerceIn(2, N69CleanRoomBuilder.MAX_GIF_FRAMES)
         val candidates = listOf(4, 6, 8, 10, 12).filter { it <= maxAvail }.toMutableList()
-        if (candidates.isEmpty() || (maxAvail in 2..11 && maxAvail !in candidates)) {
-            candidates.add(maxAvail.coerceAtLeast(2))
+        if (candidates.isEmpty() || (maxAvail in 2..11 && maxAvail !in candidates && maxAvail > (candidates.lastOrNull() ?: 0))) {
+            candidates.add(maxAvail)
         }
         candidates.distinct().sorted().forEach { count ->
             val chip = Chip(this).apply {
@@ -686,7 +730,6 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
                     if (hydratingPhotoControls) return@setOnClickListener
                     val gif = decodedGif ?: return@setOnClickListener
                     gifTargetFrames = count
-                    gifPeriodMs = gif.suggestedPeriodMs(count)
                     customGifFrames = GifFrameExtractor.renderBandFrames(gif, count, photoLayout.fitMode)
                     hydratePhotoEditorControls()
                     renderLivePreview()
@@ -698,13 +741,27 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
 
     private fun updateGifReadout() {
         val frames = customGifFrames.size.coerceAtLeast(2)
+        val vp = currentGifViewport()
         val fps = 1000.0 / gifPeriodMs.coerceIn(GifFrameExtractor.MIN_PERIOD_MS, GifFrameExtractor.MAX_PERIOD_MS)
-        val estKb = N69CleanRoomBuilder.estimateBinarySizeKb(frames)
+        val estKb = N69CleanRoomBuilder.estimateBinarySizeKb(
+            gifFrames = frames,
+            gifW = vp.width,
+            gifH = vp.height,
+            timeW = photoLayout.clockStyle.digitW,
+            timeH = photoLayout.clockStyle.digitH,
+            hideSteps = !photoLayout.showSteps,
+        )
+        val maxSafe = currentMaxSafeGifFrames()
         tvGifSpeedVal.text = String.format(Locale.forLanguageTag("pt-BR"), "%d ms (%.1f fps)", gifPeriodMs, fps)
         tvGifEstimate.text = String.format(Locale.forLanguageTag("pt-BR"), "%dq · %.1f fps · ~%d KB", frames, fps, estKb)
         val gif = decodedGif
         if (gif != null) {
-            tvGifSourceInfo.text = "Original: ${gif.sourceFrameCount} quadros (${gif.sourceWidth}×${gif.sourceHeight}) · pausa automática com tela apagada"
+            val hint = if (maxSafe < 12 && photoLayout.fitMode == PhotoLayoutConfig.FitMode.FILL) {
+                "use Palco 12q ou Inteiro para até 12q"
+            } else {
+                "pausa automática com tela apagada"
+            }
+            tvGifSourceInfo.text = "Área ${vp.width}×${vp.height} · máx. seguro ${maxSafe}q (≤535 KB) · $hint"
         }
     }
 
@@ -755,8 +812,17 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
                 isCheckable = true
                 setOnClickListener {
                     if (hydratingPhotoControls) return@setOnClickListener
-                    photoLayout = photoLayout.copy(fitMode = fit)
+                    val updated = if (fit == PhotoLayoutConfig.FitMode.STAGE && photoLayout.clockStyle == PhotoLayoutConfig.ClockStyle.HORIZONTAL && photoLayout.clockY < 196) {
+                        photoLayout.copy(fitMode = fit, clockY = 214)
+                    } else {
+                        photoLayout.copy(fitMode = fit)
+                    }
+                    photoLayout = updated
+                    if (isGifActive && fit == PhotoLayoutConfig.FitMode.STAGE) {
+                        gifTargetFrames = currentMaxSafeGifFrames()
+                    }
                     refitCustomMedia()
+                    hydratePhotoEditorControls()
                     renderLivePreview()
                 }
             }
@@ -781,7 +847,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
                 isCheckable = false
                 setOnClickListener {
                     photoLayout = PhotoLayoutConfig.forPreset(preset, photoLayout)
-                    hydratePhotoEditorControls()
+                    if (isGifActive) syncGifFrameCapAndRender() else hydratePhotoEditorControls()
                     renderLivePreview()
                 }
             }
@@ -799,7 +865,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
                     if (hydratingPhotoControls) return@setOnClickListener
                     val centeredX = (172 - st.blockW) / 2
                     photoLayout = photoLayout.copy(clockStyle = st, clockX = centeredX)
-                    hydratePhotoEditorControls()
+                    if (isGifActive) syncGifFrameCapAndRender() else hydratePhotoEditorControls()
                     renderLivePreview()
                 }
             }
@@ -935,7 +1001,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         swPhotoSteps.setOnCheckedChangeListener { _, checked ->
             if (hydratingPhotoControls) return@setOnCheckedChangeListener
             photoLayout = photoLayout.copy(showSteps = checked, showKcal = if (checked) photoLayout.showKcal else false)
-            hydratePhotoEditorControls()
+            if (isGifActive) syncGifFrameCapAndRender() else hydratePhotoEditorControls()
             renderLivePreview()
         }
         swPhotoKcal.setOnCheckedChangeListener { _, checked ->
@@ -1062,6 +1128,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
             customPhoto = photoBmp,
             customGifFrames = gifList,
             gifPeriodMs = gifPeriodMs,
+            gifViewport = currentGifViewport(),
             photoLayout = photoLayout,
         )
     }
@@ -1387,7 +1454,13 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
                     stepsGoal = prefs.dailyStepsGoal,
                 )
                 runOnUiThread {
-                    val kb = binBytes.size / 1024
+                    val kb = (binBytes.size + 512) / 1024
+                    if (binBytes.size > N69CleanRoomBuilder.MAX_SAFE_BIN_BYTES) {
+                        tvStudioStatus.text = "⚠ Arquivo com ${kb} KB excede o limite seguro da Band 9 (~535 KB). Reduza quadros ou use Palco 12q / Inteiro."
+                        toast("Arquivo (${kb} KB) acima do limite seguro de ~535 KB da Band 9 Active.")
+                        updateActionButtons()
+                        return@runOnUiThread
+                    }
                     val tag = if (pack.gifFrameCount > 1) "${pack.gifFrameCount}q GIF" else "Engine ARM v3"
                     tvStudioStatus.text = "Compilado (${kb} KB, ID=$faceId, $tag). Enviando via BLE..."
                     svc.bleClient.startWatchfaceUpload(faceId.toString(), binBytes)

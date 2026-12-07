@@ -578,7 +578,7 @@
                                 android:layout_height="wrap_content"
                                 android:stepSize="20"
                                 android:value="180"
-                                android:valueFrom="100"
+                                android:valueFrom="60"
                                 android:valueTo="500"
                                 app:labelBehavior="gone"
                                 app:thumbColor="@color/brand_brass"

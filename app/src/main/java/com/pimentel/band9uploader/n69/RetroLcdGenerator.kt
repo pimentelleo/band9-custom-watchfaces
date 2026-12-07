@@ -34,6 +34,7 @@ object RetroLcdGenerator {
         val customPhoto: Bitmap? = null,
         val customGifFrames: List<Bitmap> = emptyList(),
         val gifPeriodMs: Int = 180,
+        val gifViewport: GifFrameExtractor.GifViewport = GifFrameExtractor.GifViewport(0, 0, 172, 320),
         val photoLayout: PhotoLayoutConfig = PhotoLayoutConfig(),
     )
 
@@ -60,6 +61,7 @@ object RetroLcdGenerator {
         val previewFrames: List<Bitmap> = emptyList(),
         val gifFrameCount: Int = 0,
         val gifPeriodMs: Int = 0,
+        val gifViewport: GifFrameExtractor.GifViewport = GifFrameExtractor.GifViewport(0, 0, 172, 320),
     )
 
     private const val CASE_BEVEL = 0xFF383D44.toInt()
@@ -244,7 +246,9 @@ object RetroLcdGenerator {
         )
         frames["dl15_bg"] = bg
 
-        // Render additional animated GIF frames (wf_gif_1 .. wf_gif_N) with matching scrim & static separators
+        // Render additional animated GIF frames (wf_gif_1 .. wf_gif_N) with matching scrim & static separators.
+        // In STAGE / FIT modes, crop frames 1..N-1 to the exact tight animated viewport so 12 frames fit under 500 KB!
+        val vp = cfg.gifViewport
         val gifBgFrames = ArrayList<Bitmap>(if (isGif) gifList.size else 0)
         if (isGif) {
             gifBgFrames.add(bg)
@@ -266,7 +270,17 @@ object RetroLcdGenerator {
                     photoColors = photoColors,
                     photoOverride = gifList[idx],
                 )
-                frames["wf_gif_$idx"] = frameBg
+                frames["wf_gif_$idx"] = if (vp.isFullScreen) {
+                    frameBg
+                } else {
+                    Bitmap.createBitmap(
+                        frameBg,
+                        vp.x.coerceIn(0, 171),
+                        vp.y.coerceIn(0, 319),
+                        vp.width.coerceIn(4, 172 - vp.x.coerceIn(0, 171)),
+                        vp.height.coerceIn(4, 320 - vp.y.coerceIn(0, 319)),
+                    )
+                }
                 gifBgFrames.add(frameBg)
             }
         }
@@ -478,6 +492,7 @@ object RetroLcdGenerator {
             previewFrames = previewFrames,
             gifFrameCount = if (isGif) gifList.size else 0,
             gifPeriodMs = if (isGif) cfg.gifPeriodMs.coerceIn(GifFrameExtractor.MIN_PERIOD_MS, GifFrameExtractor.MAX_PERIOD_MS) else 0,
+            gifViewport = vp,
         )
     }
 
@@ -522,7 +537,7 @@ object RetroLcdGenerator {
             theme != ThemeStyle.BRASIL_MODERN)
 
         if (photoOverride != null) {
-            if (photoOverride.width == 172 && photoOverride.height == 320 && cfg.photoLayout.fitMode == PhotoLayoutConfig.FitMode.FILL) {
+            if (photoOverride.width == 172 && photoOverride.height == 320) {
                 canvas.drawBitmap(photoOverride, 0f, 0f, null)
             } else {
                 GifFrameExtractor.renderFramedBitmap(canvas, photoOverride, 172, 320, cfg.photoLayout.fitMode)

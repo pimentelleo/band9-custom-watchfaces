@@ -25,6 +25,8 @@ object N69CleanRoomBuilder {
     const val ENGINE_ASSET_NAME = "band9_engine_app.so"
     const val SPRITE_COUNT = 63
     const val MAX_GIF_FRAMES = 12
+    /** Hardware-proven Band 9 Active (ATS3085E, 1 MB SRAM) glitch-free watchface ceiling (~535 KB). */
+    const val MAX_SAFE_BIN_BYTES = 548_000
 
     private const val MAGIC_WFB9   = 0x39424657 // "WFB9"
     private const val ENGINE_VER   = 3
@@ -56,8 +58,16 @@ object N69CleanRoomBuilder {
     )
 
     /** Exact 63-sprite order matching `g_imgs.dsc[]` in `firmware_engine/band9_engine.c` v3. */
-    fun spriteSpecs(timeW: Int = 32, timeH: Int = 76, gifFrames: Int = 0): List<SpriteSpec> = buildList {
+    fun spriteSpecs(
+        timeW: Int = 32,
+        timeH: Int = 76,
+        gifFrames: Int = 0,
+        gifW: Int = 172,
+        gifH: Int = 320,
+    ): List<SpriteSpec> = buildList {
         val activeGifFrames = if (gifFrames > 1) gifFrames.coerceAtMost(MAX_GIF_FRAMES) else 0
+        val safeGw = gifW.coerceIn(4, 172)
+        val safeGh = gifH.coerceIn(4, 320)
         add(SpriteSpec("wf_bg",      "dl15_bg",      172, 320, 255))
         add(SpriteSpec("wf_preview", "dl15_preview", 124, 222, 255))
         for (d in 0..9) add(SpriteSpec("wf_time_$d",  "dl15_time_$d",  timeW, timeH, 64))
@@ -72,17 +82,56 @@ object N69CleanRoomBuilder {
             add(SpriteSpec(
                 engineName = "wf_gif_$idx",
                 studioFrameKey = "wf_gif_$idx",
-                width = if (active) 172 else 2,
-                height = if (active) 320 else 2,
+                width = if (active) safeGw else 2,
+                height = if (active) safeGh else 2,
                 maxColors = if (active) 255 else 2,
             ))
         }
     }
 
-    /** Estimates the final N69 `.bin` size in KB for a given GIF frame count. */
-    fun estimateBinarySizeKb(gifFrames: Int): Int {
+    /** Estimates the final N69 `.bin` size in bytes for a given GIF frame count & cropped viewport. */
+    fun estimateBinarySizeBytes(
+        gifFrames: Int,
+        gifW: Int = 172,
+        gifH: Int = 320,
+        timeW: Int = 28,
+        timeH: Int = 58,
+        hideSteps: Boolean = true,
+    ): Int {
         val extraFrames = (gifFrames - 1).coerceIn(0, MAX_GIF_FRAMES - 1)
-        return 145 + extraFrames * 55
+        val timeBytes = 10 * (timeW * timeH + 64 * 4 + 4)
+        val stepsBytes = if (hideSteps) 12 * 16 else 8_000
+        // N69 hdr (4KB) + app.so (13KB) + ELF tables (5KB) + wf_bg (56KB) + preview (29KB) + date/batt/wday (11KB)
+        val baseBytes = 120_000 + timeBytes + stepsBytes
+        val perFrameBytes = gifW.coerceIn(4, 172) * gifH.coerceIn(4, 320) + 255 * 4 + 8
+        return baseBytes + extraFrames * perFrameBytes
+    }
+
+    /** Estimates the final N69 `.bin` size in KB for UI readout. */
+    fun estimateBinarySizeKb(
+        gifFrames: Int,
+        gifW: Int = 172,
+        gifH: Int = 320,
+        timeW: Int = 28,
+        timeH: Int = 58,
+        hideSteps: Boolean = true,
+    ): Int = (estimateBinarySizeBytes(gifFrames, gifW, gifH, timeW, timeH, hideSteps) + 512) / 1024
+
+    /** Computes the maximum GIF frame count (2..12) that stays inside Band 9 Active's safe ~535 KB ceiling. */
+    fun maxSafeGifFrames(
+        gifW: Int = 172,
+        gifH: Int = 320,
+        timeW: Int = 28,
+        timeH: Int = 58,
+        hideSteps: Boolean = true,
+    ): Int {
+        var best = 2
+        for (n in 2..MAX_GIF_FRAMES) {
+            if (estimateBinarySizeBytes(n, gifW, gifH, timeW, timeH, hideSteps) <= MAX_SAFE_BIN_BYTES) {
+                best = n
+            }
+        }
+        return best
     }
 
     private val DUMMY_2X2_CF25: ByteArray = byteArrayOf(
@@ -124,9 +173,23 @@ object N69CleanRoomBuilder {
     ): ByteArray {
         val engineTemplate = context.assets.open(ENGINE_ASSET_NAME).use { it.readBytes() }
         val activeGifFrames = if (pack.gifFrameCount > 1) pack.gifFrameCount.coerceAtMost(MAX_GIF_FRAMES) else 0
-        val specs = spriteSpecs(pack.layoutSpec.timeW, pack.layoutSpec.timeH, activeGifFrames)
+        val vp = pack.gifViewport
+        val specs = spriteSpecs(
+            timeW = pack.layoutSpec.timeW,
+            timeH = pack.layoutSpec.timeH,
+            gifFrames = activeGifFrames,
+            gifW = if (activeGifFrames > 1) vp.width else 172,
+            gifH = if (activeGifFrames > 1) vp.height else 320,
+        )
+        val skipStepsSprites = activeGifFrames > 1 && pack.hideSteps && pack.hideKcal
         val encoded = specs.map { spec ->
-            if (spec.engineName.startsWith("wf_gif_") && spec.width == 2 && spec.height == 2) {
+            val isUnusedGif = spec.engineName.startsWith("wf_gif_") && spec.width == 2 && spec.height == 2
+            val isUnusedSteps = skipStepsSprites && (
+                spec.engineName.startsWith("wf_steps_") ||
+                    spec.engineName == "wf_lbl_steps" ||
+                    spec.engineName == "wf_lbl_kcal"
+                )
+            if (isUnusedGif || isUnusedSteps) {
                 EncodedSprite(spec.engineName, 2, 2, DUMMY_2X2_CF25)
             } else {
                 val rawBmp = pack.frames[spec.studioFrameKey]
@@ -170,6 +233,8 @@ object N69CleanRoomBuilder {
             stepsGoal = stepsGoal,
             gifFrames = activeGifFrames,
             gifPeriodMs = if (activeGifFrames > 1) pack.gifPeriodMs else 0,
+            gifX = if (activeGifFrames > 1) vp.x else 0,
+            gifY = if (activeGifFrames > 1) vp.y else 0,
         )
     }
 
@@ -201,6 +266,8 @@ object N69CleanRoomBuilder {
         stepsGoal: Int = 8000,
         gifFrames: Int = 0,
         gifPeriodMs: Int = 0,
+        gifX: Int = 0,
+        gifY: Int = 0,
         versionStamp: String = defaultVersionStamp(),
     ): ByteArray {
         require(sprites.size == SPRITE_COUNT) {
@@ -236,6 +303,8 @@ object N69CleanRoomBuilder {
             stepsGoal = stepsGoal,
             gifFrames = gifFrames,
             gifPeriodMs = gifPeriodMs,
+            gifX = gifX,
+            gifY = gifY,
         )
         val resSo = buildCleanResourceSo(sprites)
         return buildN69Container(appSo, resSo, safeFaceId, versionStamp)
@@ -269,6 +338,8 @@ object N69CleanRoomBuilder {
         stepsGoal: Int,
         gifFrames: Int = 0,
         gifPeriodMs: Int = 0,
+        gifX: Int = 0,
+        gifY: Int = 0,
     ): ByteArray {
         val out = template.copyOf()
         val bb = ByteBuffer.wrap(out).order(ByteOrder.LITTLE_ENDIAN)
@@ -309,7 +380,7 @@ object N69CleanRoomBuilder {
         bb.putShort(cfgOff + 0x66, layout.colonY1.toShort())
         bb.putShort(cfgOff + 0x68, layout.warnY.toShort())
         val safeGifFrames = if (gifFrames > 1) gifFrames.coerceIn(2, MAX_GIF_FRAMES) else 0
-        val safeGifPeriod = if (safeGifFrames > 1) gifPeriodMs.coerceIn(80, 2000) else 0
+        val safeGifPeriod = if (safeGifFrames > 1) gifPeriodMs.coerceIn(60, 2000) else 0
         bb.putShort(cfgOff + 0x6A, safeGifPeriod.toShort())
 
         for (i in 0 until 4) out[cfgOff + 0x6C + i] = (layout.timeX[i] and 0xFF).toByte()
@@ -365,6 +436,11 @@ object N69CleanRoomBuilder {
             val hFlags = (r.h.coerceIn(1, 127) and 0x7F) or (if (r.useAnimColor) 0x80 else 0)
             val packed = x or (y shl 8) or (w shl 16) or (hFlags shl 24)
             bb.putInt(cfgOff + 0x90 + i * 4, packed)
+        }
+        // In GIF mode (anim_mode == 0), anim_rects[0] stores the cropped GIF overlay origin (gifX, gifY)
+        if (safeGifFrames > 1) {
+            val packedPos = (gifX.coerceIn(0, 170) and 0xFFFF) or ((gifY.coerceIn(0, 318) and 0xFFFF) shl 16)
+            bb.putInt(cfgOff + 0x90, packedPos)
         }
 
         // 2. Locate & patch IDB9 lv_img_dsc_t table (63 x 12 bytes, with dynamic w x h per sprite!)

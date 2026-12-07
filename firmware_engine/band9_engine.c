@@ -492,6 +492,7 @@ typedef struct {
     int32_t  last_kcal;
     int32_t  last_kcal_cnt;
     uint32_t last_anim_mask;
+    void    *gif_img;
     uint32_t gif_idx;
 } wf_ctx_t;
 
@@ -958,14 +959,23 @@ static void on_timer_cb(void *timer) {
     wf_ctx_t *ctx = g_ctx;
     if (!ctx) return;
     const wf_engine_cfg_t *cfg = get_cfg();
-    if (cfg->gif_frames > 1U && ctx->bg_img) {
+    if (cfg->gif_frames > 1U) {
         uint32_t total = (uint32_t)cfg->gif_frames;
         if (total > WF_MAX_GIF_FRAMES) total = WF_MAX_GIF_FRAMES;
         uint32_t next = ctx->gif_idx + 1U;
         if (next >= total) next = 0U;
         ctx->gif_idx = next;
-        uint32_t dsc_idx = (next == 0U) ? IMG_BG : (IMG_GIF_1 + (next - 1U));
-        F(lv_img_set_src)(ctx->bg_img, &get_imgs()->dsc[dsc_idx]);
+        if (ctx->gif_img) {
+            if (next == 0U) {
+                set_visible(ctx->gif_img, 0U);
+            } else {
+                F(lv_img_set_src)(ctx->gif_img, &get_imgs()->dsc[IMG_GIF_1 + (next - 1U)]);
+                if (next == 1U) set_visible(ctx->gif_img, 1U);
+            }
+        } else if (ctx->bg_img) {
+            uint32_t dsc_idx = (next == 0U) ? IMG_BG : (IMG_GIF_1 + (next - 1U));
+            F(lv_img_set_src)(ctx->bg_img, &get_imgs()->dsc[dsc_idx]);
+        }
     }
     update_time_tick();
 }
@@ -1023,9 +1033,23 @@ static void *app_on_create(ams_app_t *app) {
     F(lv_obj_set_scrollbar_mode)(root, 0U);
     F(lv_obj_add_event_cb)(root, on_root_event, 5U, NULL);
 
-    /* Background sprite */
+    /* Background sprite (+ optional cropped GIF stage overlay below clock/widgets!) */
     const wf_engine_cfg_t *cfg = get_cfg();
     ctx->bg_img = create_img(root, IMG_BG, 0, 0);
+    if (cfg->gif_frames > 1U) {
+        uint32_t ghdr = get_imgs()->dsc[IMG_GIF_1].header;
+        uint32_t gw = (ghdr >> 10) & 0x7FFU;
+        uint32_t gh = (ghdr >> 21) & 0x7FFU;
+        if ((gw < 172U || gh < 320U) && gw > 2U && gh > 2U) {
+            uint32_t packed = cfg->anim_rects[0];
+            int32_t gx = (int32_t)(packed & 0xFFFFU);
+            int32_t gy = (int32_t)((packed >> 16) & 0xFFFFU);
+            if (gx > 170) gx = 0;
+            if (gy > 318) gy = 0;
+            ctx->gif_img = create_img(root, IMG_GIF_1, gx, gy);
+            set_visible(ctx->gif_img, 0U);
+        }
+    }
 
     /* 4 main time digits (auto-sized from g_imgs.dsc[IMG_TIME_0].header!) */
     for (int i = 0; i < 4; i++) {
@@ -1162,8 +1186,8 @@ static void app_on_start(ams_app_t *app) {
         const wf_engine_cfg_t *cfg = get_cfg();
         uint32_t period;
         if (cfg->gif_frames > 1U) {
-            period = (cfg->gif_period_ms >= 80U && cfg->gif_period_ms <= 2000U)
-                ? (uint32_t)cfg->gif_period_ms : 200U;
+            period = (cfg->gif_period_ms >= 60U && cfg->gif_period_ms <= 2000U)
+                ? (uint32_t)cfg->gif_period_ms : 180U;
         } else {
             period = needs_fast_timer(cfg) ? 500U : 1000U;
         }
