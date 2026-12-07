@@ -600,6 +600,7 @@ object RetroLcdGenerator {
                     zoom = cfg.photoLayout.resolvedZoom(),
                     panX = cfg.photoLayout.resolvedPanX(),
                     panY = cfg.photoLayout.resolvedPanY(),
+                    backdropArgb = cfg.photoLayout.resolveExplicitBackdropArgb(p),
                 )
             }
             drawPhotoScrim(canvas, cfg.photoLayout, layout, photoColors, hideDate, hideBattIcon, hideSteps, hideKcal)

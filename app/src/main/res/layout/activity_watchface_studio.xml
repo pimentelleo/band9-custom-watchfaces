@@ -766,6 +766,23 @@
                             app:selectionRequired="true"
                             app:singleSelection="true" />
 
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:text="COR DO FUNDO (MISTURAR COM A IMAGEM)"
+                            android:textAppearance="@style/TextAppearance.Band9.Kicker" />
+
+                        <com.google.android.material.chip.ChipGroup
+                            android:id="@+id/chipGroupPhotoBackdrop"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            app:chipSpacingHorizontal="6dp"
+                            app:chipSpacingVertical="4dp"
+                            app:selectionRequired="true"
+                            app:singleSelection="true" />
+
                         <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
@@ -777,7 +794,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="ZOOM &amp; RECORTE DA IMAGEM"
+                                android:text="ZOOM &amp; POSIÇÃO DA IMAGEM"
                                 android:textAppearance="@style/TextAppearance.Band9.Kicker" />
 
                             <com.google.android.material.button.MaterialButton
@@ -825,7 +842,7 @@
                             android:layout_height="wrap_content"
                             android:stepSize="0.1"
                             android:value="1.0"
-                            android:valueFrom="1.0"
+                            android:valueFrom="0.5"
                             android:valueTo="2.5"
                             app:labelBehavior="gone"
                             app:thumbColor="@color/brand_mint"

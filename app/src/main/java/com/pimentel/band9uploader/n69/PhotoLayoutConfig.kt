@@ -35,14 +35,24 @@ data class PhotoLayoutConfig(
     val textEffect: TextEffect = TextEffect.SHADOW,
     val scrimStyle: ScrimStyle = ScrimStyle.GRADIENT,
     val fitMode: FitMode = FitMode.FILL,
+    val backdropMode: BackdropMode = BackdropMode.AUTO,
+    val customBackdropArgb: Int? = null,
     val mediaZoom: Float = 1.0f,
-    val mediaPanX: Int = 0, // -100..+100 (% of available pan travel)
-    val mediaPanY: Int = 0, // -100..+100 (% of available pan travel)
+    val mediaPanX: Int = 0, // -100..+100 (% of free pan travel)
+    val mediaPanY: Int = 0, // -100..+100 (% of free pan travel)
 ) {
     enum class FitMode(val label: String) {
         FILL("Tela cheia"),
         STAGE("Palco 12q"),
         FIT("Inteiro"),
+    }
+
+    enum class BackdropMode(val label: String) {
+        AUTO("Auto (borda)"),
+        BLACK("Preto"),
+        WHITE("Branco"),
+        THEME("Paleta"),
+        CUSTOM("Cor livre"),
     }
 
     enum class ClockStyle(val label: String, val digitW: Int, val digitH: Int, val blockW: Int, val blockH: Int) {
@@ -119,9 +129,18 @@ data class PhotoLayoutConfig(
     fun resolvedBarY(): Int = barY.coerceIn(6, 308)
     fun resolvedCaptionY(): Int = captionY.coerceIn(6, 306)
 
-    fun resolvedZoom(): Float = mediaZoom.coerceIn(1.0f, 2.5f)
+    fun resolvedZoom(): Float = mediaZoom.coerceIn(0.5f, 2.5f)
     fun resolvedPanX(): Int = mediaPanX.coerceIn(-100, 100)
     fun resolvedPanY(): Int = mediaPanY.coerceIn(-100, 100)
+
+    /** Resolves explicit canvas backdrop color behind the photo/GIF, or null when AUTO should sample the image border. */
+    fun resolveExplicitBackdropArgb(palette: WatchfaceThemes.ColorPalette): Int? = when (backdropMode) {
+        BackdropMode.AUTO -> null
+        BackdropMode.BLACK -> 0xFF000000.toInt()
+        BackdropMode.WHITE -> 0xFFFFFFFF.toInt()
+        BackdropMode.THEME -> palette.bgOuter or 0xFF000000.toInt()
+        BackdropMode.CUSTOM -> (customBackdropArgb ?: 0xFF000000.toInt()) or 0xFF000000.toInt()
+    }
 
     fun resolvedClockX(): Int = clockX.coerceIn(6, maxClockX())
     fun resolvedClockY(): Int = clockY.coerceIn(8, maxClockY())

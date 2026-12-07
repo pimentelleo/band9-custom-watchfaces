@@ -368,10 +368,11 @@ object ChronoDialogs {
         dialog.show()
     }
 
-    /** Clean RGB + live hex swatch picker dialog for free digit color customization in Watchface Studio. */
+    /** Clean RGB + live hex swatch picker dialog for free digit or backdrop color customization in Watchface Studio. */
     fun showColorPicker(
         context: Context,
         initialArgb: Int,
+        title: String = "Cor livre dos dígitos",
         onSelected: (Int) -> Unit,
     ) {
         val density = context.resources.displayMetrics.density
@@ -454,7 +455,7 @@ object ChronoDialogs {
         refreshPreview()
 
         MaterialAlertDialogBuilder(context, R.style.ThemeOverlay_Band9_Dialog)
-            .setTitle("Cor livre dos dígitos")
+            .setTitle(title)
             .setView(root)
             .setNegativeButton("Cancelar", null)
             .setPositiveButton("Aplicar") { _, _ -> onSelected(currentColor()) }

@@ -409,18 +409,46 @@ class N69CleanRoomBuilderTest {
         // 3. Caption accent normalization
         assertEquals("LEO  SAO PAULO!", com.pimentel.band9uploader.n69.RetroLcdGenerator.sanitizeCaption("  Léo · São Paulo!  "))
 
-        // 4. Zoom & Pan crop window geometry across extremes
-        val base = GifFrameExtractor.computeSourceCropBox(800, 600, 172f / 320f, zoom = 1.0f, panX = 0, panY = 0)
-        assertTrue(base.left > 0 && base.right < 800 && base.top == 0 && base.bottom == 600)
-        val zoomedTL = GifFrameExtractor.computeSourceCropBox(800, 600, 172f / 320f, zoom = 2.5f, panX = -100, panY = -100)
-        assertEquals(0, zoomedTL.left)
-        assertEquals(0, zoomedTL.top)
-        assertTrue(zoomedTL.width < base.width && zoomedTL.height < base.height)
-        val zoomedBR = GifFrameExtractor.computeSourceCropBox(800, 600, 172f / 320f, zoom = 2.5f, panX = 100, panY = 100)
-        assertEquals(800, zoomedBR.right)
-        assertEquals(600, zoomedBR.bottom)
-        assertEquals(zoomedTL.width, zoomedBR.width)
-        assertEquals(zoomedTL.height, zoomedBR.height)
+        // 4. Free Pan & Zoom (0.5x..2.5x) works in BOTH X and Y even at zoom = 1.0x!
+        // Portrait image in FILL at 1.0x still pans freely horizontally
+        val portCenter = GifFrameExtractor.computeMediaTransform(172, 320, PhotoLayoutConfig.FitMode.FILL, zoom = 1.0f, panX = 0, panY = 0)
+        val portRight = GifFrameExtractor.computeMediaTransform(172, 320, PhotoLayoutConfig.FitMode.FILL, zoom = 1.0f, panX = 100, panY = 0)
+        val portLeft = GifFrameExtractor.computeMediaTransform(172, 320, PhotoLayoutConfig.FitMode.FILL, zoom = 1.0f, panX = -100, panY = 0)
+        assertEquals(0, portCenter.drawLeft)
+        assertTrue("Portrait FILL must pan right at zoom=1.0x", portRight.drawLeft > 40)
+        assertTrue("Portrait FILL must pan left at zoom=1.0x", portLeft.drawLeft < -40)
+        assertTrue("Shifted viewport must shrink cleanly inside screen", portRight.visibleViewport.x == portRight.drawLeft && portRight.visibleViewport.x + portRight.visibleViewport.width == 172)
+
+        // Square GIF in FIT at 1.0x pans freely both horizontally AND vertically
+        val fitCenter = GifFrameExtractor.computeMediaTransform(400, 400, PhotoLayoutConfig.FitMode.FIT, zoom = 1.0f, panX = 0, panY = 0)
+        val fitShifted = GifFrameExtractor.computeMediaTransform(400, 400, PhotoLayoutConfig.FitMode.FIT, zoom = 1.0f, panX = 50, panY = -80)
+        assertEquals(0, fitCenter.drawLeft)
+        assertEquals(74, fitCenter.drawTop)
+        assertTrue("FIT must pan horizontally at 1.0x", fitShifted.drawLeft > 0)
+        assertTrue("FIT must pan vertically up at 1.0x", fitShifted.drawTop < fitCenter.drawTop)
+
+        // Zoom out to 0.5x shrinks the viewport and stays centered
+        val zoomedOut = GifFrameExtractor.computeMediaTransform(400, 400, PhotoLayoutConfig.FitMode.FIT, zoom = 0.5f, panX = 0, panY = 0)
+        assertEquals(86, zoomedOut.drawWidth)
+        assertEquals(86, zoomedOut.drawHeight)
+        assertEquals(GifFrameExtractor.GifViewport(43, 117, 86, 86), zoomedOut.visibleViewport)
+
+        // Border color auto-detection returns exact #000000 for pure black-bg GIFs (no dark-gray seam!)
+        val blackBg = IntArray(32 * 32) { 0xFF000000.toInt() }
+        for (y in 8..23) for (x in 8..23) blackBg[y * 32 + x] = 0xFFFF2244.toInt()
+        assertEquals(0xFF000000.toInt(), GifFrameExtractor.detectBorderBackdropArgb(blackBg, 32, 32))
+
+        val tealBg = IntArray(32 * 32) { 0xFF0D9488.toInt() }
+        for (y in 8..23) for (x in 8..23) tealBg[y * 32 + x] = 0xFFFFFFFF.toInt()
+        assertEquals(0xFF0D9488.toInt(), GifFrameExtractor.detectBorderBackdropArgb(tealBg, 32, 32))
+
+        // Explicit backdrop resolution
+        val pal0 = WatchfaceThemes.ThemeStyle.CHRONO_ATELIER.palettes.first()
+        assertEquals(null, PhotoLayoutConfig(backdropMode = PhotoLayoutConfig.BackdropMode.AUTO).resolveExplicitBackdropArgb(pal0))
+        assertEquals(0xFF000000.toInt(), PhotoLayoutConfig(backdropMode = PhotoLayoutConfig.BackdropMode.BLACK).resolveExplicitBackdropArgb(pal0))
+        assertEquals(0xFFFFFFFF.toInt(), PhotoLayoutConfig(backdropMode = PhotoLayoutConfig.BackdropMode.WHITE).resolveExplicitBackdropArgb(pal0))
+        assertEquals(pal0.bgOuter, PhotoLayoutConfig(backdropMode = PhotoLayoutConfig.BackdropMode.THEME).resolveExplicitBackdropArgb(pal0))
+        assertEquals(0xFF123456.toInt(), PhotoLayoutConfig(backdropMode = PhotoLayoutConfig.BackdropMode.CUSTOM, customBackdropArgb = 0xFF123456.toInt()).resolveExplicitBackdropArgb(pal0))
 
         // 5. StudioFavorite backwards-compatible JSON round-trip with font/ink/effect/dateDmy
         val fav = com.pimentel.band9uploader.features.ConfigBackup.StudioFavorite(

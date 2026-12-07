@@ -73,6 +73,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
     }
     private val mediaCommitRunnable = Runnable {
         refitCustomMedia()
+        hydratePhotoEditorControls()
         renderLivePreview(singleFrameOnly = false)
     }
     private var previewDrawables: List<BitmapDrawable> = emptyList()
@@ -144,6 +145,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
     private lateinit var tvGifSpeedVal: TextView
     private lateinit var sliderGifSpeed: Slider
     private lateinit var chipGroupPhotoFit: ChipGroup
+    private lateinit var chipGroupPhotoBackdrop: ChipGroup
     private lateinit var btnPhotoResetZoom: MaterialButton
     private lateinit var tvPhotoZoomVal: TextView
     private lateinit var sliderPhotoZoom: Slider
@@ -397,6 +399,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         tvGifSpeedVal = findViewById(R.id.tvGifSpeedVal)
         sliderGifSpeed = findViewById(R.id.sliderGifSpeed)
         chipGroupPhotoFit = findViewById(R.id.chipGroupPhotoFit)
+        chipGroupPhotoBackdrop = findViewById(R.id.chipGroupPhotoBackdrop)
         btnPhotoResetZoom = findViewById(R.id.btnPhotoResetZoom)
         tvPhotoZoomVal = findViewById(R.id.tvPhotoZoomVal)
         sliderPhotoZoom = findViewById(R.id.sliderPhotoZoom)
@@ -603,6 +606,9 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
                     if (hasCustomMedia) {
                         customInkArgbOverride = null
                         photoLayout = photoLayout.copy(inkStyle = PhotoLayoutConfig.InkStyle.THEME, customInkArgb = null)
+                        if (photoLayout.backdropMode == PhotoLayoutConfig.BackdropMode.THEME) {
+                            refitCustomMedia()
+                        }
                         hydratePhotoEditorControls()
                     }
                     hydrateTypographyControls()
@@ -909,9 +915,18 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         syncPhotoEditorVisibility()
     }
 
+    private fun currentBackdropArgb(): Int? = photoLayout.resolveExplicitBackdropArgb(selectedPalette)
+
     private fun currentGifViewport(): GifFrameExtractor.GifViewport {
         val gif = decodedGif ?: return GifFrameExtractor.GifViewport(0, 0, 172, 320)
-        return GifFrameExtractor.computeViewport(gif.sourceWidth, gif.sourceHeight, photoLayout.fitMode)
+        return GifFrameExtractor.computeViewport(
+            srcW = gif.sourceWidth,
+            srcH = gif.sourceHeight,
+            fitMode = photoLayout.fitMode,
+            zoom = photoLayout.resolvedZoom(),
+            panX = photoLayout.resolvedPanX(),
+            panY = photoLayout.resolvedPanY(),
+        )
     }
 
     private fun currentMaxSafeGifFrames(): Int {
@@ -942,6 +957,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
                 zoom = photoLayout.resolvedZoom(),
                 panX = photoLayout.resolvedPanX(),
                 panY = photoLayout.resolvedPanY(),
+                backdropArgb = currentBackdropArgb(),
             )
         }
         rebuildGifFrameChips(maxAllowed)
@@ -953,6 +969,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         val zoom = photoLayout.resolvedZoom()
         val panX = photoLayout.resolvedPanX()
         val panY = photoLayout.resolvedPanY()
+        val backdrop = currentBackdropArgb()
         if (gif != null && gif.isAnimated) {
             val maxAllowed = currentMaxSafeGifFrames()
             gifTargetFrames = gifTargetFrames.coerceIn(2, maxAllowed)
@@ -963,13 +980,17 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
                 zoom = zoom,
                 panX = panX,
                 panY = panY,
+                backdropArgb = backdrop,
             )
             customPhoto = null
             rebuildGifFrameChips(maxAllowed)
         } else {
             val raw = rawPhotoSource ?: return
             val framed = Bitmap.createBitmap(172, 320, Bitmap.Config.ARGB_8888)
-            GifFrameExtractor.renderFramedBitmap(Canvas(framed), raw, 172, 320, photoLayout.fitMode, zoom = zoom, panX = panX, panY = panY)
+            GifFrameExtractor.renderFramedBitmap(
+                Canvas(framed), raw, 172, 320, photoLayout.fitMode,
+                zoom = zoom, panX = panX, panY = panY, backdropArgb = backdrop,
+            )
             customPhoto = framed
             customGifFrames = emptyList()
         }
@@ -977,6 +998,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
 
     private fun loadPhotoFromUri(uri: Uri) {
         tvStudioStatus.text = "Carregando mídia da galeria..."
+        val paletteSnap = selectedPalette
         worker.execute {
             try {
                 val rawBytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
@@ -997,7 +1019,12 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
                         val maxAllowed = minOf(safeCap, gif.frames.size).coerceAtLeast(2)
                         val defaultFrames = minOf(GifFrameExtractor.DEFAULT_BAND_GIF_FRAMES, maxAllowed).coerceAtLeast(2)
                         val defaultPeriod = gif.suggestedPeriodMs(defaultFrames)
-                        val rendered = GifFrameExtractor.renderBandFrames(gif, defaultFrames, resetLayout.fitMode)
+                        val rendered = GifFrameExtractor.renderBandFrames(
+                            gif,
+                            defaultFrames,
+                            resetLayout.fitMode,
+                            backdropArgb = resetLayout.resolveExplicitBackdropArgb(paletteSnap),
+                        )
                         runOnUiThread {
                             if (isDestroyed) return@runOnUiThread
                             photoLayout = resetLayout
@@ -1034,7 +1061,14 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
                 }
                 val resetLayout = photoLayout.copy(mediaZoom = 1.0f, mediaPanX = 0, mediaPanY = 0)
                 val framed = Bitmap.createBitmap(172, 320, Bitmap.Config.ARGB_8888)
-                GifFrameExtractor.renderFramedBitmap(Canvas(framed), decoded, 172, 320, resetLayout.fitMode)
+                GifFrameExtractor.renderFramedBitmap(
+                    Canvas(framed),
+                    decoded,
+                    172,
+                    320,
+                    resetLayout.fitMode,
+                    backdropArgb = resetLayout.resolveExplicitBackdropArgb(paletteSnap),
+                )
 
                 runOnUiThread {
                     if (isDestroyed) return@runOnUiThread
@@ -1049,7 +1083,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
                     hydrateTypographyControls()
                     selectTab(2)
                     renderLivePreview()
-                    tvStudioStatus.text = "✓ Foto carregada. Ajuste posições, zoom, fontes e contorno."
+                    tvStudioStatus.text = "✓ Foto carregada. Ajuste posições, zoom, cor do fundo e fontes."
                 }
             } catch (e: Exception) {
                 runOnUiThread {
@@ -1085,6 +1119,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
                         zoom = photoLayout.resolvedZoom(),
                         panX = photoLayout.resolvedPanX(),
                         panY = photoLayout.resolvedPanY(),
+                        backdropArgb = currentBackdropArgb(),
                     )
                     hydratePhotoEditorControls()
                     renderLivePreview()
@@ -1236,6 +1271,45 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
                 }
             }
             chipGroupPhotoFit.addView(chip)
+        }
+
+        chipGroupPhotoBackdrop.removeAllViews()
+        PhotoLayoutConfig.BackdropMode.entries.forEach { bm ->
+            val chip = Chip(this).apply {
+                id = View.generateViewId()
+                tag = bm
+                text = bm.label
+                when (bm) {
+                    PhotoLayoutConfig.BackdropMode.BLACK -> {
+                        chipIcon = makeColorDotDrawable(0xFF000000.toInt())
+                        isChipIconVisible = true
+                    }
+                    PhotoLayoutConfig.BackdropMode.WHITE -> {
+                        chipIcon = makeColorDotDrawable(0xFFFFFFFF.toInt())
+                        isChipIconVisible = true
+                    }
+                    else -> Unit
+                }
+                isCheckable = true
+                setOnClickListener {
+                    if (hydratingPhotoControls) return@setOnClickListener
+                    if (bm == PhotoLayoutConfig.BackdropMode.CUSTOM) {
+                        val initial = photoLayout.customBackdropArgb ?: 0xFF000000.toInt()
+                        ChronoDialogs.showColorPicker(this@WatchfaceStudioActivity, initial, title = "Cor do fundo") { picked ->
+                            photoLayout = photoLayout.copy(backdropMode = bm, customBackdropArgb = picked)
+                            refitCustomMedia()
+                            hydratePhotoEditorControls()
+                            renderLivePreview()
+                        }
+                    } else {
+                        photoLayout = photoLayout.copy(backdropMode = bm)
+                        refitCustomMedia()
+                        hydratePhotoEditorControls()
+                        renderLivePreview()
+                    }
+                }
+            }
+            chipGroupPhotoBackdrop.addView(chip)
         }
 
         sliderGifSpeed.addOnChangeListener { _, v, fromUser ->
@@ -1514,7 +1588,23 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
                 val c = chipGroupPhotoFit.getChildAt(i) as? Chip ?: continue
                 c.isChecked = c.tag == pl.fitMode
             }
-            val zVal = (kotlin.math.round(pl.resolvedZoom() * 10f) / 10f).coerceIn(1.0f, 2.5f)
+            for (i in 0 until chipGroupPhotoBackdrop.childCount) {
+                val c = chipGroupPhotoBackdrop.getChildAt(i) as? Chip ?: continue
+                val bm = c.tag as? PhotoLayoutConfig.BackdropMode ?: continue
+                c.isChecked = bm == pl.backdropMode
+                if (bm == PhotoLayoutConfig.BackdropMode.CUSTOM) {
+                    val col = pl.customBackdropArgb
+                    if (pl.backdropMode == PhotoLayoutConfig.BackdropMode.CUSTOM && col != null) {
+                        c.text = String.format(Locale.ROOT, "#%06X", col and 0xFFFFFF)
+                        c.chipIcon = makeColorDotDrawable(col)
+                        c.isChipIconVisible = true
+                    } else {
+                        c.text = bm.label
+                        c.isChipIconVisible = false
+                    }
+                }
+            }
+            val zVal = (kotlin.math.round(pl.resolvedZoom() * 10f) / 10f).coerceIn(0.5f, 2.5f)
             sliderPhotoZoom.value = zVal
             tvPhotoZoomVal.text = String.format(Locale.forLanguageTag("pt-BR"), "%.1f×", zVal)
             setSliderRangeAndValue(sliderPhotoPanX, -100, 100, pl.resolvedPanX())
@@ -1648,6 +1738,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
                         zoom = photoLayout.resolvedZoom(),
                         panX = photoLayout.resolvedPanX(),
                         panY = photoLayout.resolvedPanY(),
+                        backdropArgb = currentBackdropArgb(),
                     )
                     src.recycle()
                     out
