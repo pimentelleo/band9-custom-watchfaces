@@ -102,6 +102,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
     private lateinit var boxMapsNavOptions: View
     private lateinit var swMapsNavScreenOff: MaterialSwitch
     private lateinit var btnTestMapsNav: MaterialButton
+    private lateinit var btnMapsProtocolLab: MaterialButton
     private lateinit var swEnableWeather: MaterialSwitch
     private lateinit var swWeatherAutoLocation: MaterialSwitch
     private lateinit var etWeatherCity: TextInputEditText
@@ -366,6 +367,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         boxMapsNavOptions = findViewById(R.id.boxMapsNavOptions)
         swMapsNavScreenOff = findViewById(R.id.swMapsNavScreenOff)
         btnTestMapsNav = findViewById(R.id.btnTestMapsNav)
+        btnMapsProtocolLab = findViewById(R.id.btnMapsProtocolLab)
         swEnableWeather = findViewById(R.id.swEnableWeather)
         swWeatherAutoLocation = findViewById(R.id.swWeatherAutoLocation)
         etWeatherCity = findViewById(R.id.etWeatherCity)
@@ -550,6 +552,35 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
             if (wasOff) prefs.mapsNavigationEnabled = false
             toast("Alerta de navegação enviado para a Band 9 Active ✓")
         }
+        val openLab = {
+            val svc = service
+            if (svc == null || !svc.bleClient.isAuthenticated) {
+                toast("Conecte na Band 9 Active primeiro.")
+            } else {
+                ChronoDialogs.showProtocolLabDialog(
+                    context = this,
+                    onTestFocusV1 = {
+                        svc.bleClient.sendFocusNotificationProbe(v2 = false)
+                        toast("Focus v1 enviado! Veja a tela da pulseira e o Log BLE.")
+                    },
+                    onTestFocusV2 = {
+                        svc.bleClient.sendFocusNotificationProbe(v2 = true)
+                        toast("Focus v2 enviado! Veja a tela da pulseira e o Log BLE.")
+                    },
+                    onTestPhoneAlarm = {
+                        svc.bleClient.sendPhoneAlarmProbe()
+                        toast("Teste de Alarme do Celular enviado!")
+                    },
+                    onRunReadOnlyProbes = {
+                        svc.bleClient.runProtocolCapabilityProbe()
+                        tabLayout.getTabAt(3)?.select()
+                        toast("Sondando 14 recursos na FW... aguarde ~4s e copie o Log BLE.")
+                    },
+                )
+            }
+        }
+        btnMapsProtocolLab.setOnClickListener { openLab() }
+        findViewById<MaterialButton>(R.id.btnProtocolLab).setOnClickListener { openLab() }
         swEnableWeather.setOnCheckedChangeListener { _, checked -> prefs.weatherEnabled = checked }
         swWeatherAutoLocation.setOnCheckedChangeListener { _, checked ->
             if (checked) {

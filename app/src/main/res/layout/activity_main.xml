@@ -619,13 +619,29 @@
                                 android:textColor="@color/text_muted"
                                 android:textSize="11.5sp" />
 
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/btnTestMapsNav"
-                                style="@style/Widget.Band9.Button.Outlined"
-                                android:layout_width="wrap_content"
+                            <LinearLayout
+                                android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="6dp"
-                                android:text="Testar alerta de curva" />
+                                android:orientation="horizontal">
+
+                                <com.google.android.material.button.MaterialButton
+                                    android:id="@+id/btnTestMapsNav"
+                                    style="@style/Widget.Band9.Button.Outlined"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="Testar curva" />
+
+                                <com.google.android.material.button.MaterialButton
+                                    android:id="@+id/btnMapsProtocolLab"
+                                    style="@style/Widget.Band9.Button.Tonal"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="8dp"
+                                    android:layout_weight="1"
+                                    android:text="Testar Focus / Lab" />
+                            </LinearLayout>
                         </LinearLayout>
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
@@ -1362,7 +1378,7 @@
                                 <TextView
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:text="39 temas autorais · 158 paletas · Engine v2"
+                                    android:text="39 temas autorais · 158 paletas · Engine v3"
                                     android:textColor="@color/text_primary"
                                     android:textSize="15sp"
                                     android:textStyle="bold" />
@@ -1803,6 +1819,14 @@
                                 android:layout_weight="1"
                                 android:text="DIAGNÓSTICO · LOG BLE"
                                 android:textAppearance="@style/TextAppearance.Band9.Kicker" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnProtocolLab"
+                                style="@style/Widget.Material3.Button.TextButton"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Lab FW"
+                                android:textColor="@color/brand_brass" />
 
                             <com.google.android.material.button.MaterialButton
                                 android:id="@+id/btnCopyLog"

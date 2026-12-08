@@ -245,6 +245,8 @@ class Band9BleClient(
     // Recent notification package names for resolving truncated APP_ICON_APPLY queries from the band
     private val recentNotifPackages = ArrayDeque<String>()
     private var pendingIconResolvedPkg: String? = null
+    @Volatile
+    private var probeLoggingUntilMs: Long = 0L
 
     private var isScanning = false
     private var scanShowAll = false
@@ -548,6 +550,53 @@ class Band9BleClient(
             while (recentNotifPackages.size > 64) recentNotifPackages.removeFirst()
         }
         sendEncryptedProto(XiaomiProto.buildAddNotification(uid, packageName, appName, title, text, whenMs, key))
+    }
+
+    fun sendFocusNotificationProbe(v2: Boolean) = sendIfReady(
+        "Lab FW: enviando teste NotifyData.${if (v2) "FocusV2 (campo 15)" else "Focus v1 (campo 14)"}..."
+    ) {
+        probeLoggingUntilMs = System.currentTimeMillis() + 10_000L
+        val uid = if (v2) 790_002 else 790_001
+        val mapsPkg = "com.google.android.apps.maps"
+        recentNotifPackages.remove(mapsPkg)
+        recentNotifPackages.addLast(mapsPkg)
+        sendEncryptedProto(XiaomiProto.buildFocusNotificationProbe(uid, v2, System.currentTimeMillis(), sequence = 1))
+    }
+
+    fun sendPhoneAlarmProbe() = sendIfReady("Lab FW: enviando teste Alarme do Celular (type=17, sub=16)...") {
+        probeLoggingUntilMs = System.currentTimeMillis() + 10_000L
+        sendEncryptedProto(XiaomiProto.buildPhoneAlarmAlertProbe())
+    }
+
+    /** Sends 14 read-only GET probes spaced 220ms apart and dumps every raw FW reply to the BLE Log. */
+    fun runProtocolCapabilityProbe() = sendIfReady("Lab FW: iniciando sondagem somente leitura (14 recursos)...") {
+        val probes = listOf(
+            Triple("STORAGE_INFO", 2, 62),
+            Triple("BASIC_STATUS", 2, 78),
+            Triple("APP_LAYOUT", 2, 31),
+            Triple("NIGHT_MODE", 2, 10),
+            Triple("LOCK_SCREEN", 2, 9),
+            Triple("WIDGET_V1", 2, 28),
+            Triple("WIDGET_GROUP_V2", 2, 51),
+            Triple("SUPPORT_WIDGET_V2", 2, 53),
+            Triple("WIDGET_V3", 2, 83),
+            Triple("AOD_SETTING", 2, 65),
+            Triple("REMINDERS", 17, 14),
+            Triple("WORLD_CLOCKS", 17, 10),
+            Triple("QUICK_REPLIES", 7, 9),
+            Triple("THIRDPARTY_APPS", 20, 0),
+        )
+        probeLoggingUntilMs = System.currentTimeMillis() + 20_000L
+        probes.forEachIndexed { idx, (label, type, sub) ->
+            bleHandler.postDelayed({
+                if (!isAuthenticated || pendingUploadBytes != null) return@postDelayed
+                log("[PROBE TX] $label (t=$type, s=$sub)")
+                sendEncryptedProto(XiaomiProto.buildSimpleQuery(type, sub))
+            }, idx * 220L)
+        }
+        bleHandler.postDelayed({
+            log("[PROBE] Sondagem concluída — toque em 'Copiar' no Log BLE para compartilhar os resultados.")
+        }, probes.size * 220L + 1_200L)
     }
 
     fun dismissNotification(uid: Int, packageName: String, key: String?) = sendIfReady(null) {
@@ -1107,6 +1156,9 @@ class Band9BleClient(
     }
 
     private fun handleProtobufCommand(protoBytes: ByteArray) {
+        if (System.currentTimeMillis() < probeLoggingUntilMs) {
+            log("[PROBE RX] ${XiaomiProto.summarizePacketForProbe(protoBytes)}")
+        }
         when (val cmd = XiaomiProto.parseWearPacket(protoBytes)) {
             is XiaomiProto.IncomingCommand.DeviceVerify -> {
                 val key = secretKey ?: return

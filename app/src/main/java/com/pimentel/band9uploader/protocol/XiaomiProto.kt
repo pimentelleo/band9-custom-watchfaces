@@ -670,6 +670,97 @@ object XiaomiProto {
         }
         .toByteArray()
 
+    /** Diagnostic probe: NotifyData with Xiaomi HyperOS Focus (field 14) or FocusV2 (field 15). */
+    fun buildFocusNotificationProbe(
+        uid: Int,
+        v2: Boolean,
+        whenMs: Long,
+        sequence: Int = 1,
+    ): ByteArray = Writer()
+        .writeVarint(1, TYPE_NOTIFICATION)
+        .writeVarint(2, NOTIF_ADD)
+        .writeMessage(9) {
+            writeMessage(3) { // NotifyData.List
+                writeMessage(1) { // NotifyData
+                    writeString(1, "com.google.android.apps.maps")
+                    writeString(2, "Google Maps")
+                    writeString(3, if (v2) "FocusV2 · 200 m Direita" else "FocusV1 · 200 m Direita")
+                    writeString(4, "Av. Paulista")
+                    writeString(5, "Av. Paulista · 12 min · 4,2 km")
+                    writeString(6, formatNotificationTimestamp(whenMs))
+                    writeVarint(7, uid)
+                    writeString(9, "nav")
+                    writeString(10, "")
+                    writeString(12, "focus_probe_$uid")
+                    if (!v2) {
+                        writeMessage(14) { // NotifyData.Focus
+                            writeVarint(1, 1) // style
+                            writeMessage(2) { // title
+                                writeString(1, "200 m -> Direita")
+                                writeBytes(2, byteArrayOf(0x5C, 0xE0.toByte(), 0x8C.toByte()))
+                            }
+                            writeMessage(3) { // content
+                                writeString(1, "Av. Paulista")
+                            }
+                            writeMessage(4) { // desc
+                                writeString(1, "12 min · 4,2 km · 14:35")
+                            }
+                            writeMessage(5) { // progress
+                                writeVarint(1, 4)
+                                writeVarint(2, 2)
+                                writeBytes(3, byteArrayOf(0x22, 0xC5.toByte(), 0x5E))
+                            }
+                            writeBool(6, true) // updatable
+                            writeVarint(7, sequence)
+                        }
+                    } else {
+                        writeMessage(15) { // NotifyData.FocusV2
+                            writeVarint(1, 1) // scene
+                            writeString(2, "200 m -> Av. Paulista")
+                            writeMessage(3) { // basic_info
+                                writeMessage(1) { writeString(1, "200 m -> Direita") }
+                                writeMessage(2) { writeString(1, "Google Maps") }
+                                writeMessage(3) { writeString(1, "Av. Paulista") }
+                                writeMessage(4) { writeString(1, "12 min · 4,2 km") }
+                                writeMessage(5) { writeString(1, "200 m") }
+                                writeBytes(6, byteArrayOf(0x16, 0xA3.toByte(), 0x4A))
+                            }
+                            writeMessage(5) { // progress
+                                writeVarint(1, 4)
+                                writeVarint(2, 3)
+                                writeBytes(3, byteArrayOf(0x22, 0xC5.toByte(), 0x5E))
+                            }
+                            writeBool(6, true)
+                            writeVarint(7, sequence)
+                        }
+                    }
+                }
+            }
+        }
+        .toByteArray()
+
+    /** Diagnostic probe: read-only GET command for any Xiaomi WearPacket (type, subtype). */
+    fun buildSimpleQuery(type: Int, subtype: Int): ByteArray = Writer()
+        .writeVarint(1, type)
+        .writeVarint(2, subtype)
+        .toByteArray()
+
+    /** Diagnostic probe: PhoneAlarm.Operation (type=17, sub=16) ALERT test. */
+    fun buildPhoneAlarmAlertProbe(id: Int = 99, label: String = "Alarme Teste", whenMs: Long = System.currentTimeMillis()): ByteArray = Writer()
+        .writeVarint(1, TYPE_CLOCK)
+        .writeVarint(2, 16) // PHONE_ALARM_OPERATION
+        .writeMessage(19) { // Clock
+            writeMessage(16) { // phone_alarm_operation
+                writeVarint(1, 0) // OpCode.ALERT
+                writeMessage(2) { // PhoneAlarm
+                    writeVarint(1, id)
+                    writeVarint(2, (whenMs / 1000L).toInt())
+                    writeString(3, label)
+                }
+            }
+        }
+        .toByteArray()
+
     fun buildRemoveNotification(uid: Int, packageName: String, key: String? = null): ByteArray = Writer()
         .writeVarint(1, TYPE_NOTIFICATION)
         .writeVarint(2, NOTIF_REMOVE)
@@ -1183,6 +1274,21 @@ object XiaomiProto {
         2 -> "INSTALL_SUCCESS (2)"
         3 -> "INSTALL_USED (3 — instalada e ativada!)"
         else -> "CODE($code)"
+    }
+
+    /** Formats a bounded human-readable + hex diagnostic summary of any raw WearPacket for the FW Protocol Lab. */
+    fun summarizePacketForProbe(protoBytes: ByteArray): String {
+        val top = parseFields(protoBytes)
+        val t = top.firstVarint(1, -1)
+        val s = top.firstVarint(2, -1)
+        val err = top.firstOrNull { it.number == 100 && it.wireType == 0 }?.varint?.toInt()
+        val previewBytes = protoBytes.take(96)
+        val hex = previewBytes.joinToString("") { "%02x".format(it.toInt() and 0xFF) }
+        val ascii = previewBytes.map { b ->
+            val c = b.toInt() and 0xFF
+            if (c in 32..126) c.toChar() else '.'
+        }.joinToString("")
+        return "t=$t s=$s err=$err len=${protoBytes.size} hex=$hex str=\"$ascii\""
     }
 
     fun parseWearPacket(bytes: ByteArray): IncomingCommand {

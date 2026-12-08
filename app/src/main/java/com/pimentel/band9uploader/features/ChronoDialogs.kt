@@ -573,4 +573,84 @@ object ChronoDialogs {
             }
             .show()
     }
+
+    /** Diagnostic FW 2.4.152 Protocol Lab dialog (Focus v1/v2, Phone Alarm, and 14 read-only GET probes). */
+    fun showProtocolLabDialog(
+        context: Context,
+        onTestFocusV1: () -> Unit,
+        onTestFocusV2: () -> Unit,
+        onTestPhoneAlarm: () -> Unit,
+        onRunReadOnlyProbes: () -> Unit,
+    ) {
+        val density = context.resources.displayMetrics.density
+        val pad = (18 * density).toInt()
+        val root = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, (10 * density).toInt(), pad, (6 * density).toInt())
+        }
+
+        val tvDesc = TextView(context).apply {
+            text = "Testes seguros para descobrir o que a firmware da sua Band 9 Active suporta nativamente. Todas as respostas aparecem em Config → Log BLE."
+            textSize = 12f
+            setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
+        }
+        root.addView(tvDesc)
+
+        lateinit var dlg: AlertDialog
+
+        fun addActionButton(label: String, subtitle: String, primary: Boolean = false, onClick: () -> Unit) {
+            val tvSub = TextView(context).apply {
+                text = subtitle
+                textSize = 11f
+                setTextColor(ContextCompat.getColor(context, R.color.text_muted))
+                setPadding(0, (10 * density).toInt(), 0, (4 * density).toInt())
+            }
+            val btn = MaterialButton(
+                context,
+                null,
+                if (primary) com.google.android.material.R.attr.materialButtonStyle
+                else com.google.android.material.R.attr.materialButtonOutlinedStyle,
+            ).apply {
+                text = label
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                )
+                setOnClickListener {
+                    onClick()
+                    dlg.dismiss()
+                }
+            }
+            root.addView(tvSub)
+            root.addView(btn)
+        }
+
+        addActionButton(
+            label = "Testar Focus v1 (Live Card · campo 14)",
+            subtitle = "Verifica se a pulseira renderiza cartão de Foco com barra de progresso.",
+            onClick = onTestFocusV1,
+        )
+        addActionButton(
+            label = "Testar Focus v2 (HyperOS · campo 15)",
+            subtitle = "Verifica o formato FocusV2 mais novo (badge + barra + subtítulo).",
+            onClick = onTestFocusV2,
+        )
+        addActionButton(
+            label = "Testar Alarme do Celular (17, 16)",
+            subtitle = "Verifica se a pulseira abre tela nativa de Despertador com Soneca/Parar.",
+            onClick = onTestPhoneAlarm,
+        )
+        addActionButton(
+            label = "Sondar 14 recursos (somente leitura)",
+            subtitle = "Armazenamento livre, Widgets, Lembretes, Relógio Mundial, Modo Noturno, Layout Grade, Respostas Rápidas, Apps 3ºs, Status (no pulso/dormindo).",
+            primary = true,
+            onClick = onRunReadOnlyProbes,
+        )
+
+        dlg = MaterialAlertDialogBuilder(context, R.style.ThemeOverlay_Band9_Dialog)
+            .setTitle("Laboratório de Protocolo · Band 9")
+            .setView(root)
+            .setNegativeButton("Fechar", null)
+            .show()
+    }
 }

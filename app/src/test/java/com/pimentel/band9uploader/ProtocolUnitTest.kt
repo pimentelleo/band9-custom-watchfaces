@@ -706,5 +706,22 @@ class ProtocolUnitTest {
         )
         assertTrue(restored.mapsNavigationEnabled)
         assertTrue(restored.mapsNavOnlyScreenOff)
+
+        // 7. Protocol Lab probe builders produce valid protobuf packets with expected types/subtypes/fields
+        val f1Bytes = XiaomiProto.buildFocusNotificationProbe(790001, v2 = false, whenMs = 1700000000000L)
+        val f1Summary = XiaomiProto.summarizePacketForProbe(f1Bytes)
+        assertTrue(f1Summary.startsWith("t=7 s=0 "))
+        assertTrue(f1Bytes.decodeToString().contains("FocusV1"))
+
+        val f2Bytes = XiaomiProto.buildFocusNotificationProbe(790002, v2 = true, whenMs = 1700000000000L)
+        assertTrue(XiaomiProto.summarizePacketForProbe(f2Bytes).startsWith("t=7 s=0 "))
+        assertTrue(f2Bytes.decodeToString().contains("FocusV2"))
+
+        val alarmBytes = XiaomiProto.buildPhoneAlarmAlertProbe()
+        assertTrue(XiaomiProto.summarizePacketForProbe(alarmBytes).startsWith("t=17 s=16 "))
+        assertTrue(alarmBytes.decodeToString().contains("Alarme Teste"))
+
+        val storageBytes = XiaomiProto.buildSimpleQuery(2, 62)
+        assertTrue(XiaomiProto.summarizePacketForProbe(storageBytes).startsWith("t=2 s=62 "))
     }
 }
