@@ -1452,6 +1452,55 @@
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
+                <!-- Mini-App Nativo: Autenticador 2FA (TOTP Offline) ARMv8-M -->
+                <com.google.android.material.card.MaterialCardView
+                    style="@style/Widget.Band9.Card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="12dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="MINI-APP NATIVO · ARMv8-M · OFFLINE"
+                            android:textAppearance="@style/TextAppearance.Band9.Kicker"
+                            android:textColor="@color/brand_mint" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="Autenticador 2FA (TOTP)"
+                            android:textColor="@color/text_primary"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvTotpSummary"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:lineSpacingExtra="2dp"
+                            android:text="Gera códigos de 6 dígitos (RFC 6238 SHA-1 / SHA-256) direto no Cortex-M33 da pulseira usando o relógio RTC, sem depender do celular. Até 8 contas no slot ID 78 com prévia do próximo código e alerta nos últimos 5s."
+                            android:textColor="@color/text_secondary"
+                            android:textSize="12sp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnManageTotp"
+                            style="@style/Widget.Band9.Button.Tonal"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:text="Gerenciar Contas &amp; Instalar 2FA" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
                 <com.google.android.material.card.MaterialCardView
                     style="@style/Widget.Band9.Card"
                     android:layout_width="match_parent"

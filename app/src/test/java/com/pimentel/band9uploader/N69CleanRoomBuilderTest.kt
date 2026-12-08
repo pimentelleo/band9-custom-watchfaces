@@ -323,6 +323,64 @@ class N69CleanRoomBuilderTest {
         }
     }
 
+    @Test
+    fun offlineTotpVaultAndN69BinaryMatchRfc6238AndHardwareAbi() {
+        // 1. Base32 + otpauth:// URI parsing
+        val parsed = com.pimentel.band9uploader.features.TotpVault.parseOtpAuthUri(
+            "otpauth://totp/GitHub:pimentelleo?secret=GEZD%20GNBV-GY3T%20QOJQ%20GEZD%20GNBV%20GY3T%20QOJQ&issuer=GitHub&algorithm=SHA1&digits=6&period=30"
+        )
+        assertEquals("GitHub", parsed.issuer)
+        assertEquals("pimentelleo", parsed.label)
+        assertEquals(com.pimentel.band9uploader.features.TotpVault.ALGO_SHA1, parsed.algo)
+        assertEquals(30, parsed.period)
+        assertEquals("12345678901234567890", String(parsed.decodedSecret(), Charsets.US_ASCII))
+
+        // 2. Official RFC 6238 Appendix B SHA-1 & SHA-256 vectors on JVM
+        val sha1Secret = "12345678901234567890".toByteArray(Charsets.US_ASCII)
+        val sha256Secret = "12345678901234567890123456789012".toByteArray(Charsets.US_ASCII)
+        assertEquals("287082", com.pimentel.band9uploader.features.TotpVault.generateCode(sha1Secret, 59L, 30, 0))
+        assertEquals("081804", com.pimentel.band9uploader.features.TotpVault.generateCode(sha1Secret, 1111111109L, 30, 0))
+        assertEquals("005924", com.pimentel.band9uploader.features.TotpVault.generateCode(sha1Secret, 1234567890L, 30, 0))
+        assertEquals("119246", com.pimentel.band9uploader.features.TotpVault.generateCode(sha256Secret, 59L, 30, 1))
+        assertEquals("819424", com.pimentel.band9uploader.features.TotpVault.generateCode(sha256Secret, 1234567890L, 30, 1))
+
+        // 3. Build N69 .bin via TotpAppBuilder and verify ELF32 ABI + SysV hash + Unicorn dump
+        val candidates = listOf(
+            File("src/main/assets/${com.pimentel.band9uploader.n69.TotpAppBuilder.ASSET_NAME}"),
+            File("app/src/main/assets/${com.pimentel.band9uploader.n69.TotpAppBuilder.ASSET_NAME}"),
+        )
+        val tpl = candidates.firstOrNull { it.exists() }?.readBytes()
+            ?: error("Asset ${com.pimentel.band9uploader.n69.TotpAppBuilder.ASSET_NAME} not found")
+        val sprites = com.pimentel.band9uploader.n69.TotpAppBuilder.SPRITE_SPECS.mapIndexed { idx, sp ->
+            val px = IntArray(sp.w * sp.h) { p -> if ((p + idx) % 4 == 0) 0 else 0xFF2DD4BF.toInt() }
+            val blob = N69ElfFace.encodeIndexedCf25(px, maxColors = minOf(sp.maxColors, 16), padTo = 2)
+            N69CleanRoomBuilder.EncodedSprite(sp.name, sp.w, sp.h, blob)
+        }
+        val bin = com.pimentel.band9uploader.n69.TotpAppBuilder.buildFromEncodedSprites(
+            template = tpl,
+            sprites = sprites,
+            accounts = listOf(
+                com.pimentel.band9uploader.n69.TotpAppBuilder.PackedAccount(sha1Secret, algo = 0, period = 30),
+                com.pimentel.band9uploader.n69.TotpAppBuilder.PackedAccount(sha256Secret, algo = 1, period = 30),
+            ),
+            utcOffsetSec = -10800,
+            fallbackYear = 2026,
+            faceId = 78,
+        )
+        val parsedBin = N69Watchface.parse("totp2fa.bin", bin)
+        assertEquals(N69Watchface.Format.N69_CDAB3412, parsedBin.format)
+        assertEquals(78L, parsedBin.faceId)
+        val bb = ByteBuffer.wrap(bin).order(ByteOrder.LITTLE_ENDIAN)
+        val appSo = bin.copyOfRange(bb.getInt(0x104), bb.getInt(0x104) + bb.getInt(0x108))
+        val resSo = bin.copyOfRange(bb.getInt(0x150), bb.getInt(0x150) + bb.getInt(0x154))
+        verifyElf32Abi(appSo, expectedPhdrCount = 3)
+        verifyElf32Abi(resSo, expectedPhdrCount = 3)
+        verifyResourceSysVHash(resSo, sprites)
+        System.getenv("BAND9_DUMP_TOTP_BIN")?.takeIf { it.isNotBlank() }?.let { dumpPath ->
+            File(dumpPath).writeBytes(bin)
+        }
+    }
+
     /** Encodes a tiny valid GIF89a with uncompressed-style LZW (clear code + literal symbols + EOI) for deterministic JVM testing. */
     private fun buildSynthetic3FrameGif89a(): ByteArray {
         val out = ByteArrayOutputStream()

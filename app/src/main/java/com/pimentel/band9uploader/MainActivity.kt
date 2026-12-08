@@ -143,6 +143,8 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
     // Tab 2 — Watchfaces
     private lateinit var btnOpenStudio: MaterialButton
     private lateinit var btnInstallPomodoro: MaterialButton
+    private lateinit var btnManageTotp: MaterialButton
+    private lateinit var tvTotpSummary: TextView
     private lateinit var btnPickBin: MaterialButton
     private lateinit var tvBinInfo: TextView
     private lateinit var etFaceId: TextInputEditText
@@ -407,6 +409,8 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
 
         btnOpenStudio = findViewById(R.id.btnOpenStudio)
         btnInstallPomodoro = findViewById(R.id.btnInstallPomodoro)
+        btnManageTotp = findViewById(R.id.btnManageTotp)
+        tvTotpSummary = findViewById(R.id.tvTotpSummary)
         btnPickBin = findViewById(R.id.btnPickBin)
         tvBinInfo = findViewById(R.id.tvBinInfo)
         etFaceId = findViewById(R.id.etFaceId)
@@ -804,6 +808,52 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
                     }
                 }
             }
+        }
+        fun refreshTotpCard(count: Int = com.pimentel.band9uploader.features.TotpVault.loadAccounts(this).size) {
+            btnManageTotp.text = if (count > 0) {
+                "Gerenciar Contas ($count/8) & Instalar 2FA"
+            } else {
+                "Configurar Contas & Instalar 2FA"
+            }
+        }
+        refreshTotpCard()
+        btnManageTotp.setOnClickListener {
+            com.pimentel.band9uploader.features.TotpManagerDialog.show(
+                context = this,
+                onAccountsChanged = { count -> refreshTotpCard(count) },
+                onInstallToBand = { accounts ->
+                    val svc = service
+                    if (svc == null || !svc.bleClient.isAuthenticated) {
+                        toast("Conecte na Band 9 Active primeiro.")
+                        return@show
+                    }
+                    btnManageTotp.isEnabled = false
+                    tvProgress.text = "Sincronizando relógio RTC e compilando 2FA (${accounts.size} conta(s))..."
+                    progressUpload.progress = 5
+                    // Sync exact phone time & timezone to Band RTC first so TOTP windows align to the second!
+                    svc.bleClient.syncTime()
+                    bgExecutor.execute {
+                        try {
+                            val bin = com.pimentel.band9uploader.n69.TotpAppBuilder.buildBinary(
+                                context = applicationContext,
+                                accounts = accounts,
+                            )
+                            val fid = com.pimentel.band9uploader.n69.TotpAppBuilder.DEFAULT_FACE_ID.toString()
+                            runOnUiThread {
+                                tvProgress.text = "2FA pronto (${bin.size / 1024} KB, ID=$fid). Enviando via BLE..."
+                                svc.bleClient.startWatchfaceUpload(fid, bin)
+                                btnManageTotp.isEnabled = true
+                            }
+                        } catch (e: Exception) {
+                            runOnUiThread {
+                                btnManageTotp.isEnabled = true
+                                tvProgress.text = "Erro ao compilar 2FA: ${e.message}"
+                                toast("Erro 2FA: ${e.message}")
+                            }
+                        }
+                    }
+                },
+            )
         }
         btnPickBin.setOnClickListener { pickFileLauncher.launch(arrayOf("*/*")) }
         btnRandomId.setOnClickListener {
