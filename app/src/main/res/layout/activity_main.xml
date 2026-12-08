@@ -1404,6 +1404,54 @@
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
+                <!-- Mini-App Experimental: Pomodoro & Cronômetro ARMv8-M -->
+                <com.google.android.material.card.MaterialCardView
+                    style="@style/Widget.Band9.Card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="12dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="MINI-APP EXPERIMENTAL · ARMv8-M"
+                            android:textAppearance="@style/TextAppearance.Band9.Kicker"
+                            android:textColor="@color/brand_brass" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="Pomodoro &amp; Cronômetro Interativo"
+                            android:textColor="@color/text_primary"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:lineSpacingExtra="2dp"
+                            android:text="Roda nativamente como uma watchface no carrossel (ID 79) com 3 botões táteis (Iniciar/Pausar, Modo 25m/5m/Cronômetro e Zerar), relógio no topo e contagem contínua via RTC mesmo com a tela apagada. Segure pressionado para voltar ao carrossel."
+                            android:textColor="@color/text_secondary"
+                            android:textSize="12sp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnInstallPomodoro"
+                            style="@style/Widget.Band9.Button.Tonal"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:text="Instalar Pomodoro na Band 9 Active" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
                 <com.google.android.material.card.MaterialCardView
                     style="@style/Widget.Band9.Card"
                     android:layout_width="match_parent"

@@ -291,6 +291,38 @@ class N69CleanRoomBuilderTest {
         }
     }
 
+    @Test
+    fun experimentalPomodoroAppBuildsValidN69BinaryMatchingHardwareAbi() {
+        val candidates = listOf(
+            File("src/main/assets/${com.pimentel.band9uploader.n69.PomodoroAppBuilder.ASSET_NAME}"),
+            File("app/src/main/assets/${com.pimentel.band9uploader.n69.PomodoroAppBuilder.ASSET_NAME}"),
+        )
+        val tpl = candidates.firstOrNull { it.exists() }?.readBytes()
+            ?: error("Asset ${com.pimentel.band9uploader.n69.PomodoroAppBuilder.ASSET_NAME} not found")
+        val sprites = com.pimentel.band9uploader.n69.PomodoroAppBuilder.SPRITE_SPECS.mapIndexed { idx, sp ->
+            val px = IntArray(sp.w * sp.h) { p -> if ((p + idx) % 4 == 0) 0 else 0xFF34D399.toInt() }
+            val blob = N69ElfFace.encodeIndexedCf25(px, maxColors = minOf(sp.maxColors, 16), padTo = 2)
+            N69CleanRoomBuilder.EncodedSprite(sp.name, sp.w, sp.h, blob)
+        }
+        val bin = com.pimentel.band9uploader.n69.PomodoroAppBuilder.buildFromEncodedSprites(
+            template = tpl,
+            sprites = sprites,
+            faceId = 79,
+        )
+        val parsed = N69Watchface.parse("pomodoro.bin", bin)
+        assertEquals(N69Watchface.Format.N69_CDAB3412, parsed.format)
+        assertEquals(79L, parsed.faceId)
+        val bb = ByteBuffer.wrap(bin).order(ByteOrder.LITTLE_ENDIAN)
+        val appSo = bin.copyOfRange(bb.getInt(0x104), bb.getInt(0x104) + bb.getInt(0x108))
+        val resSo = bin.copyOfRange(bb.getInt(0x150), bb.getInt(0x150) + bb.getInt(0x154))
+        verifyElf32Abi(appSo, expectedPhdrCount = 3)
+        verifyElf32Abi(resSo, expectedPhdrCount = 3)
+        verifyResourceSysVHash(resSo, sprites)
+        System.getenv("BAND9_DUMP_POMO_BIN")?.takeIf { it.isNotBlank() }?.let { dumpPath ->
+            File(dumpPath).writeBytes(bin)
+        }
+    }
+
     /** Encodes a tiny valid GIF89a with uncompressed-style LZW (clear code + literal symbols + EOI) for deterministic JVM testing. */
     private fun buildSynthetic3FrameGif89a(): ByteArray {
         val out = ByteArrayOutputStream()

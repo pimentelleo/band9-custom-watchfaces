@@ -142,6 +142,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
 
     // Tab 2 — Watchfaces
     private lateinit var btnOpenStudio: MaterialButton
+    private lateinit var btnInstallPomodoro: MaterialButton
     private lateinit var btnPickBin: MaterialButton
     private lateinit var tvBinInfo: TextView
     private lateinit var etFaceId: TextInputEditText
@@ -405,6 +406,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         btnBandMaxBattery = findViewById(R.id.btnBandMaxBattery)
 
         btnOpenStudio = findViewById(R.id.btnOpenStudio)
+        btnInstallPomodoro = findViewById(R.id.btnInstallPomodoro)
         btnPickBin = findViewById(R.id.btnPickBin)
         tvBinInfo = findViewById(R.id.tvBinInfo)
         etFaceId = findViewById(R.id.etFaceId)
@@ -775,6 +777,33 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         // Tab 2 — Watchfaces
         btnOpenStudio.setOnClickListener {
             startActivity(Intent(this, WatchfaceStudioActivity::class.java))
+        }
+        btnInstallPomodoro.setOnClickListener {
+            val svc = service ?: return@setOnClickListener
+            if (!svc.bleClient.isAuthenticated) {
+                toast("Conecte na Band 9 Active primeiro.")
+                return@setOnClickListener
+            }
+            btnInstallPomodoro.isEnabled = false
+            tvProgress.text = "Compilando Mini-App Pomodoro ARMv8-M..."
+            progressUpload.progress = 5
+            bgExecutor.execute {
+                try {
+                    val bin = com.pimentel.band9uploader.n69.PomodoroAppBuilder.buildBinary(applicationContext)
+                    val fid = com.pimentel.band9uploader.n69.PomodoroAppBuilder.DEFAULT_FACE_ID.toString()
+                    runOnUiThread {
+                        tvProgress.text = "Pomodoro pronto (${bin.size / 1024} KB, ID=$fid). Enviando via BLE..."
+                        svc.bleClient.startWatchfaceUpload(fid, bin)
+                        btnInstallPomodoro.isEnabled = true
+                    }
+                } catch (e: Exception) {
+                    runOnUiThread {
+                        btnInstallPomodoro.isEnabled = true
+                        tvProgress.text = "Erro ao compilar Pomodoro: ${e.message}"
+                        toast("Erro Pomodoro: ${e.message}")
+                    }
+                }
+            }
         }
         btnPickBin.setOnClickListener { pickFileLauncher.launch(arrayOf("*/*")) }
         btnRandomId.setOnClickListener {
