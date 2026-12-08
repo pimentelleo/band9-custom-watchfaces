@@ -50,6 +50,18 @@ jobs:
       - name: Run unit tests
         run: ./gradlew --no-daemon testDebugUnitTest
 
+      - name: Run mutation tests (PITest)
+        run: ./gradlew --no-daemon :app:pitest
+
+      - name: Upload PITest mutation report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pitest-mutation-report
+          path: app/build/reports/pitest/
+          if-no-files-found: ignore
+          retention-days: 14
+
       - name: Determine release version & bump if requested
         id: version
         if: github.event_name != 'pull_request'

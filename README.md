@@ -98,6 +98,12 @@ Requirements: **JDK 17** and **Android SDK (API 36)**.
 
 ```bash
 ./gradlew testDebugUnitTest assembleDebug
+
+# Mutation testing (PITest) on core crypto, BLE protocol, 2FA, navigation & N69 metadata (~25s)
+./gradlew :app:pitest           # alias: :app:mutationTest -> app/build/reports/pitest/index.html
+
+# Extended mutation audit across all 18 pure-JVM classes (protobuf, N69 builders, GIF decoder)
+./gradlew :app:pitestFull       # -> app/build/reports/pitest-full/index.html
 ```
 
 `dependenciesInfo` is explicitly disabled in `app/build.gradle.kts` for clean IzzyOnDroid / F-Droid compatibility.

@@ -1,0 +1,564 @@
+package com.pimentel.band9uploader
+
+import com.pimentel.band9uploader.features.GoogleMapsNavigationParser
+import com.pimentel.band9uploader.features.NotificationKeywords
+import com.pimentel.band9uploader.features.NotificationSchedule
+import com.pimentel.band9uploader.features.TotpVault
+import com.pimentel.band9uploader.n69.N69Watchface
+import com.pimentel.band9uploader.protocol.AesCcm
+import com.pimentel.band9uploader.protocol.BleReconnectPolicy
+import com.pimentel.band9uploader.protocol.XiaomiCrypto
+import com.pimentel.band9uploader.protocol.XiaomiEmojiMapper
+import com.pimentel.band9uploader.protocol.XiaomiPacketV2
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.security.MessageDigest
+import java.util.Calendar
+import java.util.GregorianCalendar
+
+/**
+ * Targeted boundary, security, and error-path unit tests designed to kill real bytecode
+ * mutants in pure-JVM cryptographic, BLE framing, 2FA, navigation, scheduling, and N69 logic.
+ */
+class MutationHardeningTest {
+
+    private fun assertThrowsIllegalArgument(block: () -> Unit) {
+        try {
+            block()
+            fail("Expected IllegalArgumentException")
+        } catch (_: IllegalArgumentException) {
+            // expected
+        }
+    }
+
+    // =========================================================================
+    // 1. AesCcm — authentication tag forgery, key/nonce/tag/block boundaries
+    // =========================================================================
+
+    @Test
+    fun aesCcmDetectsTamperedTagCiphertextAndWrongKey() {
+        val key = ByteArray(16) { (it * 7 + 3).toByte() }
+        val wrongKey = key.copyOf().also { it[15] = (it[15].toInt() xor 0x01).toByte() }
+        val nonce = ByteArray(12) { (0x50 + it).toByte() }
+        val plain = ByteArray(37) { (it * 13).toByte() } // spans 3 AES blocks (16 + 16 + 5)
+
+        val enc = AesCcm.encrypt(key, nonce, plain, tagLengthBytes = 8)
+        assertEquals(plain.size + 8, enc.size)
+        assertArrayEquals(plain, AesCcm.decrypt(key, nonce, enc, tagLengthBytes = 8))
+
+        // Flip every byte of the authentication tag -> MUST fail auth
+        for (i in 0 until 8) {
+            val badTag = enc.copyOf()
+            badTag[plain.size + i] = (badTag[plain.size + i].toInt() xor 0x01).toByte()
+            assertThrowsIllegalArgument { AesCcm.decrypt(key, nonce, badTag, tagLengthBytes = 8) }
+        }
+
+        // Flip ciphertext byte -> MUST fail auth
+        val badCt = enc.copyOf()
+        badCt[0] = (badCt[0].toInt() xor 0x80).toByte()
+        assertThrowsIllegalArgument { AesCcm.decrypt(key, nonce, badCt, tagLengthBytes = 8) }
+
+        // Wrong key -> MUST fail auth
+        assertThrowsIllegalArgument { AesCcm.decrypt(wrongKey, nonce, enc, tagLengthBytes = 8) }
+
+        // Ciphertext shorter than tag -> MUST reject; exact tag-length (empty plaintext) -> MUST succeed
+        val emptyEnc = AesCcm.encrypt(key, nonce, ByteArray(0), tagLengthBytes = 4)
+        assertEquals(4, emptyEnc.size)
+        assertArrayEquals(ByteArray(0), AesCcm.decrypt(key, nonce, emptyEnc, tagLengthBytes = 4))
+        assertThrowsIllegalArgument { AesCcm.decrypt(key, nonce, ByteArray(3), tagLengthBytes = 4) }
+    }
+
+    @Test
+    fun aesCcmValidatesKeyNonceTagAndExactBlockBoundaries() {
+        val key = ByteArray(16) { it.toByte() }
+        val exactBlock = ByteArray(16) { (0xF0 - it).toByte() }
+
+        // Boundary valid nonce lengths: 7 and 13 bytes
+        for (nonceLen in intArrayOf(7, 13)) {
+            val nonce = ByteArray(nonceLen) { (it + 1).toByte() }
+            val enc = AesCcm.encrypt(key, nonce, exactBlock, tagLengthBytes = 16)
+            assertEquals(32, enc.size)
+            assertArrayEquals(exactBlock, AesCcm.decrypt(key, nonce, enc, tagLengthBytes = 16))
+        }
+
+        // Invalid key sizes, nonce sizes, and odd/out-of-range tag lengths
+        assertThrowsIllegalArgument { AesCcm.encrypt(ByteArray(15), ByteArray(12), exactBlock) }
+        assertThrowsIllegalArgument { AesCcm.encrypt(ByteArray(17), ByteArray(12), exactBlock) }
+        assertThrowsIllegalArgument { AesCcm.encrypt(key, ByteArray(6), exactBlock) }
+        assertThrowsIllegalArgument { AesCcm.encrypt(key, ByteArray(14), exactBlock) }
+        assertThrowsIllegalArgument { AesCcm.encrypt(key, ByteArray(12), exactBlock, tagLengthBytes = 3) }
+        assertThrowsIllegalArgument { AesCcm.encrypt(key, ByteArray(12), exactBlock, tagLengthBytes = 5) }
+    }
+
+    // =========================================================================
+    // 2. XiaomiCrypto — HKDF session keys, HMAC, AES-CTR, MD5, CRC32, AuthKey
+    // =========================================================================
+
+    @Test
+    fun xiaomiCryptoValidatesAuthKeyDerivesDeterministicKeysAndVerifiesSignatures() {
+        val k1 = XiaomiCrypto.parseAuthKey("  0x00112233 44556677 8899AABB CCDDEEFF  ")
+        val k2 = XiaomiCrypto.parseAuthKey("0X00112233445566778899aabbccddeeff")
+        assertArrayEquals(k1, k2)
+        assertEquals(16, k1.size)
+        assertEquals(0x00.toByte(), k1[0])
+        assertEquals(0xFF.toByte(), k1[15])
+
+        assertThrowsIllegalArgument { XiaomiCrypto.parseAuthKey("001122") }
+        assertThrowsIllegalArgument { XiaomiCrypto.parseAuthKey("00112233445566778899aabbccddeeff00") }
+        assertThrowsIllegalArgument { XiaomiCrypto.parseAuthKey("00112233445566778899aabbccddeefg") }
+
+        val r1 = XiaomiCrypto.randomNonce16()
+        val r2 = XiaomiCrypto.randomNonce16()
+        assertEquals(16, r1.size)
+        assertFalse(r1.contentEquals(r2))
+
+        val phoneNonce = ByteArray(16) { (it + 1).toByte() }
+        val watchNonce = ByteArray(16) { (0x80 + it).toByte() }
+        val keys = XiaomiCrypto.deriveSessionKeys(k1, phoneNonce, watchNonce)
+        assertEquals(16, keys.decryptionKey.size)
+        assertEquals(16, keys.encryptionKey.size)
+        assertEquals(4, keys.decryptionNonce.size)
+        assertEquals(4, keys.encryptionNonce.size)
+        assertFalse(keys.decryptionKey.contentEquals(keys.encryptionKey))
+        assertFalse(keys.decryptionNonce.contentEquals(keys.encryptionNonce))
+        // Nonces must be derived from block 2 of HKDF (not zeroed!)
+        assertTrue(keys.decryptionNonce.any { it != 0.toByte() })
+        assertTrue(keys.encryptionNonce.any { it != 0.toByte() })
+
+        // Verify HKDF changes when secret or nonces change
+        val altKeys = XiaomiCrypto.deriveSessionKeys(k1, watchNonce, phoneNonce)
+        assertFalse(keys.encryptionKey.contentEquals(altKeys.encryptionKey))
+
+        // Watch HMAC & AppSign verification
+        val validWatchHmac = XiaomiCrypto.hmacSha256(keys.decryptionKey, watchNonce + phoneNonce)
+        assertTrue(XiaomiCrypto.verifyWatchHmac(keys, watchNonce, phoneNonce, validWatchHmac))
+        val badHmac = validWatchHmac.copyOf().also { it[0] = (it[0].toInt() xor 0xFF).toByte() }
+        assertFalse(XiaomiCrypto.verifyWatchHmac(keys, watchNonce, phoneNonce, badHmac))
+
+        val appSign = XiaomiCrypto.computeAppSign(keys, phoneNonce, watchNonce)
+        assertArrayEquals(XiaomiCrypto.hmacSha256(keys.encryptionKey, phoneNonce + watchNonce), appSign)
+
+        // CompanionDevice AES-CCM encryption round-trip with exact 12-byte nonce
+        val companionProto = byteArrayOf(0x08, 0x01, 0x10, 0x02, 0x22, 0x03, 0x41, 0x42, 0x43)
+        val encComp = XiaomiCrypto.encryptCompanionDevice(keys, companionProto)
+        val expectedNonce = ByteBuffer.allocate(12).order(ByteOrder.LITTLE_ENDIAN)
+            .put(keys.encryptionNonce).putInt(0).putInt(0).array()
+        assertArrayEquals(companionProto, AesCcm.decrypt(keys.encryptionKey, expectedNonce, encComp, tagLengthBytes = 4))
+
+        // AES-128-CTR encryptV2 / decryptV2 round-trip (symmetric key swap)
+        val flipped = keys.copy(decryptionKey = keys.encryptionKey)
+        val ct = XiaomiCrypto.encryptV2(keys, companionProto)
+        assertFalse(ct.contentEquals(companionProto))
+        assertArrayEquals(companionProto, XiaomiCrypto.decryptV2(flipped, ct))
+
+        // Standard RFC / IEEE test vectors for MD5, CRC32, and toHex
+        assertEquals("900150983cd24fb0d6963f7d28e17f72", XiaomiCrypto.toHex(XiaomiCrypto.md5("abc".toByteArray())))
+        assertEquals("0011...", XiaomiCrypto.toHex(byteArrayOf(0x00, 0x11, 0x22, 0x33), limit = 2))
+        assertEquals("00112233", XiaomiCrypto.toHex(byteArrayOf(0x00, 0x11, 0x22, 0x33), limit = 4))
+        assertEquals(0xCBF43926.toInt(), XiaomiCrypto.crc32("123456789".toByteArray(Charsets.US_ASCII)))
+    }
+
+    // =========================================================================
+    // 3. XiaomiPacketV2 — ACK/NACK/SessionConfig/Plaintext/BadCRC/Resync/Reset
+    // =========================================================================
+
+    @Test
+    fun packetV2HandlesAllFrameTypesBadCrcResyncAndReset() {
+        val decoder = XiaomiPacketV2.StreamDecoder()
+
+        // 1. SessionStartRequest encodes TLVs: opCode=1, maxPacketSize=64512, txWin=32
+        val sessFrame = XiaomiPacketV2.encodeSessionStartRequest(seq = 5)
+        val ackFrame = XiaomiPacketV2.encodeAck(seq = 9)
+        val nackFrame = XiaomiPacketV2.encodeFrame(XiaomiPacketV2.TYPE_NACK, seq = 11, payload = ByteArray(0))
+        val plainDataFrame = XiaomiPacketV2.encodeDataPacket(
+            seq = 12,
+            channel = XiaomiPacketV2.CHANNEL_DATA,
+            encrypted = false,
+            payload = byteArrayOf(1, 2, 3, 4),
+            keys = null,
+        )
+
+        // Single-byte 0xA5 false preamble followed by non-0xA5 junk must resync cleanly!
+        val falsePreamble = byteArrayOf(0xA5.toByte(), 0x11, 0x22)
+        // Corrupted CRC frame must be dropped without losing the next valid frame!
+        val badCrcFrame = XiaomiPacketV2.encodeAck(seq = 77).also { it[6] = (it[6].toInt() xor 0xFF).toByte() }
+        // Malformed empty SessionConfig, 1-byte Data, and unknown packet type must be ignored cleanly
+        val emptySess = XiaomiPacketV2.encodeFrame(XiaomiPacketV2.TYPE_SESSION_CONFIG, seq = 1, payload = ByteArray(0))
+        val shortData = XiaomiPacketV2.encodeFrame(XiaomiPacketV2.TYPE_DATA, seq = 2, payload = byteArrayOf(0x01))
+        val unknownType = XiaomiPacketV2.encodeFrame(9, seq = 3, payload = byteArrayOf(0x01, 0x02))
+
+        val combined = falsePreamble + sessFrame + badCrcFrame + ackFrame + nackFrame +
+            emptySess + shortData + unknownType + plainDataFrame
+        val decoded = decoder.appendAndDrain(combined)
+
+        assertEquals(4, decoded.size)
+        val sess = decoded[0] as XiaomiPacketV2.Packet.SessionConfig
+        assertEquals(5, sess.seq)
+        assertEquals(XiaomiPacketV2.SESSION_OPCODE_START_REQ, sess.opCode)
+        assertEquals(64512, sess.maxPacketSize)
+        assertEquals(32, sess.txWin)
+
+        val ack = decoded[1] as XiaomiPacketV2.Packet.Ack
+        assertEquals(9, ack.seq)
+
+        val nack = decoded[2] as XiaomiPacketV2.Packet.Nack
+        assertEquals(11, nack.seq)
+
+        val data = decoded[3] as XiaomiPacketV2.Packet.Data
+        assertEquals(12, data.seq)
+        assertEquals(XiaomiPacketV2.CHANNEL_DATA, data.channel)
+        assertEquals(XiaomiPacketV2.DATA_OPCODE_PLAINTEXT, data.opCode)
+        assertArrayEquals(byteArrayOf(1, 2, 3, 4), data.decryptedPayload(null))
+
+        // Encrypted packet without session keys must throw
+        assertThrowsIllegalArgument {
+            XiaomiPacketV2.encodeDataPacket(1, 1, encrypted = true, payload = byteArrayOf(1), keys = null)
+        }
+        val encPkt = XiaomiPacketV2.Packet.Data(1, 1, XiaomiPacketV2.DATA_OPCODE_ENCRYPTED, byteArrayOf(1, 2))
+        assertThrowsIllegalArgument { encPkt.decryptedPayload(null) }
+
+        // Truncated TLV inside SessionConfig stops cleanly without throwing
+        val truncTlv = XiaomiPacketV2.encodeFrame(
+            XiaomiPacketV2.TYPE_SESSION_CONFIG, 4,
+            byteArrayOf(0x02, 0x02, 0x05, 0x00, 0x01), // claims 5-byte value, only 1 byte present
+        )
+        val truncList = decoder.appendAndDrain(truncTlv)
+        assertEquals(1, truncList.size)
+        assertNull((truncList[0] as XiaomiPacketV2.Packet.SessionConfig).maxPacketSize)
+
+        // Partial frame buffered then cleared via reset() produces no stale packet
+        assertTrue(decoder.appendAndDrain(ackFrame.copyOfRange(0, 4)).isEmpty())
+        decoder.reset()
+        assertEquals(1, decoder.appendAndDrain(ackFrame).size)
+    }
+
+    // =========================================================================
+    // 4. BleReconnectPolicy — GATT descriptions & state resets
+    // =========================================================================
+
+    @Test
+    fun bleReconnectPolicyDescribesAllGattStatusesAndResetsState() {
+        assertEquals("OK (0)", BleReconnectPolicy.describeGattStatus(0))
+        assertTrue(BleReconnectPolicy.describeGattStatus(8).contains("8"))
+        assertTrue(BleReconnectPolicy.describeGattStatus(19).contains("19"))
+        assertTrue(BleReconnectPolicy.describeGattStatus(22).contains("22"))
+        assertTrue(BleReconnectPolicy.describeGattStatus(34).contains("34"))
+        assertTrue(BleReconnectPolicy.describeGattStatus(62).contains("62"))
+        assertTrue(BleReconnectPolicy.describeGattStatus(133).contains("133"))
+        assertTrue(BleReconnectPolicy.describeGattStatus(257).contains("257"))
+        assertEquals("status=99", BleReconnectPolicy.describeGattStatus(99))
+
+        val policy = BleReconnectPolicy(maxFastRetries = 1)
+        policy.onCompanionDisappeared()
+        assertTrue(policy.bandReportedOutOfRange)
+        policy.onExplicitConnect()
+        assertFalse(policy.bandReportedOutOfRange)
+        assertEquals(0, policy.consecutiveFastFailures)
+
+        // With maxFastRetries=1: first transient drop is ConnectFast, second is ConnectPassive
+        assertEquals(
+            BleReconnectPolicy.Action.ConnectFast(BleReconnectPolicy.FAST_RETRY_1_MS, attempt = 1),
+            policy.decideNextAction(BleReconnectPolicy.DisconnectReason.TRANSIENT_RADIO_DROP, true),
+        )
+        assertEquals(
+            BleReconnectPolicy.Action.ConnectPassive(BleReconnectPolicy.PASSIVE_DELAY_MS),
+            policy.decideNextAction(BleReconnectPolicy.DisconnectReason.TRANSIENT_RADIO_DROP, true),
+        )
+
+        // onAuthenticated clears out-of-range flag too
+        policy.onCompanionDisappeared()
+        policy.onAuthenticated()
+        assertFalse(policy.bandReportedOutOfRange)
+    }
+
+    // =========================================================================
+    // 5. TotpVault — Base32 boundaries, otpauth:// URI errors, >64B RFC 2104 keys
+    // =========================================================================
+
+    @Test
+    fun totpVaultValidatesBase32BoundariesOtpAuthErrorsAndLongKeys() {
+        // Boundary characters A, Z, a, z, 2, 7 + whitespace/hyphens/padding
+        val decoded = TotpVault.decodeBase32("AZaz-27== \n\r\t")
+        assertEquals(3, decoded.size)
+        assertArrayEquals(byteArrayOf(0x06, 0x41.toByte(), 0x9D.toByte()), decoded)
+
+        // Invalid Base32 chars ('0', '1', '8', '!'), empty, and too-short (1 char = 5 bits < 1 byte)
+        assertThrowsIllegalArgument { TotpVault.decodeBase32("") }
+        assertThrowsIllegalArgument { TotpVault.decodeBase32("   ---===") }
+        assertThrowsIllegalArgument { TotpVault.decodeBase32("A") }
+        assertThrowsIllegalArgument { TotpVault.decodeBase32("JBSWY3DP0") }
+        assertThrowsIllegalArgument { TotpVault.decodeBase32("JBSWY3DP1") }
+        assertThrowsIllegalArgument { TotpVault.decodeBase32("JBSWY3DP8") }
+        assertThrowsIllegalArgument { TotpVault.decodeBase32("JBSWY3DP!") }
+
+        // otpauth:// URI variants (SHA-256, 60s, no issuer param, no colon) & error rejections
+        val accSha256 = TotpVault.parseOtpAuthUri(
+            "otpauth://totp/Azure:leo@sou.cloud?secret=JBSWY3DPEHPK3PXP&algorithm=SHA-256&period=60&digits=6"
+        )
+        assertEquals("Azure", accSha256.issuer)
+        assertEquals("leo@sou.cloud", accSha256.label)
+        assertEquals(TotpVault.ALGO_SHA256, accSha256.algo)
+        assertEquals(60, accSha256.period)
+        assertEquals("Azure", accSha256.displayTitle())
+        assertEquals("leo@sou.cloud", accSha256.displaySubtitle())
+
+        val accNoColon = TotpVault.parseOtpAuthUri("otpauth://totp/OnlyName?secret=JBSWY3DPEHPK3PXP")
+        assertEquals("OnlyName", accNoColon.issuer)
+        assertEquals("", accNoColon.label)
+        assertEquals("TOTP · 30s", accNoColon.displaySubtitle())
+
+        val blankAcc = TotpVault.Account("1", "", "", "JBSWY3DPEHPK3PXP", TotpVault.ALGO_SHA256, 60)
+        assertEquals("Conta 2FA", blankAcc.displayTitle())
+        assertEquals("SHA-256 · 60s", blankAcc.displaySubtitle())
+
+        assertThrowsIllegalArgument { TotpVault.parseOtpAuthUri("https://example.com") }
+        assertThrowsIllegalArgument { TotpVault.parseOtpAuthUri("otpauth://totp") }
+        assertThrowsIllegalArgument { TotpVault.parseOtpAuthUri("otpauth://hotp/Test?secret=JBSWY3DPEHPK3PXP") }
+        assertThrowsIllegalArgument { TotpVault.parseOtpAuthUri("otpauth://totp/Test") }
+        assertThrowsIllegalArgument { TotpVault.parseOtpAuthUri("otpauth://totp/Test?secret=JBSWY3DPEHPK3PXP&digits=8") }
+        assertThrowsIllegalArgument { TotpVault.parseOtpAuthUri("otpauth://totp/Test?secret=JBSWY3DPEHPK3PXP&period=45") }
+        assertThrowsIllegalArgument { TotpVault.parseOtpAuthUri("otpauth://totp/Test?secret=JBSWY3DPEHPK3PXP&algorithm=MD5") }
+
+        // RFC 2104: keys > 64 bytes MUST be pre-hashed with SHA-1 (20B) or SHA-256 (32B)
+        val longBase32 = "A".repeat(104) // 104 * 5 / 8 = 65 bytes (> 64)
+        val longSha1 = TotpVault.Account("l1", "L1", "", longBase32, TotpVault.ALGO_SHA1, 30)
+        val longSha256 = TotpVault.Account("l2", "L2", "", longBase32, TotpVault.ALGO_SHA256, 30)
+        assertArrayEquals(MessageDigest.getInstance("SHA-1").digest(ByteArray(65)), longSha1.normalizedSecretForHmac())
+        assertArrayEquals(MessageDigest.getInstance("SHA-256").digest(ByteArray(65)), longSha256.normalizedSecretForHmac())
+
+        // Exact 64-byte key must NOT be hashed
+        val exact64 = TotpVault.Account("e64", "E", "", "A".repeat(103), TotpVault.ALGO_SHA1, 30) // 64 bytes
+        assertEquals(64, exact64.normalizedSecretForHmac().size)
+
+        // Helpers: remainingSeconds, formatCodeSpaced, looksLikeOtpAuthUri, extractUriFromSharedText, demo
+        assertEquals(30, TotpVault.remainingSeconds(0L, 30))
+        assertEquals(29, TotpVault.remainingSeconds(1L, 30))
+        assertEquals(1, TotpVault.remainingSeconds(29L, 30))
+        assertEquals(30, TotpVault.remainingSeconds(30L, 30))
+        assertEquals(60, TotpVault.remainingSeconds(0L, 60))
+        assertEquals(30, TotpVault.remainingSeconds(0L, 5)) // invalid period defaults to 30
+        assertEquals("123 456", TotpVault.formatCodeSpaced("123456"))
+        assertEquals("12345", TotpVault.formatCodeSpaced("12345"))
+        assertTrue(TotpVault.looksLikeOtpAuthUri("  OTPAUTH://totp/x?secret=JBSWY3DP "))
+        assertFalse(TotpVault.looksLikeOtpAuthUri("https://google.com"))
+        assertEquals(
+            "otpauth://totp/A?secret=JBSWY3DP",
+            TotpVault.extractUriFromSharedText("Use: otpauth://totp/A?secret=JBSWY3DP agora"),
+        )
+        assertEquals(
+            "otpauth://totp/A?secret=JBSWY3DP",
+            TotpVault.extractUriFromSharedText("otpauth://totp/A?secret=JBSWY3DP"),
+        )
+        assertNull(TotpVault.extractUriFromSharedText("sem uri aqui"))
+        assertEquals("287082", TotpVault.generateCode(TotpVault.createDemoAccount().decodedSecret(), 59L, 30, 0))
+    }
+
+    // =========================================================================
+    // 6. NotificationSchedule, NotificationKeywords & XiaomiEmojiMapper
+    // =========================================================================
+
+    @Test
+    fun notificationScheduleBoundariesClampingAndFormatting() {
+        // Equal start == end -> always allowed
+        assertTrue(NotificationSchedule.isAllowed(0, 600, 600))
+        assertTrue(NotificationSchedule.isAllowed(1439, 600, 600))
+
+        // Exact daytime boundaries: start inclusive, end exclusive
+        assertFalse(NotificationSchedule.isAllowed(479, 480, 1320))
+        assertTrue(NotificationSchedule.isAllowed(480, 480, 1320))
+        assertTrue(NotificationSchedule.isAllowed(1319, 480, 1320))
+        assertFalse(NotificationSchedule.isAllowed(1320, 480, 1320))
+
+        // Exact overnight boundaries (22:00..07:00): 1320 inclusive, 420 exclusive
+        assertFalse(NotificationSchedule.isAllowed(1319, 1320, 420))
+        assertTrue(NotificationSchedule.isAllowed(1320, 1320, 420))
+        assertTrue(NotificationSchedule.isAllowed(0, 1320, 420))
+        assertTrue(NotificationSchedule.isAllowed(419, 1320, 420))
+        assertFalse(NotificationSchedule.isAllowed(420, 1320, 420))
+
+        // Clamping out-of-range values
+        assertTrue(NotificationSchedule.isAllowed(-50, 0, 60))
+        assertTrue(NotificationSchedule.isAllowed(9999, 1400, 10))
+
+        val cal = GregorianCalendar().apply {
+            set(Calendar.HOUR_OF_DAY, 10)
+            set(Calendar.MINUTE, 15)
+        }
+        assertTrue(NotificationSchedule.isAllowedNow(8 * 60, 18 * 60, cal))
+        assertFalse(NotificationSchedule.isAllowedNow(11 * 60, 18 * 60, cal))
+
+        assertEquals("00:00", NotificationSchedule.formatMinutes(-10))
+        assertEquals("09:05", NotificationSchedule.formatMinutes(9 * 60 + 5))
+        assertEquals("23:59", NotificationSchedule.formatMinutes(5000))
+    }
+
+    @Test
+    fun notificationKeywordsNormalizationParsingDeduplicationAndSorting() {
+        assertEquals("", NotificationKeywords.normalize(""))
+        assertEquals("promocao acao", NotificationKeywords.normalize("  PrOmOçÃo Ação  "))
+
+        val parsed = NotificationKeywords.parseRawKeywords("Promoção, promocao;  \n  Grupo Família ,  , iFood")
+        assertEquals(listOf("Promoção", "Grupo Família", "iFood"), parsed)
+
+        val norm = NotificationKeywords.prepareNormalized(listOf("  ", "Água", "agua", "Café"))
+        assertEquals(listOf("agua", "cafe"), norm)
+
+        assertFalse(NotificationKeywords.isBlocked("Promoção", "Texto", "App", emptyList()))
+        assertFalse(NotificationKeywords.isBlocked("", "", "", norm))
+        assertTrue(NotificationKeywords.isBlocked("", "", "Café Express", norm))
+        assertFalse(NotificationKeywords.isBlocked("Oi", "Tudo bem", "WhatsApp", norm))
+
+        assertEquals(
+            listOf("Alpha", "beta", "Zeta"),
+            NotificationKeywords.sortForDisplay(listOf("  Zeta ", "", "beta", "Alpha")),
+        )
+    }
+
+    @Test
+    fun emojiMapperHandlesEmptyAsciiBoundaryNonAsciiAndVariants() {
+        assertEquals("", XiaomiEmojiMapper.convert(""))
+        // 0x7F is highest ASCII byte -> fast-path unchanged
+        assertEquals("Hello~\u007F", XiaomiEmojiMapper.convert("Hello~\u007F"))
+        // 0x80+ non-ASCII text with no emoji passes through intact
+        assertEquals("Ação Café \u0080", XiaomiEmojiMapper.convert("Ação Café \u0080"))
+        // Both VS16 ❤️ and plain ❤ map to U+A04D
+        assertEquals("\uA04D \uA04D \uA005 \uA005", XiaomiEmojiMapper.convert("\u2764\uFE0F \u2764 \u263A\uFE0F \u263A"))
+    }
+
+    // =========================================================================
+    // 7. N69Watchface — size guards, V2/UNKNOWN formats, patch edge cases
+    // =========================================================================
+
+    @Test
+    fun n69WatchfaceHandlesAllFormatsBoundarySizesAndPatching() {
+        assertThrowsIllegalArgument { N69Watchface.parse("too_small.bin", ByteArray(0x7F)) }
+
+        // Exact 0x80 bytes UNKNOWN format
+        val unknownBuf = ByteArray(0x80) { 0x11 }
+        val unk = N69Watchface.parse("mystery.bin", unknownBuf)
+        assertEquals(N69Watchface.Format.UNKNOWN, unk.format)
+        assertEquals(0L, unk.faceId)
+        assertEquals("mystery.bin", unk.embeddedName)
+        assertArrayEquals(unknownBuf, unk.withPatchedIdentity(123L, "Ignored"))
+
+        // V2_5AA53412 format with numeric ID and non-numeric fallback
+        val v2Buf = ByteArray(0x80)
+        v2Buf[0] = 0x5A; v2Buf[1] = 0xA5.toByte(); v2Buf[2] = 0x34; v2Buf[3] = 0x12
+        "987654".toByteArray().copyInto(v2Buf, 0x28)
+        val v2 = N69Watchface.parse("v2.bin", v2Buf)
+        assertEquals(N69Watchface.Format.V2_5AA53412, v2.format)
+        assertEquals(987654L, v2.faceId)
+
+        val v2BadId = v2Buf.copyOf()
+        "notnum\u0000".toByteArray().copyInto(v2BadId, 0x28)
+        assertEquals(0L, N69Watchface.parse("v2bad.bin", v2BadId).faceId)
+
+        // N69 patch with null/blank name keeps original embedded name; >47-byte name truncates cleanly
+        val n69Buf = ByteArray(0x80)
+        n69Buf[0] = 0xCD.toByte(); n69Buf[1] = 0xAB.toByte(); n69Buf[2] = 0x34; n69Buf[3] = 0x12
+        "Original".toByteArray().copyInto(n69Buf, N69Watchface.NAME_OFFSET)
+        val wf = N69Watchface.parse("orig.bin", n69Buf)
+        val patchedIdOnly = N69Watchface.parse("p.bin", wf.withPatchedIdentity(42L, null))
+        assertEquals(42L, patchedIdOnly.faceId)
+        assertEquals("Original", patchedIdOnly.embeddedName)
+
+        val longName = "X".repeat(60)
+        val patchedLong = N69Watchface.parse("l.bin", wf.withPatchedIdentity(99L, longName))
+        assertEquals(47, patchedLong.embeddedName.length)
+        assertEquals("X".repeat(47), patchedLong.embeddedName)
+    }
+
+    // =========================================================================
+    // 8. GoogleMapsNavigationParser — units, maneuvers, geometry & throttle edges
+    // =========================================================================
+
+    @Test
+    fun googleMapsParserCoversAllUnitsManeuversGeometryAndThrottleBoundaries() {
+        // Distance unit conversions
+        assertEquals(1250, GoogleMapsNavigationParser.parseDistanceMeters("1,25 km"))
+        assertEquals(350, GoogleMapsNavigationParser.parseDistanceMeters("350 m"))
+        assertEquals(1609, GoogleMapsNavigationParser.parseDistanceMeters("1 mi"))
+        assertEquals(91, GoogleMapsNavigationParser.parseDistanceMeters("100 yd"))
+        assertEquals(30, GoogleMapsNavigationParser.parseDistanceMeters("100 ft"))
+        assertNull(GoogleMapsNavigationParser.parseDistanceMeters("Av. Paulista"))
+
+        // Text maneuver detection across PT-BR & EN
+        assertEquals(GoogleMapsNavigationParser.Maneuver.FINISH, GoogleMapsNavigationParser.detectManeuverFromText("Chegou ao destino"))
+        assertEquals(GoogleMapsNavigationParser.Maneuver.ROUNDABOUT, GoogleMapsNavigationParser.detectManeuverFromText("Na rotatória pegue a 2ª saída"))
+        assertEquals(GoogleMapsNavigationParser.Maneuver.UTURN, GoogleMapsNavigationParser.detectManeuverFromText("Faça o retorno à frente"))
+        assertEquals(GoogleMapsNavigationParser.Maneuver.SLIGHT_LEFT, GoogleMapsNavigationParser.detectManeuverFromText("Mantenha-se à esquerda"))
+        assertEquals(GoogleMapsNavigationParser.Maneuver.SLIGHT_RIGHT, GoogleMapsNavigationParser.detectManeuverFromText("Keep right onto ramp"))
+        assertEquals(GoogleMapsNavigationParser.Maneuver.LEFT, GoogleMapsNavigationParser.detectManeuverFromText("Turn left"))
+        assertEquals(GoogleMapsNavigationParser.Maneuver.RIGHT, GoogleMapsNavigationParser.detectManeuverFromText("Vire à direita"))
+        assertEquals(GoogleMapsNavigationParser.Maneuver.MERGE, GoogleMapsNavigationParser.detectManeuverFromText("Pegue a saída 12"))
+        assertEquals(GoogleMapsNavigationParser.Maneuver.STRAIGHT, GoogleMapsNavigationParser.detectManeuverFromText("Siga em frente"))
+        assertEquals(GoogleMapsNavigationParser.Maneuver.UNKNOWN, GoogleMapsNavigationParser.detectManeuverFromText("Av. Paralela"))
+
+        // Reject blank, transient noise, and non-navigation promo notifications
+        assertNull(GoogleMapsNavigationParser.parse(GoogleMapsNavigationParser.RawInput("", "")))
+        assertNull(GoogleMapsNavigationParser.parse(GoogleMapsNavigationParser.RawInput("Recalculando rota...", "", isOngoing = true)))
+        assertNull(GoogleMapsNavigationParser.parse(GoogleMapsNavigationParser.RawInput("Avalie este lugar", "Restaurante X", isOngoing = false)))
+
+        // Swapped title/text (distance in text, street in title) + nav category
+        val swapped = GoogleMapsNavigationParser.parse(
+            GoogleMapsNavigationParser.RawInput(
+                title = "Rua Augusta",
+                text = "200 m",
+                subText = "12 min · 4,2 km · 18:10",
+                isNavCategory = true,
+            )
+        )!!
+        assertEquals(200, swapped.distanceMeters)
+        assertEquals("Rua Augusta", swapped.instruction)
+        assertTrue(swapped.watchTitle().contains("200 m"))
+
+        // Geometric 32x32 icon fallback (LEFT, RIGHT, STRAIGHT, invalid size, sparse/dense rejection)
+        assertEquals(GoogleMapsNavigationParser.Maneuver.UNKNOWN, GoogleMapsNavigationParser.classifyIconMask32(IntArray(16)))
+        assertEquals(GoogleMapsNavigationParser.Maneuver.UNKNOWN, GoogleMapsNavigationParser.classifyIconMask32(IntArray(32))) // 0 bits
+        assertEquals(GoogleMapsNavigationParser.Maneuver.UNKNOWN, GoogleMapsNavigationParser.classifyIconMask32(IntArray(32) { -1 })) // 1024 bits
+
+        val straightMask = IntArray(32) { 0x0003C000 } // centered 4px vertical shaft (128 bits)
+        assertEquals(GoogleMapsNavigationParser.Maneuver.STRAIGHT, GoogleMapsNavigationParser.classifyIconMask32(straightMask))
+
+        val leftMask = IntArray(32) { y -> if (y < 16) 0x3FC00000 else 0x0003C000 } // top shifted left
+        assertEquals(GoogleMapsNavigationParser.Maneuver.LEFT, GoogleMapsNavigationParser.classifyIconMask32(leftMask))
+
+        val rightMask = IntArray(32) { y -> if (y < 16) 0x000003FC else 0x0003C000 } // top shifted right
+        assertEquals(GoogleMapsNavigationParser.Maneuver.RIGHT, GoogleMapsNavigationParser.classifyIconMask32(rightMask))
+
+        // AlertThrottle exact bucket boundaries & cooldowns
+        assertEquals(3, GoogleMapsNavigationParser.AlertThrottle.distanceBucket(null))
+        assertEquals(0, GoogleMapsNavigationParser.AlertThrottle.distanceBucket(50))
+        assertEquals(1, GoogleMapsNavigationParser.AlertThrottle.distanceBucket(51))
+        assertEquals(1, GoogleMapsNavigationParser.AlertThrottle.distanceBucket(200))
+        assertEquals(2, GoogleMapsNavigationParser.AlertThrottle.distanceBucket(201))
+        assertEquals(2, GoogleMapsNavigationParser.AlertThrottle.distanceBucket(500))
+        assertEquals(3, GoogleMapsNavigationParser.AlertThrottle.distanceBucket(501))
+
+        val throttle = GoogleMapsNavigationParser.AlertThrottle(sameTurnCooldownMs = 6_000L, newTurnCooldownMs = 1_500L)
+        val tFar = GoogleMapsNavigationParser.ParsedTurn(GoogleMapsNavigationParser.Maneuver.RIGHT, "800 m", 800, "Av A", "", "RIGHT|av a")
+        val tMid = tFar.copy(distanceLabel = "400 m", distanceMeters = 400)
+        val tNew = GoogleMapsNavigationParser.ParsedTurn(GoogleMapsNavigationParser.Maneuver.LEFT, "150 m", 150, "Rua B", "", "LEFT|rua b")
+
+        assertTrue(throttle.shouldAlert(tFar, 10_000L))
+        // New turn within 1.5s debounce -> suppressed; at exact 1500ms -> allowed
+        assertFalse(throttle.shouldAlert(tNew, 11_499L))
+        assertTrue(throttle.shouldAlert(tNew, 11_500L))
+        // Same turn closer bucket within 6s cooldown -> suppressed; at exact 6000ms -> allowed
+        val tNewClose = tNew.copy(distanceLabel = "40 m", distanceMeters = 40)
+        assertFalse(throttle.shouldAlert(tNewClose, 17_499L))
+        assertTrue(throttle.shouldAlert(tNewClose, 17_500L))
+        // Reset allows immediate re-alert on same turn
+        throttle.reset()
+        assertTrue(throttle.shouldAlert(tMid, 17_501L))
+        assertNotEquals(tFar.stepKey, tNew.stepKey)
+    }
+}
