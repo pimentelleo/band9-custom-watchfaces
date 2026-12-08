@@ -45,6 +45,8 @@ object ConfigBackup {
         val calendarSlot2Minutes: Int = 18 * 60,
         val dailyStepsGoal: Int = 8000,
         val dndSyncEnabled: Boolean = false,
+        val mapsNavigationEnabled: Boolean = false,
+        val mapsNavOnlyScreenOff: Boolean = false,
         val studioFavorites: List<StudioFavorite> = emptyList(),
     )
 
@@ -70,6 +72,8 @@ object ConfigBackup {
         calendarSlot2Minutes = prefs.calendarSlot2Minutes,
         dailyStepsGoal = prefs.dailyStepsGoal,
         dndSyncEnabled = prefs.dndSyncEnabled,
+        mapsNavigationEnabled = prefs.mapsNavigationEnabled,
+        mapsNavOnlyScreenOff = prefs.mapsNavOnlyScreenOff,
         studioFavorites = decodeFavorites(prefs.studioFavoritesRaw),
     )
 
@@ -95,6 +99,8 @@ object ConfigBackup {
         prefs.calendarSlot2Minutes = snapshot.calendarSlot2Minutes
         prefs.dailyStepsGoal = snapshot.dailyStepsGoal
         prefs.dndSyncEnabled = snapshot.dndSyncEnabled
+        prefs.mapsNavigationEnabled = snapshot.mapsNavigationEnabled
+        prefs.mapsNavOnlyScreenOff = snapshot.mapsNavOnlyScreenOff
         prefs.studioFavoritesRaw = encodeFavorites(snapshot.studioFavorites)
     }
 
@@ -183,6 +189,8 @@ object ConfigBackup {
         appendLine("  \"calendarSlot2Minutes\": ${s.calendarSlot2Minutes},")
         appendLine("  \"dailyStepsGoal\": ${s.dailyStepsGoal},")
         appendLine("  \"dndSyncEnabled\": ${s.dndSyncEnabled},")
+        appendLine("  \"mapsNavigationEnabled\": ${s.mapsNavigationEnabled},")
+        appendLine("  \"mapsNavOnlyScreenOff\": ${s.mapsNavOnlyScreenOff},")
         appendLine("  \"studioFavorites\": ${encodeFavorites(s.studioFavorites)}")
         append("}")
     }
@@ -245,6 +253,8 @@ object ConfigBackup {
             calendarSlot2Minutes = int("calendarSlot2Minutes", 18 * 60).coerceIn(0, 1439),
             dailyStepsGoal = int("dailyStepsGoal", 8000).coerceIn(1000, 50000),
             dndSyncEnabled = bool("dndSyncEnabled", false),
+            mapsNavigationEnabled = bool("mapsNavigationEnabled", false),
+            mapsNavOnlyScreenOff = bool("mapsNavOnlyScreenOff", false),
             studioFavorites = favs,
         )
     }

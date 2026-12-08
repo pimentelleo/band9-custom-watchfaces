@@ -4,9 +4,13 @@ import android.app.Notification
 import android.content.ComponentName
 import android.content.Context
 import android.content.SharedPreferences
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.Icon
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import com.pimentel.band9uploader.features.GoogleMapsNavigationParser
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -34,6 +38,9 @@ class Band9NotificationListener : NotificationListenerService() {
     private val uidToKey = ConcurrentHashMap<Int, String>()
     private val appLabelCache = ConcurrentHashMap<String, String>()
     private val trackedKeyOrder = ArrayDeque<String>()
+    private val mapsNavThrottle = GoogleMapsNavigationParser.AlertThrottle()
+    @Volatile
+    private var activeMapsNavKey: String? = null
 
     private var sharedPrefs: SharedPreferences? = null
     @Volatile
@@ -50,6 +57,10 @@ class Band9NotificationListener : NotificationListenerService() {
     private var cachedAllowedPackages: Set<String> = emptySet()
     @Volatile
     private var cachedBlockedKeywords: List<String> = emptyList()
+    @Volatile
+    private var cachedMapsNavEnabled: Boolean = false
+    @Volatile
+    private var cachedMapsNavOnlyScreenOff: Boolean = false
 
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { sp, _ ->
         reloadCachedPrefs(sp)
@@ -65,6 +76,12 @@ class Band9NotificationListener : NotificationListenerService() {
         cachedBlockedKeywords = com.pimentel.band9uploader.features.NotificationKeywords.prepareNormalized(
             sp.getStringSet("notif_blocked_keywords", emptySet()) ?: emptySet()
         )
+        cachedMapsNavEnabled = sp.getBoolean("feat_maps_nav", false)
+        cachedMapsNavOnlyScreenOff = sp.getBoolean("maps_nav_screen_off", false)
+        if (!cachedMapsNavEnabled) {
+            mapsNavThrottle.reset()
+            activeMapsNavKey = null
+        }
     }
 
     override fun onListenerConnected() {
@@ -102,9 +119,19 @@ class Band9NotificationListener : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
-        // Fast-path short-circuit: zero work when band isn't connected or notifications are off
+        // Fast-path short-circuit: zero work when band isn't connected
         val svc = Band9CompanionService.instance ?: return
-        if (!svc.bleClient.isAuthenticated || !cachedEnabled) return
+        if (!svc.bleClient.isAuthenticated) return
+        sbn ?: return
+        val pkg = sbn.packageName ?: return
+        if (pkg == packageName) return
+
+        // Google Maps turn-by-turn navigation bridge (handles ongoing nav cards independently of normal app filters)
+        if (pkg == GoogleMapsNavigationParser.GOOGLE_MAPS_PACKAGE && cachedMapsNavEnabled) {
+            if (handleGoogleMapsNavigation(svc, sbn)) return
+        }
+
+        if (!cachedEnabled) return
         if (cachedOnlyWhenScreenOff) {
             val pm = getSystemService(android.os.PowerManager::class.java)
             if (pm?.isInteractive == true) return
@@ -112,9 +139,6 @@ class Band9NotificationListener : NotificationListenerService() {
         if (cachedScheduleEnabled && !com.pimentel.band9uploader.features.NotificationSchedule.isAllowedNow(cachedStartMinutes, cachedEndMinutes)) {
             return
         }
-        sbn ?: return
-        val pkg = sbn.packageName ?: return
-        if (pkg == packageName) return
         if (!cachedAllowedPackages.contains(pkg)) return
 
         val notif = sbn.notification ?: return
@@ -172,9 +196,97 @@ class Band9NotificationListener : NotificationListenerService() {
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
         sbn ?: return
+        if (sbn.packageName == GoogleMapsNavigationParser.GOOGLE_MAPS_PACKAGE &&
+            activeMapsNavKey != null &&
+            (sbn.key == activeMapsNavKey || (sbn.notification.flags and Notification.FLAG_ONGOING_EVENT) != 0)
+        ) {
+            activeMapsNavKey = null
+            mapsNavThrottle.reset()
+            Band9CompanionService.instance?.dismissNavigationOnWatch()
+            return
+        }
         val uid = keyToUid.remove(sbn.key) ?: return
         uidToKey.remove(uid)
         Band9CompanionService.instance?.dismissNotificationOnWatch(uid, sbn.packageName, sbn.key)
+    }
+
+    private fun handleGoogleMapsNavigation(svc: Band9CompanionService, sbn: StatusBarNotification): Boolean {
+        val notif = sbn.notification ?: return false
+        val flags = notif.flags
+        if ((flags and Notification.FLAG_GROUP_SUMMARY) != 0) return false
+        val extras = notif.extras ?: return false
+
+        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
+        val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
+        val bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString().orEmpty()
+        val subText = extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString().orEmpty()
+        val isOngoing = (flags and Notification.FLAG_ONGOING_EVENT) != 0
+        val isLocalOnly = (flags and Notification.FLAG_LOCAL_ONLY) != 0
+        val isNavCategory = notif.category == Notification.CATEGORY_NAVIGATION
+
+        // Only decode 32x32 maneuver icon bitmap if text didn't already name the turn direction
+        val textHit = GoogleMapsNavigationParser.detectManeuverFromText("$title $text $bigText")
+        val iconMask = if (textHit == GoogleMapsNavigationParser.Maneuver.UNKNOWN && (isOngoing || isNavCategory || subText.contains('·'))) {
+            extractIconMask32(notif.getLargeIcon())
+        } else {
+            null
+        }
+
+        val parsed = GoogleMapsNavigationParser.parse(
+            GoogleMapsNavigationParser.RawInput(
+                title = title,
+                text = text,
+                bigText = bigText,
+                subText = subText,
+                isOngoing = isOngoing,
+                isLocalOnly = isLocalOnly,
+                isNavCategory = isNavCategory,
+                iconMask32 = iconMask,
+            )
+        ) ?: return false
+
+        // Genuine turn-by-turn navigation notification handled — never fall through to normal notification path
+        activeMapsNavKey = sbn.key
+        if (cachedMapsNavOnlyScreenOff) {
+            val pm = getSystemService(android.os.PowerManager::class.java)
+            if (pm?.isInteractive == true) return true
+        }
+        val now = System.currentTimeMillis()
+        if (!mapsNavThrottle.shouldAlert(parsed, now)) return true
+
+        svc.forwardNavigationAlert(
+            title = parsed.watchTitle(),
+            body = parsed.watchBody(),
+            whenMs = sbn.postTime.takeIf { it > 0 } ?: now,
+        )
+        return true
+    }
+
+    private fun extractIconMask32(icon: Icon?): IntArray? {
+        if (icon == null) return null
+        return try {
+            val drawable = icon.loadDrawable(this) ?: return null
+            val bmp = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
+            val c = Canvas(bmp)
+            drawable.setBounds(0, 0, 32, 32)
+            drawable.draw(c)
+            val px = IntArray(32 * 32)
+            bmp.getPixels(px, 0, 32, 0, 0, 32, 32)
+            bmp.recycle()
+            val mask = IntArray(32)
+            for (y in 0 until 32) {
+                var row = 0
+                val off = y * 32
+                for (x in 0 until 32) {
+                    val bit = if (((px[off + x] ushr 24) and 0xFF) >= 128) 1 else 0
+                    row = (row shl 1) or bit
+                }
+                mask[y] = row
+            }
+            mask
+        } catch (_: Exception) {
+            null
+        }
     }
 
     fun dismissOnPhone(uids: List<Int>, keys: List<String>) {

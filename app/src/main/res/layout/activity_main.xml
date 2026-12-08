@@ -582,6 +582,51 @@
                             android:layout_height="wrap_content"
                             android:text="Alertas de chamadas e rejeição"
                             android:textColor="@color/text_primary" />
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:layout_marginTop="8dp"
+                            android:layout_marginBottom="4dp"
+                            android:background="@color/stroke_subtle" />
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/swEnableMapsNav"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="Navegação Google Maps (curva a curva)"
+                            android:textColor="@color/text_primary" />
+
+                        <LinearLayout
+                            android:id="@+id/boxMapsNavOptions"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:visibility="gone">
+
+                            <com.google.android.material.materialswitch.MaterialSwitch
+                                android:id="@+id/swMapsNavScreenOff"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="Somente com tela do celular apagada"
+                                android:textColor="@color/text_secondary" />
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="Vibra apenas ao trocar de rua ou ao cruzar 500 m, 200 m e 50 m (0% GPS extra). Substitui o aviso anterior e limpa ao encerrar a rota."
+                                android:textColor="@color/text_muted"
+                                android:textSize="11.5sp" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnTestMapsNav"
+                                style="@style/Widget.Band9.Button.Outlined"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="6dp"
+                                android:text="Testar alerta de curva" />
+                        </LinearLayout>
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 

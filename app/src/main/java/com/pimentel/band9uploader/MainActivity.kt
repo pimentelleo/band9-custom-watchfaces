@@ -98,6 +98,10 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
     private lateinit var btnTestNotif: MaterialButton
     private lateinit var swEnableMusic: MaterialSwitch
     private lateinit var swEnableCalls: MaterialSwitch
+    private lateinit var swEnableMapsNav: MaterialSwitch
+    private lateinit var boxMapsNavOptions: View
+    private lateinit var swMapsNavScreenOff: MaterialSwitch
+    private lateinit var btnTestMapsNav: MaterialButton
     private lateinit var swEnableWeather: MaterialSwitch
     private lateinit var swWeatherAutoLocation: MaterialSwitch
     private lateinit var etWeatherCity: TextInputEditText
@@ -358,6 +362,10 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         btnTestNotif = findViewById(R.id.btnTestNotif)
         swEnableMusic = findViewById(R.id.swEnableMusic)
         swEnableCalls = findViewById(R.id.swEnableCalls)
+        swEnableMapsNav = findViewById(R.id.swEnableMapsNav)
+        boxMapsNavOptions = findViewById(R.id.boxMapsNavOptions)
+        swMapsNavScreenOff = findViewById(R.id.swMapsNavScreenOff)
+        btnTestMapsNav = findViewById(R.id.btnTestMapsNav)
         swEnableWeather = findViewById(R.id.swEnableWeather)
         swWeatherAutoLocation = findViewById(R.id.swWeatherAutoLocation)
         etWeatherCity = findViewById(R.id.etWeatherCity)
@@ -452,6 +460,9 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         swNotifSchedule.isChecked = prefs.notifScheduleEnabled
         swEnableCalls.isChecked = prefs.callsEnabled
         swEnableMusic.isChecked = prefs.musicEnabled
+        swEnableMapsNav.isChecked = prefs.mapsNavigationEnabled
+        swMapsNavScreenOff.isChecked = prefs.mapsNavOnlyScreenOff
+        boxMapsNavOptions.visibility = if (prefs.mapsNavigationEnabled) View.VISIBLE else View.GONE
         swEnableWeather.isChecked = prefs.weatherEnabled
         swWeatherAutoLocation.isChecked = prefs.weatherAutoLocation
         if (etWeatherCity.text.isNullOrBlank()) etWeatherCity.setText(prefs.weatherCity)
@@ -510,6 +521,34 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         swEnableMusic.setOnCheckedChangeListener { _, checked ->
             prefs.musicEnabled = checked
             service?.refreshPermissionsDependentBridges()
+        }
+        swEnableMapsNav.setOnCheckedChangeListener { _, checked ->
+            prefs.mapsNavigationEnabled = checked
+            boxMapsNavOptions.visibility = if (checked) View.VISIBLE else View.GONE
+            if (checked && !Band9NotificationListener.isEnabled(this)) {
+                toast("Libere 'Acesso às notificações' na aba Config para receber curvas do Google Maps.")
+            } else if (!checked) {
+                service?.dismissNavigationOnWatch()
+            }
+        }
+        swMapsNavScreenOff.setOnCheckedChangeListener { _, checked ->
+            prefs.mapsNavOnlyScreenOff = checked
+        }
+        btnTestMapsNav.setOnClickListener {
+            val svc = service ?: return@setOnClickListener
+            if (!svc.bleClient.isAuthenticated) {
+                toast("Conecte na Band 9 Active primeiro.")
+                return@setOnClickListener
+            }
+            val wasOff = !prefs.mapsNavigationEnabled
+            if (wasOff) prefs.mapsNavigationEnabled = true
+            svc.forwardNavigationAlert(
+                title = "👉 200 m · Vire à direita",
+                body = "Av. Paulista\n12 min · 4,2 km · 14:35",
+                whenMs = System.currentTimeMillis(),
+            )
+            if (wasOff) prefs.mapsNavigationEnabled = false
+            toast("Alerta de navegação enviado para a Band 9 Active ✓")
         }
         swEnableWeather.setOnCheckedChangeListener { _, checked -> prefs.weatherEnabled = checked }
         swWeatherAutoLocation.setOnCheckedChangeListener { _, checked ->

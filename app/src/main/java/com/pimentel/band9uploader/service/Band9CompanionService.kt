@@ -564,6 +564,46 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
         bleClient.dismissNotification(uid, packageName, key)
     }
 
+    @Volatile
+    private var activeNavWatchUid: Int? = null
+    private var nextNavWatchUid: Int = 700_000
+
+    /**
+     * Sends a Google Maps turn-by-turn alert to the Band 9 Active, automatically dismissing the
+     * previous turn card first so the band's notification shade never fills up during a trip.
+     */
+    fun forwardNavigationAlert(title: String, body: String, whenMs: Long) {
+        if (!prefs.mapsNavigationEnabled || !bleClient.isAuthenticated) return
+        val pkg = com.pimentel.band9uploader.features.GoogleMapsNavigationParser.GOOGLE_MAPS_PACKAGE
+        val prev = activeNavWatchUid
+        if (prev != null) {
+            bleClient.dismissNotification(prev, pkg, "gmaps_nav_$prev")
+        }
+        val uid = nextNavWatchUid++
+        if (nextNavWatchUid > 799_999) nextNavWatchUid = 700_000
+        activeNavWatchUid = uid
+        bleClient.sendNotification(
+            uid = uid,
+            packageName = pkg,
+            appName = "Google Maps",
+            title = title,
+            text = body,
+            whenMs = whenMs,
+            key = "gmaps_nav_$uid",
+        )
+    }
+
+    fun dismissNavigationOnWatch() {
+        val prev = activeNavWatchUid ?: return
+        activeNavWatchUid = null
+        if (!bleClient.isAuthenticated) return
+        bleClient.dismissNotification(
+            prev,
+            com.pimentel.band9uploader.features.GoogleMapsNavigationParser.GOOGLE_MAPS_PACKAGE,
+            "gmaps_nav_$prev",
+        )
+    }
+
     fun refreshWeatherNow(forceNetwork: Boolean = true) {
         val useAutoLoc = prefs.weatherAutoLocation && CoarseLocationHelper.hasCoarsePermission(this)
         if (!prefs.hasWeatherCity() && !useAutoLoc) {
@@ -650,6 +690,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
         } else if (state == Band9BleClient.State.DISCONNECTED || state == Band9BleClient.State.WAITING_RECONNECT) {
             uploadInProgress = false
             lastNotifiedUploadBucket = -1
+            activeNavWatchUid = null
         }
         updateStatusNotification()
         notifyUiState()

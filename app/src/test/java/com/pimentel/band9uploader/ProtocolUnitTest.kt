@@ -1,5 +1,6 @@
 package com.pimentel.band9uploader
 
+import com.pimentel.band9uploader.features.GoogleMapsNavigationParser
 import com.pimentel.band9uploader.n69.N69Watchface
 import com.pimentel.band9uploader.protocol.AesCcm
 import com.pimentel.band9uploader.protocol.XiaomiCrypto
@@ -7,6 +8,9 @@ import com.pimentel.band9uploader.protocol.XiaomiPacketV2
 import com.pimentel.band9uploader.protocol.XiaomiProto
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.nio.ByteBuffer
@@ -606,5 +610,101 @@ class ProtocolUnitTest {
                 assertTrue("Category ${cat.name} must match >=1 theme", themes.any { it.matchesCategory(cat) })
             }
         }
+    }
+
+    @Test
+    fun googleMapsNavigationParserExtractsTurnsDirectionsIconsAndThrottlesSpam() {
+        // 1. PT-BR ongoing navigation with explicit direction in text + NBSP route summary
+        val ptTurn = GoogleMapsNavigationParser.parse(
+            GoogleMapsNavigationParser.RawInput(
+                title = "250\u00A0m",
+                text = "Vire à direita na Av. Paulista",
+                subText = "12 min · 4,2\u00A0km · Chegada: 14:35",
+                isOngoing = true,
+                isLocalOnly = true,
+            )
+        )
+        assertNotNull(ptTurn)
+        assertEquals(GoogleMapsNavigationParser.Maneuver.RIGHT, ptTurn!!.maneuver)
+        assertEquals(250, ptTurn.distanceMeters)
+        assertEquals("250 m", ptTurn.distanceLabel)
+        assertEquals("👉 250 m · Vire à direita", ptTurn.watchTitle())
+        assertTrue(ptTurn.watchBody().contains("Av. Paulista"))
+        assertTrue(ptTurn.watchBody().contains("12 min · 4,2 km · Chegada 14:35"))
+
+        // 2. Street-only text where maneuver comes solely from 32x32 largeIcon left-turn silhouette
+        val leftMask = intArrayOf(
+            0x00000000, 0x00000000, 0x00000000, 0x00000000,
+            0x00000000, 0x00300000, 0x00780000, 0x00F80000,
+            0x01F00000, 0x03E00000, 0x07C00000, 0x0FFFFF80,
+            0x1FFFFFE0, 0x0FFFFFF0, 0x078001F8, 0x03C00078,
+            0x03E00038, 0x01F00038, 0x00F80038, 0x00780038,
+            0x00100038, 0x00000038, 0x00000038, 0x00000038,
+            0x00000038, 0x00000038, 0x00000038, 0x00000038,
+            0x00000000, 0x00000000, 0x00000000, 0x00000000,
+        )
+        val iconTurn = GoogleMapsNavigationParser.parse(
+            GoogleMapsNavigationParser.RawInput(
+                title = "1,2 km",
+                text = "R. Augusta",
+                subText = "8 min · 3,1 km · 14:40",
+                isOngoing = true,
+                iconMask32 = leftMask,
+            )
+        )
+        assertNotNull(iconTurn)
+        assertEquals(GoogleMapsNavigationParser.Maneuver.LEFT, iconTurn!!.maneuver)
+        assertEquals(1200, iconTurn.distanceMeters)
+        assertEquals("👈 1,2 km · Vire à esquerda", iconTurn.watchTitle())
+
+        // 3. Roundabout, U-turn & Arrival detection
+        assertEquals(GoogleMapsNavigationParser.Maneuver.ROUNDABOUT, GoogleMapsNavigationParser.detectManeuverFromText("Na rotatória, pegue a 2ª saída"))
+        assertEquals(GoogleMapsNavigationParser.Maneuver.UTURN, GoogleMapsNavigationParser.detectManeuverFromText("Faça o retorno à frente"))
+        assertEquals(GoogleMapsNavigationParser.Maneuver.FINISH, GoogleMapsNavigationParser.detectManeuverFromText("O destino estará à direita"))
+
+        // 4. Rejects non-navigation Maps promos & transient GPS rerouting noise
+        assertNull(
+            GoogleMapsNavigationParser.parse(
+                GoogleMapsNavigationParser.RawInput(
+                    title = "Avalie Padaria Central",
+                    text = "Compartilhe sua experiência com outros usuários",
+                    isOngoing = false,
+                )
+            )
+        )
+        assertNull(
+            GoogleMapsNavigationParser.parse(
+                GoogleMapsNavigationParser.RawInput(
+                    title = "Recalculando...",
+                    text = "Pesquisando rota",
+                    isOngoing = true,
+                )
+            )
+        )
+
+        // 5. Smart anti-spam throttle: alerts on new street + milestones (500m / 200m / 50m), skips 1Hz ticks
+        val throttle = GoogleMapsNavigationParser.AlertThrottle(sameTurnCooldownMs = 6_000L, newTurnCooldownMs = 1_500L)
+        fun turnAt(dist: String, street: String) = GoogleMapsNavigationParser.parse(
+            GoogleMapsNavigationParser.RawInput(title = dist, text = street, subText = "10 min · 3 km · 14:35", isOngoing = true)
+        )!!
+        assertTrue(throttle.shouldAlert(turnAt("900 m", "Vire à direita na Av. Paulista"), 10_000L))
+        assertFalse("Must suppress 890m tick in same >500m bucket", throttle.shouldAlert(turnAt("890 m", "Vire à direita na Av. Paulista"), 11_000L))
+        assertTrue("Must alert when crossing <=500m milestone after cooldown", throttle.shouldAlert(turnAt("480 m", "Vire à direita na Av. Paulista"), 20_000L))
+        assertFalse("Must suppress 450m tick in same 500m bucket", throttle.shouldAlert(turnAt("450 m", "Vire à direita na Av. Paulista"), 28_000L))
+        assertTrue("Must alert when crossing <=200m milestone", throttle.shouldAlert(turnAt("190 m", "Vire à direita na Av. Paulista"), 30_000L))
+        assertFalse("Must respect cooldown even across milestone", throttle.shouldAlert(turnAt("40 m", "Vire à direita na Av. Paulista"), 32_000L))
+        assertTrue("Must alert when crossing <=50m milestone after cooldown", throttle.shouldAlert(turnAt("40 m", "Vire à direita na Av. Paulista"), 37_000L))
+        assertTrue("Must alert immediately on brand-new street", throttle.shouldAlert(turnAt("600 m", "Vire à esquerda na R. Augusta"), 39_000L))
+
+        // 6. ConfigBackup preserves mapsNavigationEnabled + mapsNavOnlyScreenOff
+        val snap = com.pimentel.band9uploader.features.ConfigBackup.Snapshot(
+            mapsNavigationEnabled = true,
+            mapsNavOnlyScreenOff = true,
+        )
+        val restored = com.pimentel.band9uploader.features.ConfigBackup.fromJson(
+            com.pimentel.band9uploader.features.ConfigBackup.toJson(snap)
+        )
+        assertTrue(restored.mapsNavigationEnabled)
+        assertTrue(restored.mapsNavOnlyScreenOff)
     }
 }

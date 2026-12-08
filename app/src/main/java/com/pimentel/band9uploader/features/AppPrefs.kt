@@ -143,6 +143,14 @@ class AppPrefs(context: Context) {
         get() = sp.getBoolean("dnd_sync_enabled", false)
         set(v) = sp.edit().putBoolean("dnd_sync_enabled", v).apply()
 
+    var mapsNavigationEnabled: Boolean
+        get() = sp.getBoolean("feat_maps_nav", false)
+        set(v) = sp.edit().putBoolean("feat_maps_nav", v).apply()
+
+    var mapsNavOnlyScreenOff: Boolean
+        get() = sp.getBoolean("maps_nav_screen_off", false)
+        set(v) = sp.edit().putBoolean("maps_nav_screen_off", v).apply()
+
     // User-owned GIF/Sticker search API keys (stored locally only — intentionally NEVER exported in ConfigBackup)
     var gifSearchProvider: String
         get() = sp.getString("gif_search_provider", "GIPHY") ?: "GIPHY"
