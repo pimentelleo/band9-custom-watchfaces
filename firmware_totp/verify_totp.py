@@ -343,8 +343,11 @@ def simulate_totp_bin(bin_data: bytes, label: str, check_rfc: bool = False):
                 call(cb, 0xCAFE)
 
     # Boot AMS lifecycle
+    assert "dlmodule_init" in app_syms and "dlmodule_cleanup" in app_syms, (
+        f"Missing required Actions dlmodule exports: {list(app_syms.keys())}"
+    )
     dl_init = app_syms["dlmodule_init"]
-    dl_exit = app_syms["dlmodule_exit"]
+    dl_cleanup = app_syms["dlmodule_cleanup"]
     assert call(dl_init) == 0
     ops_ptr = struct.unpack("<I", mu.mem_read(state["app_info_ptr"] + 32, 4))[0]
     on_prepare, on_create, on_start, _, on_stop, on_destroy, on_event, _ = struct.unpack(
@@ -443,7 +446,7 @@ def simulate_totp_bin(bin_data: bytes, label: str, check_rfc: bool = False):
     assert len(state["live_timers"]) == 0
     call(on_destroy, app_struct)
     assert len(state["live_allocs"]) == 0
-    assert call(dl_exit) == 0
+    assert call(dl_cleanup) == 0
     assert len(unaligned) == 0, f"UNALIGNED ACCESSES DETECTED: {unaligned[:5]}"
     print(f"  PASS! RFC 6238 SHA-1/256, 2026 UTC offset ({utc_off}s), 4 year modes, <=5s warn, rollover, long-press, 0 unaligned & 0 leaks verified!")
 

@@ -90,6 +90,11 @@ def build():
     assert "JMPREL" not in dyn_out, "ERROR: DT_JMPREL found!"
     assert "PLTGOT" not in dyn_out, "ERROR: DT_PLTGOT found!"
 
+    # Verify exact required Actions RTOS dlmodule exports!
+    assert " dlmodule_init" in dyn_out, "ERROR: missing dlmodule_init export!"
+    assert " dlmodule_cleanup" in dyn_out, "ERROR: missing dlmodule_cleanup export!"
+    assert " dlmodule_exit" not in dyn_out, "ERROR: wrong export name dlmodule_exit!"
+
     # Verify every UND symbol is strictly in hardware-verified whitelist or tp_*_map sprite!
     und_syms = []
     for line in dyn_out.splitlines():

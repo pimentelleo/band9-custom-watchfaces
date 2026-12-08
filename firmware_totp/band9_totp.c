@@ -1118,6 +1118,6 @@ int dlmodule_init(void) {
 }
 
 __attribute__((visibility("default"), used))
-int dlmodule_exit(void) {
+int dlmodule_cleanup(void) {
     return F(AMS_AppUninstall)(&g_app_info);
 }
