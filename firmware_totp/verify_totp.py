@@ -261,6 +261,7 @@ def simulate_totp_bin(bin_data: bytes, label: str, check_rfc: bool = False):
         elif nm == "lv_event_get_code":
             uc.reg_write(UC_ARM_REG_R0, state["evt_code"])
         elif nm == "lv_img_set_src":
+            assert r0 != 0 and r1 != 0, f"NULL pointer passed to lv_img_set_src({hex(r0)}, {hex(r1)})!"
             if r0 in state["objs"]:
                 state["objs"][r0]["src"] = r1
         elif nm == "lv_timer_create":
@@ -346,13 +347,27 @@ def simulate_totp_bin(bin_data: bytes, label: str, check_rfc: bool = False):
     dl_exit = app_syms["dlmodule_exit"]
     assert call(dl_init) == 0
     ops_ptr = struct.unpack("<I", mu.mem_read(state["app_info_ptr"] + 32, 4))[0]
-    on_prepare, on_create, on_start, _, on_stop, on_destroy, _, _ = struct.unpack(
+    on_prepare, on_create, on_start, _, on_stop, on_destroy, on_event, _ = struct.unpack(
         "<8I", mu.mem_read(ops_ptr, 32)
     )
     app_struct = state["cur_app_ptr"]
     call(on_prepare, app_struct)
+
+    # Stress-test: fire battery event 0x0203 BEFORE on_create -> must NOT dereference NULL widgets!
+    evt_addr = heap_base + 0x500
+    evt_payload = heap_base + 0x540
+    mu.mem_write(evt_payload, bytes([0, 0, 0, 0, 77]))
+    mu.mem_write(evt_addr, struct.pack("<IIII", 0, 0x0203, 5, evt_payload))
+    call(on_event, evt_addr)
+
     call(on_create, app_struct)
     call(on_start, app_struct)
+    # Stress-test: calling on_create while timer is live must delete old timer (0 timer leaks)!
+    call(on_create, app_struct)
+    assert len(state["live_timers"]) == 0, f"Timer leaked across re-create: {state['live_timers']}"
+    call(on_start, app_struct)
+    assert len(state["live_timers"]) == 1
+    call(on_event, evt_addr)
 
     if check_rfc:
         # 1. Official RFC 6238 Appendix B SHA-1 test vectors (Account 0 = "12345678901234567890")

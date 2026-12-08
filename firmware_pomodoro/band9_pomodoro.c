@@ -476,7 +476,7 @@ static void init_dirty_cache(pm_ctx_t *ctx) {
 
 static void update_battery_ui(uint32_t pct) {
     pm_ctx_t *ctx = g_ctx;
-    if (!ctx) return;
+    if (!ctx || !ctx->root_cont) return;
     if (pct > 100U) pct = 100U;
     if ((int32_t)pct == ctx->last_batt) return;
     ctx->last_batt = (int32_t)pct;
@@ -488,18 +488,18 @@ static void update_battery_ui(uint32_t pct) {
     uint32_t d1   = rem - d10 * 10U;
 
     set_visible(ctx->batt_img[0], d100 > 0U ? 1U : 0U);
-    if (d100 > 0U) F(lv_img_set_src)(ctx->batt_img[0], &imgs->dsc[IMG_SM_0 + d100]);
+    if (d100 > 0U && ctx->batt_img[0]) F(lv_img_set_src)(ctx->batt_img[0], &imgs->dsc[IMG_SM_0 + d100]);
     set_visible(ctx->batt_img[1], (pct >= 10U) ? 1U : 0U);
-    if (pct >= 10U) F(lv_img_set_src)(ctx->batt_img[1], &imgs->dsc[IMG_SM_0 + d10]);
-    F(lv_img_set_src)(ctx->batt_img[2], &imgs->dsc[IMG_SM_0 + d1]);
+    if (pct >= 10U && ctx->batt_img[1]) F(lv_img_set_src)(ctx->batt_img[1], &imgs->dsc[IMG_SM_0 + d10]);
+    if (ctx->batt_img[2]) F(lv_img_set_src)(ctx->batt_img[2], &imgs->dsc[IMG_SM_0 + d1]);
 
     uint32_t icon_idx = (pct <= 20U) ? IMG_BATT_0 : ((pct <= 60U) ? IMG_BATT_1 : IMG_BATT_2);
-    F(lv_img_set_src)(ctx->batt_icon, &imgs->dsc[icon_idx]);
+    if (ctx->batt_icon) F(lv_img_set_src)(ctx->batt_icon, &imgs->dsc[icon_idx]);
 }
 
 static void refresh_ui(void) {
     pm_ctx_t *ctx = g_ctx;
-    if (!ctx) return;
+    if (!ctx || !ctx->root_cont) return;
     const pm_img_table_t *imgs = get_imgs();
 
     /* 1. Top real-time clock (dirty-tracked: 0 LVGL calls when minute unchanged!) */
@@ -712,6 +712,10 @@ static void *app_on_create(ams_app_t *app) {
     if (!app->root) {
         app->root = F(lv_obj_create)(NULL);
     }
+    if (ctx->timer) {
+        F(lv_timer_del)(ctx->timer);
+        ctx->timer = NULL;
+    }
     F(GUI_ObjClean)(app->root);
     F(memset)(ctx, 0, (uint32_t)sizeof(pm_ctx_t));
     init_dirty_cache(ctx);
@@ -816,10 +820,10 @@ static void *app_on_destroy(ams_app_t *app) {
         F(lv_timer_del)(g_ctx->timer);
         g_ctx->timer = NULL;
     }
-    deinit_styles();
     if (app && app->root) {
         F(GUI_ObjClean)(app->root);
     }
+    deinit_styles();
     if (g_ctx) {
         F(AMS_FreeMem)(g_ctx);
         g_ctx = NULL;

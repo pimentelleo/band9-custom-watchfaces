@@ -162,8 +162,8 @@ typedef struct {
     lv_img_dsc_t dsc[IMG_COUNT];
 } tp_img_table_t;
 
-__attribute__((aligned(4), used))
-static tp_img_table_t g_imgs = {
+__attribute__((aligned(4), used, visibility("hidden")))
+const tp_img_table_t g_imgs = {
     .magic = 0x39544449U,
     .count = IMG_COUNT,
     .dsc = {
@@ -249,8 +249,8 @@ typedef struct {
     totp_account_t accounts[TOTP_MAX_ACCOUNTS];  /* +0x40..0x25F: 544 bytes */
 } totp_cfg_t;
 
-__attribute__((aligned(4), used))
-static totp_cfg_t g_cfg = {
+__attribute__((aligned(4), used, visibility("hidden")))
+const totp_cfg_t g_cfg = {
     .magic          = 0x39544657U,
     .version        = 1U,
     .ams_name       = "dial_78",
@@ -709,9 +709,13 @@ static void init_dirty_cache(tp_ctx_t *ctx) {
  * UI Refresh & Dirty-Tracked Rendering
  * ============================================================================ */
 
+static void safe_img_set_src(void *obj, const lv_img_dsc_t *dsc) {
+    if (obj && dsc) F(lv_img_set_src)(obj, dsc);
+}
+
 static void update_battery_ui(uint32_t pct) {
     tp_ctx_t *ctx = g_ctx;
-    if (!ctx) return;
+    if (!ctx || !ctx->root_cont) return;
     if (pct > 100U) pct = 100U;
     if ((int32_t)pct == ctx->last_batt) return;
     ctx->last_batt = (int32_t)pct;
@@ -722,13 +726,13 @@ static void update_battery_ui(uint32_t pct) {
     uint32_t b1   = pct % 10U;
 
     set_visible(ctx->batt_img[0], b100 != 0U);
-    if (b100 != 0U) F(lv_img_set_src)(ctx->batt_img[0], &imgs->dsc[IMG_SM_0 + b100]);
+    if (b100 != 0U) safe_img_set_src(ctx->batt_img[0], &imgs->dsc[IMG_SM_0 + b100]);
     set_visible(ctx->batt_img[1], pct >= 10U);
-    if (pct >= 10U) F(lv_img_set_src)(ctx->batt_img[1], &imgs->dsc[IMG_SM_0 + b10]);
-    F(lv_img_set_src)(ctx->batt_img[2], &imgs->dsc[IMG_SM_0 + b1]);
+    if (pct >= 10U) safe_img_set_src(ctx->batt_img[1], &imgs->dsc[IMG_SM_0 + b10]);
+    safe_img_set_src(ctx->batt_img[2], &imgs->dsc[IMG_SM_0 + b1]);
 
     uint32_t icon_idx = (pct <= 20U) ? IMG_BATT_0 : ((pct <= 60U) ? IMG_BATT_1 : IMG_BATT_2);
-    F(lv_img_set_src)(ctx->batt_icon, &imgs->dsc[icon_idx]);
+    safe_img_set_src(ctx->batt_icon, &imgs->dsc[icon_idx]);
 }
 
 static void extract_6_digits(uint32_t code, uint32_t out[6]) {
@@ -741,7 +745,7 @@ static void extract_6_digits(uint32_t code, uint32_t out[6]) {
 
 static void refresh_ui(void) {
     tp_ctx_t *ctx = g_ctx;
-    if (!ctx) return;
+    if (!ctx || !ctx->root_cont) return;
     const totp_cfg_t *cfg = get_cfg();
     const tp_img_table_t *imgs = get_imgs();
 
@@ -757,10 +761,10 @@ static void refresh_ui(void) {
         uint32_t is24h = (us && us[0x16eU] == 1U) ? 1U : 0U;
         uint32_t dh = is24h ? r_hour : F(USER_24To12Hour)(r_hour);
         if (dh > 23U) dh = 0U;
-        F(lv_img_set_src)(ctx->clk_img[0], &imgs->dsc[IMG_SM_0 + (dh / 10U)]);
-        F(lv_img_set_src)(ctx->clk_img[1], &imgs->dsc[IMG_SM_0 + (dh % 10U)]);
-        F(lv_img_set_src)(ctx->clk_img[2], &imgs->dsc[IMG_SM_0 + (r_min / 10U)]);
-        F(lv_img_set_src)(ctx->clk_img[3], &imgs->dsc[IMG_SM_0 + (r_min % 10U)]);
+        safe_img_set_src(ctx->clk_img[0], &imgs->dsc[IMG_SM_0 + (dh / 10U)]);
+        safe_img_set_src(ctx->clk_img[1], &imgs->dsc[IMG_SM_0 + (dh % 10U)]);
+        safe_img_set_src(ctx->clk_img[2], &imgs->dsc[IMG_SM_0 + (r_min / 10U)]);
+        safe_img_set_src(ctx->clk_img[3], &imgs->dsc[IMG_SM_0 + (r_min % 10U)]);
     }
 
     /* 2. Selected account clamping & banner + dots */
@@ -773,7 +777,7 @@ static void refresh_ui(void) {
     if (acc_changed) {
         ctx->last_acc = (int32_t)g_selected_acc;
         ctx->have_counter = 0U;
-        F(lv_img_set_src)(ctx->acc_img, &imgs->dsc[IMG_ACC_0 + g_selected_acc]);
+        safe_img_set_src(ctx->acc_img, &imgs->dsc[IMG_ACC_0 + g_selected_acc]);
         for (uint32_t i = 0U; i < TOTP_MAX_ACCOUNTS; i++) {
             set_visible(ctx->dot_objs[i], (i < count && i == g_selected_acc) ? 1U : 0U);
         }
@@ -799,7 +803,7 @@ static void refresh_ui(void) {
         for (int i = 0; i < 6; i++) {
             if ((int32_t)nd[i] != ctx->last_next_digits[i]) {
                 ctx->last_next_digits[i] = (int32_t)nd[i];
-                F(lv_img_set_src)(ctx->next_img[i], &imgs->dsc[IMG_SM_0 + nd[i]]);
+                safe_img_set_src(ctx->next_img[i], &imgs->dsc[IMG_SM_0 + nd[i]]);
             }
         }
         /* Force repaint of big digits if counter rolled */
@@ -814,7 +818,7 @@ static void refresh_ui(void) {
         int32_t key = (int32_t)(cd[i] + (warn ? 10U : 0U));
         if (key != ctx->last_code_digits[i]) {
             ctx->last_code_digits[i] = key;
-            F(lv_img_set_src)(ctx->code_img[i], &imgs->dsc[base_img + cd[i]]);
+            safe_img_set_src(ctx->code_img[i], &imgs->dsc[base_img + cd[i]]);
         }
     }
 
@@ -825,11 +829,11 @@ static void refresh_ui(void) {
         uint32_t r1  = rem % 10U;
         if ((int32_t)r10 != ctx->last_rem_digits[0]) {
             ctx->last_rem_digits[0] = (int32_t)r10;
-            F(lv_img_set_src)(ctx->rem_img[0], &imgs->dsc[IMG_SM_0 + r10]);
+            safe_img_set_src(ctx->rem_img[0], &imgs->dsc[IMG_SM_0 + r10]);
         }
         if ((int32_t)r1 != ctx->last_rem_digits[1]) {
             ctx->last_rem_digits[1] = (int32_t)r1;
-            F(lv_img_set_src)(ctx->rem_img[1], &imgs->dsc[IMG_SM_0 + r1]);
+            safe_img_set_src(ctx->rem_img[1], &imgs->dsc[IMG_SM_0 + r1]);
         }
 
         int32_t lit = (int32_t)((rem * 12U + period - 1U) / period);
@@ -931,6 +935,10 @@ static void *app_on_create(ams_app_t *app) {
     if (!app->root) {
         app->root = F(lv_obj_create)(NULL);
     }
+    if (ctx->timer) {
+        F(lv_timer_del)(ctx->timer);
+        ctx->timer = NULL;
+    }
     F(GUI_ObjClean)(app->root);
     F(memset)(ctx, 0, (uint32_t)sizeof(tp_ctx_t));
     init_dirty_cache(ctx);
@@ -967,14 +975,12 @@ static void *app_on_create(ams_app_t *app) {
     ctx->acc_img = create_img(root, IMG_ACC_0, 8, 42);
     wire_tactile_button(ctx->acc_img, on_next_click);
 
-    /* Centered account indicator dots (y=93) */
+    /* Centered account indicator dots (y=93) - only allocate for active accounts */
     int32_t dots_w = (int32_t)(count * 12U - 6U);
     int32_t dot_x0 = (172 - dots_w) / 2;
-    for (uint32_t i = 0U; i < TOTP_MAX_ACCOUNTS; i++) {
+    for (uint32_t i = 0U; i < count; i++) {
         int32_t dx = dot_x0 + (int32_t)(i * 12U);
-        if (i < count) {
-            create_rect(root, &g_style_dot_off, dx, 93, 6, 6);
-        }
+        create_rect(root, &g_style_dot_off, dx, 93, 6, 6);
         ctx->dot_objs[i] = create_rect(root, &g_style_dot_on, dx, 93, 6, 6);
         set_visible(ctx->dot_objs[i], 0U);
     }
@@ -1045,10 +1051,10 @@ static void *app_on_destroy(ams_app_t *app) {
         F(lv_timer_del)(g_ctx->timer);
         g_ctx->timer = NULL;
     }
-    deinit_styles();
     if (app && app->root) {
         F(GUI_ObjClean)(app->root);
     }
+    deinit_styles();
     if (g_ctx) {
         F(AMS_FreeMem)(g_ctx);
         g_ctx = NULL;
