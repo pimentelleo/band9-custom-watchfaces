@@ -398,6 +398,7 @@ static void *create_rect(void *parent, pm_lv_style_t *st, int32_t x, int32_t y, 
     void *o = F(lv_obj_create)(parent);
     if (!o) return NULL;
     F(lv_obj_add_style)(o, st, 0U);
+    F(lv_obj_clear_flag)(o, 2U); /* Non-clickable so long-press passes through to root */
     F(lv_obj_set_pos)(o, x, y);
     F(lv_obj_set_size)(o, w, h);
     return o;

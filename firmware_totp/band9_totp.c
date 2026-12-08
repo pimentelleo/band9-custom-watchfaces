@@ -662,13 +662,17 @@ static void deinit_styles(void) {
 }
 
 static void *create_img(void *parent, uint32_t idx, int32_t x, int32_t y) {
-    const tp_img_table_t *imgs = get_imgs();
+    const lv_img_dsc_t *dsc = &get_imgs()->dsc[idx];
+    uint32_t hdr = dsc->header;
+    int32_t w = (int32_t)((hdr >> 10) & 0x7FFU);
+    int32_t h = (int32_t)((hdr >> 21) & 0x7FFU);
     void *obj = F(lv_img_create)(parent);
     if (!obj) return NULL;
-    F(lv_img_set_src)(obj, &imgs->dsc[idx]);
-    F(lv_img_set_src_cache_flag)(obj, 0U);
-    F(lv_img_set_antialias)(obj, 0U);
+    F(lv_img_set_src_cache_flag)(obj, 1U);
+    F(lv_img_set_src)(obj, dsc);
     F(lv_obj_set_pos)(obj, x, y);
+    F(lv_obj_set_size)(obj, w, h);
+    F(lv_img_set_antialias)(obj, 1U);
     return obj;
 }
 
@@ -676,6 +680,7 @@ static void *create_rect(void *parent, tp_lv_style_t *st, int32_t x, int32_t y, 
     void *obj = F(lv_obj_create)(parent);
     if (!obj) return NULL;
     F(lv_obj_add_style)(obj, st, 0U);
+    F(lv_obj_clear_flag)(obj, 2U); /* Non-clickable so long-press passes through to root */
     F(lv_obj_set_pos)(obj, x, y);
     F(lv_obj_set_size)(obj, w, h);
     F(lv_obj_set_scrollbar_mode)(obj, 0U);
@@ -858,14 +863,17 @@ static void on_btn_press(void *evt) {
 
 static void on_root_long_press(void *evt) {
     if (!evt) return;
-    if (F(lv_event_get_code)(evt) == 5U) { /* LV_EVENT_LONG_PRESSED */
+    uint32_t code = F(lv_event_get_code)(evt);
+    if (code == 5U) { /* LV_EVENT_LONG_PRESSED -> open watchface carousel */
         g_suppress_click = 1U;
-        if (F(USER_PreferencesCarpalDetachmentLockState)(1U, 0U) == 0U) {
+        ams_app_t *cur = F(AMS_GetCurApp)();
+        if (cur && cur->name && F(strcmp)(cur->name, "home") == 0) {
+            F(AMS_SwitchRunApp)("dial", 5U);
+        }
+    } else if (code == 1U || code == 2U || code == 7U || code == 8U) {
+        if (F(USER_PreferencesCarpalDetachmentLockState)(0U, 0U) != 0U) {
             ams_app_t *cur = F(AMS_GetCurApp)();
-            const char *cur_name = (cur && cur->name) ? cur->name : "";
-            if (F(strcmp)(cur_name, "dial") != 0) {
-                F(AMS_SwitchRunApp4)("dial", 0U, 0U, 0U, 0U, "wf_lp");
-            }
+            F(AMS_SwitchRunApp4)("password", 8U, 100U, 4U, 0U, cur ? cur->name : "");
         }
     }
 }
@@ -1019,7 +1027,7 @@ static void app_on_start(ams_app_t *app) {
     if (us) update_battery_ui((uint32_t)us[0x3eU]);
 
     if (!ctx->timer) {
-        ctx->timer = F(lv_timer_create)(on_timer_cb, 500U, NULL);
+        ctx->timer = F(lv_timer_create)(on_timer_cb, 1000U, NULL);
     }
 }
 

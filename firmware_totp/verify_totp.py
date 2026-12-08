@@ -187,8 +187,11 @@ def simulate_totp_bin(bin_data: bytes, label: str, check_rfc: bool = False):
         "user_state_addr": heap_base + 0x200,
         "rtc": make_rtc_from_utc(1_796_742_005, utc_off, "full"),
         "evt_code": 0,
-        "switched_apps4": [],
+        "switched_apps": [],
     }
+    home_str = heap_base + 0x80
+    mu.mem_write(home_str, b"home\x00")
+    mu.mem_write(state["cur_app_ptr"] + 0x0C, struct.pack("<I", home_str))
     mu.mem_write(state["user_state_addr"] + 0x3e, bytes([88]))
     mu.mem_write(state["user_state_addr"] + 0x16e, bytes([1]))
 
@@ -225,8 +228,8 @@ def simulate_totp_bin(bin_data: bytes, label: str, check_rfc: bool = False):
             state["live_allocs"].discard(r0)
         elif nm == "AMS_GetCurApp":
             uc.reg_write(UC_ARM_REG_R0, state["cur_app_ptr"])
-        elif nm == "AMS_SwitchRunApp4":
-            state["switched_apps4"].append(read_cstr(uc, r0))
+        elif nm == "AMS_SwitchRunApp":
+            state["switched_apps"].append((read_cstr(uc, r0), r1))
         elif nm == "ADL_GetRtcTime":
             mu.mem_write(r0, struct.pack("<7i", *state["rtc"]) + b"\x5A" * 20)
         elif nm == "USER_GetState":
@@ -347,7 +350,6 @@ def simulate_totp_bin(bin_data: bytes, label: str, check_rfc: bool = False):
         "<8I", mu.mem_read(ops_ptr, 32)
     )
     app_struct = state["cur_app_ptr"]
-    mu.mem_write(app_struct + 0x0C, struct.pack("<I", app_base + cfg_off + 0x08))
     call(on_prepare, app_struct)
     call(on_create, app_struct)
     call(on_start, app_struct)
@@ -415,9 +417,9 @@ def simulate_totp_bin(bin_data: bytes, label: str, check_rfc: bool = False):
     got_r, warn_r, _, rem_r, _ = read_displayed_code()
     assert got_r == exp_next and not warn_r and rem_r == "30", f"Rollover fail: {got_r} rem={rem_r}"
 
-    # 4. Long-press on PROX > opens "dial" WITHOUT switching account!
+    # 4. Long-press on PROX > opens "dial" via AMS_SwitchRunApp("dial", 5) WITHOUT switching account!
     tap_button_at(90, 254, long_press=True)
-    assert state["switched_apps4"] == ["dial"], f"Expected dial switch, got {state['switched_apps4']}"
+    assert state["switched_apps"] == [("dial", 5)], f"Expected [('dial', 5)], got {state['switched_apps']}"
     _, _, _, _, acc_after_lp = read_displayed_code()
     assert acc_after_lp == 0, "Long press must NOT trigger button click!"
 
