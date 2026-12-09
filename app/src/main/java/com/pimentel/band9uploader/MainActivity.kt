@@ -95,6 +95,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
     private lateinit var btnNotifEnd: MaterialButton
     private lateinit var btnPickApps: MaterialButton
     private lateinit var btnBlockedKeywords: MaterialButton
+    private lateinit var btnRefreshNotifIcons: MaterialButton
     private lateinit var btnTestNotif: MaterialButton
     private lateinit var swEnableMusic: MaterialSwitch
     private lateinit var swEnableCalls: MaterialSwitch
@@ -363,6 +364,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         btnNotifEnd = findViewById(R.id.btnNotifEnd)
         btnPickApps = findViewById(R.id.btnPickApps)
         btnBlockedKeywords = findViewById(R.id.btnBlockedKeywords)
+        btnRefreshNotifIcons = findViewById(R.id.btnRefreshNotifIcons)
         btnTestNotif = findViewById(R.id.btnTestNotif)
         swEnableMusic = findViewById(R.id.swEnableMusic)
         swEnableCalls = findViewById(R.id.swEnableCalls)
@@ -615,6 +617,21 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
                 updatePickAppsLabel()
                 toast("${saved.size} palavras bloqueadas salvas ✓")
             }
+        }
+
+        btnRefreshNotifIcons.setOnClickListener {
+            val svc = service ?: return@setOnClickListener
+            if (!svc.bleClient.isAuthenticated) {
+                toast("Conecte na Band 9 Active primeiro.")
+                return@setOnClickListener
+            }
+            val pkgs = prefs.allowedPackages
+            if (pkgs.isEmpty()) {
+                toast("Selecione ao menos 1 app em 'Apps permitidos' primeiro.")
+                return@setOnClickListener
+            }
+            svc.bleClient.refreshAppIcons(pkgs)
+            toast("Atualizando ícones circulares de ${pkgs.size} app(s) na pulseira...")
         }
 
         btnTestNotif.setOnClickListener {

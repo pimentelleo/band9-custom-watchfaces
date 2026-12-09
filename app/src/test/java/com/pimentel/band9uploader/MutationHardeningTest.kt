@@ -561,4 +561,60 @@ class MutationHardeningTest {
         assertTrue(throttle.shouldAlert(tMid, 17_501L))
         assertNotEquals(tFar.stepKey, tNew.stepKey)
     }
+
+    // =========================================================================
+    // 9. NotificationIconEncoder — circular mask, corner detection & zero-alpha
+    // =========================================================================
+
+    @Test
+    fun notificationIconEncoderMasksOpaqueSquaresAndZeroesTransparentRgb() {
+        val red = 0xFFEA1D2C.toInt() // iFood red
+        val size = 16
+        val opaqueSquare = IntArray(size * size) { red }
+        assertTrue(com.pimentel.band9uploader.features.NotificationIconEncoder.hasOpaqueSquareCorners(opaqueSquare, size, size))
+
+        // Transparent corner -> already shaped, must not force-mask
+        val shaped = opaqueSquare.copyOf().also { it[1 * size + 1] = 0x00000000 }
+        assertFalse(com.pimentel.band9uploader.features.NotificationIconEncoder.hasOpaqueSquareCorners(shaped, size, size))
+        assertFalse(com.pimentel.band9uploader.features.NotificationIconEncoder.hasOpaqueSquareCorners(IntArray(4), 2, 2))
+
+        // Circular mask clears corners to 0x00000000 and keeps center solid red
+        val masked = com.pimentel.band9uploader.features.NotificationIconEncoder.applyCircularMaskToPixels(opaqueSquare, size, size)
+        assertEquals(0, masked[0])
+        assertEquals(0, masked[size - 1])
+        assertEquals(0, masked[(size - 1) * size])
+        assertEquals(0, masked[size * size - 1])
+        assertEquals(red, masked[(size / 2) * size + (size / 2)])
+
+        // Zero-alpha pixel with garbage RGB (0x00FF8844) MUST encode as all-zero bytes in ARGB8565, ABGR8565 & ARGB8888
+        val dirtyZeroAlpha = intArrayOf(0x00FF8844, 0xFFFF0000.toInt())
+        val a8565 = com.pimentel.band9uploader.features.NotificationIconEncoder.encodePixels(
+            dirtyZeroAlpha, com.pimentel.band9uploader.features.NotificationIconEncoder.FMT_ARGB_8565_LE
+        )!!
+        assertEquals(0.toByte(), a8565[0]); assertEquals(0.toByte(), a8565[1]); assertEquals(0.toByte(), a8565[2])
+        assertEquals(0x00.toByte(), a8565[3]); assertEquals(0xF8.toByte(), a8565[4]); assertEquals(0xFF.toByte(), a8565[5])
+
+        val abgr8565 = com.pimentel.band9uploader.features.NotificationIconEncoder.encodePixels(
+            dirtyZeroAlpha, com.pimentel.band9uploader.features.NotificationIconEncoder.FMT_ABGR_8565_LE
+        )!!
+        assertEquals(0.toByte(), abgr8565[0]); assertEquals(0.toByte(), abgr8565[1]); assertEquals(0.toByte(), abgr8565[2])
+        // Swapped red->blue channel (0x001F in LE)
+        assertEquals(0x1F.toByte(), abgr8565[3]); assertEquals(0x00.toByte(), abgr8565[4]); assertEquals(0xFF.toByte(), abgr8565[5])
+
+        val a8888 = com.pimentel.band9uploader.features.NotificationIconEncoder.encodePixels(
+            dirtyZeroAlpha, com.pimentel.band9uploader.features.NotificationIconEncoder.FMT_ARGB_8888_LE
+        )!!
+        assertEquals(0.toByte(), a8888[0]); assertEquals(0.toByte(), a8888[1]); assertEquals(0.toByte(), a8888[2]); assertEquals(0.toByte(), a8888[3])
+
+        val rgb565Be = com.pimentel.band9uploader.features.NotificationIconEncoder.encodePixels(
+            intArrayOf(0xFFFF0000.toInt()), com.pimentel.band9uploader.features.NotificationIconEncoder.FMT_RGB_565_BE
+        )!!
+        assertEquals(0xF8.toByte(), rgb565Be[0]); assertEquals(0x00.toByte(), rgb565Be[1])
+
+        val rgb888 = com.pimentel.band9uploader.features.NotificationIconEncoder.encodePixels(
+            intArrayOf(0xFF112233.toInt()), com.pimentel.band9uploader.features.NotificationIconEncoder.FMT_RGB_888
+        )!!
+        assertArrayEquals(byteArrayOf(0x11, 0x22, 0x33), rgb888)
+        assertNull(com.pimentel.band9uploader.features.NotificationIconEncoder.encodePixels(dirtyZeroAlpha, 99))
+    }
 }

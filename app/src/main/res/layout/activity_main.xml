@@ -554,13 +554,28 @@
                                 android:text="Testar" />
                         </LinearLayout>
 
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnBlockedKeywords"
-                            style="@style/Widget.Band9.Button.Outlined"
+                        <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="6dp"
-                            android:text="Palavras bloqueadas (0)" />
+                            android:orientation="horizontal">
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnBlockedKeywords"
+                                style="@style/Widget.Band9.Button.Outlined"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Palavras bloqueadas (0)" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnRefreshNotifIcons"
+                                style="@style/Widget.Band9.Button.Outlined"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="8dp"
+                                android:text="Ícones" />
+                        </LinearLayout>
 
                         <View
                             android:layout_width="match_parent"
