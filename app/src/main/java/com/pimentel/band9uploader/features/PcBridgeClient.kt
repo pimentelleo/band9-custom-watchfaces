@@ -44,6 +44,23 @@ object PcBridgeClient {
         val host: String,
         val port: Int,
         val version: String,
+        val mac: String = "",
+        val macs: List<String> = emptyList(),
+    ) {
+        fun matchesMac(targetMac: String): Boolean {
+            val want = normalizeMac(targetMac)
+            if (want.isEmpty()) return false
+            if (normalizeMac(mac) == want) return true
+            return macs.any { normalizeMac(it) == want }
+        }
+    }
+
+    data class PairingPayload(
+        val host: String,
+        val port: Int,
+        val pin: String,
+        val mac: String,
+        val name: String,
     )
 
     data class PcStatus(
@@ -62,6 +79,8 @@ object PcBridgeClient {
         val activeApp: String = "",
         val activeMicCount: Int = 0,
         val totalMicCount: Int = 0,
+        val mac: String = "",
+        val macs: List<String> = emptyList(),
     ) {
         val hasActivePcCall: Boolean
             get() = teamsInMeeting || micInUse
@@ -101,13 +120,75 @@ object PcBridgeClient {
         if (colon > 0) {
             val host = trimmed.substring(0, colon).trim()
             val port = trimmed.substring(colon + 1).trim().toIntOrNull()
-            if (port != null && port in 1..65535) return host to port
+            return host to (if (port != null && port in 1..65535) port else defaultPort)
         }
         return trimmed to defaultPort
     }
 
     fun normalizePin(pin: String): String =
         pin.trim().uppercase(Locale.ROOT).replace(" ", "").replace("-", "")
+
+    /** Normalizes any 12-hex MAC (`aabbccddeeff`, `AA-BB-CC-DD-EE-FF`, `aa:bb:...`) to `AA:BB:CC:DD:EE:FF`. */
+    fun normalizeMac(raw: String): String {
+        val hex = buildString(12) {
+            for (ch in raw.trim()) {
+                if (ch in '0'..'9' || ch in 'a'..'f' || ch in 'A'..'F') append(ch.uppercaseChar())
+            }
+        }
+        if (hex.length != 12) return ""
+        return buildString(17) {
+            for (i in 0 until 6) {
+                if (i > 0) append(':')
+                append(hex, i * 2, i * 2 + 2)
+            }
+        }
+    }
+
+    /**
+     * Parses a QR pairing URI produced by Band 9 PC Bridge (`band9pc://pair?h=...&p=...&k=...&m=...&n=...`).
+     * Enforces RFC1918 private LAN IP validation and minimum PIN length.
+     */
+    fun parsePairingUri(raw: String): PairingPayload? {
+        val trimmed = raw.trim()
+        if (!trimmed.startsWith("band9pc://", ignoreCase = true)) return null
+        val qIdx = trimmed.indexOf('?')
+        if (qIdx < 0) return null
+        val query = trimmed.substring(qIdx + 1)
+        val params = LinkedHashMap<String, String>()
+        for (pair in query.split('&')) {
+            val eq = pair.indexOf('=')
+            if (eq > 0) {
+                val k = java.net.URLDecoder.decode(pair.substring(0, eq), "UTF-8").lowercase(Locale.ROOT)
+                val v = java.net.URLDecoder.decode(pair.substring(eq + 1), "UTF-8").trim()
+                params[k] = v
+            }
+        }
+        val host = params["h"] ?: params["host"] ?: return null
+        if (!isPrivateLanHost(host)) return null
+        val port = (params["p"] ?: params["port"])?.toIntOrNull()?.takeIf { it in 1..65535 } ?: DEFAULT_PORT
+        val pinRaw = params["k"] ?: params["pin"] ?: params["token"] ?: return null
+        val pin = normalizePin(pinRaw)
+        if (pin.length < 6) return null
+        val formattedPin = if (pin.length == 8) "${pin.substring(0, 4)}-${pin.substring(4)}" else pin
+        val mac = normalizeMac(params["m"] ?: params["mac"] ?: "")
+        val name = (params["n"] ?: params["name"] ?: "").ifBlank { host }
+        return PairingPayload(host = host, port = port, pin = formattedPin, mac = mac, name = name)
+    }
+
+    /**
+     * Stateless MAC-based LAN rediscovery: broadcasts once on UDP :8943 and returns the exact
+     * Windows PC matching [targetMac] when DHCP changes its IPv4 address.
+     */
+    fun rediscoverByMac(
+        targetMac: String,
+        timeoutMs: Int = 550,
+        discoveryPort: Int = DISCOVERY_PORT,
+    ): DiscoveredPc? {
+        val want = normalizeMac(targetMac)
+        if (want.isEmpty()) return null
+        return discoverOnLan(timeoutMs = timeoutMs, discoveryPort = discoveryPort)
+            .firstOrNull { it.matchesMac(want) }
+    }
 
     /** Projects a PC status snapshot onto the Band 9 Active native Music Control screen. */
     fun buildWatchMediaSnapshot(status: PcStatus, mode: Mode): MediaBridge.MediaSnapshot {
@@ -261,13 +342,17 @@ object PcBridgeClient {
         val host = extractJsonString(json, "host").ifBlank { ip }
         val port = extractJsonInt(json, "port", DEFAULT_PORT)
         val version = extractJsonString(json, "version")
-        return DiscoveredPc(ip = ip, host = host, port = port, version = version)
+        val mac = normalizeMac(extractJsonString(json, "mac"))
+        val macs = extractJsonStringArray(json, "macs").map { normalizeMac(it) }.filter { it.isNotEmpty() }
+        return DiscoveredPc(ip = ip, host = host, port = port, version = version, mac = mac, macs = macs)
     }
 
     internal fun parseStatusJson(json: String): PcStatus? {
         if (!json.startsWith("{")) return null
         val host = extractJsonString(json, "host")
         if (host.isEmpty() && !json.contains("\"micMuted\"")) return null
+        val mac = normalizeMac(extractJsonString(json, "mac"))
+        val macs = extractJsonStringArray(json, "macs").map { normalizeMac(it) }.filter { it.isNotEmpty() }
         return PcStatus(
             host = host.ifBlank { "Windows PC" },
             version = extractJsonString(json, "version"),
@@ -284,6 +369,8 @@ object PcBridgeClient {
             activeApp = extractJsonString(json, "activeApp"),
             activeMicCount = extractJsonInt(json, "activeMicCount", 0),
             totalMicCount = extractJsonInt(json, "totalMicCount", 0),
+            mac = mac,
+            macs = macs,
         )
     }
 
@@ -313,5 +400,12 @@ object PcBridgeClient {
     private fun extractJsonInt(json: String, key: String, default: Int): Int {
         val m = Regex(""""$key"\s*:\s*(-?\d+)""").find(json) ?: return default
         return m.groupValues[1].toIntOrNull() ?: default
+    }
+
+    private fun extractJsonStringArray(json: String, key: String): List<String> {
+        val m = Regex(""""$key"\s*:\s*\[([^\]]*)]""").find(json) ?: return emptyList()
+        return Regex(""""((?:[^"\\]|\\.)*)"""").findAll(m.groupValues[1])
+            .map { it.groupValues[1] }
+            .toList()
     }
 }

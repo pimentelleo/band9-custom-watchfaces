@@ -114,6 +114,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
     private lateinit var chipPcModeMedia: com.google.android.material.chip.Chip
     private lateinit var etPcHost: TextInputEditText
     private lateinit var etPcPin: TextInputEditText
+    private lateinit var btnScanPcQr: MaterialButton
     private lateinit var btnDiscoverPc: MaterialButton
     private lateinit var btnTestPc: MaterialButton
     private lateinit var tvPcBridgeStatus: TextView
@@ -276,6 +277,15 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         }
     }
 
+    private val scanPcQrLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == RESULT_OK) {
+            val scanned = result.data?.getStringExtra(QrScannerActivity.EXTRA_SCANNED_TEXT).orEmpty()
+            handlePcBridgePairingUri(scanned)
+        }
+    }
+
     private val companionLauncher = registerForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult()
     ) { result ->
@@ -307,9 +317,20 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         hydrateSavedPrefs()
         setupListeners()
         refreshCompanionStatus()
+        intent?.dataString?.takeIf { it.startsWith("band9pc://", ignoreCase = true) }?.let {
+            handlePcBridgePairingUri(it)
+        }
 
         val svcIntent = Intent(this, Band9CompanionService::class.java)
         bindService(svcIntent, serviceConn, Context.BIND_AUTO_CREATE)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        intent.dataString?.takeIf { it.startsWith("band9pc://", ignoreCase = true) }?.let {
+            handlePcBridgePairingUri(it)
+        }
     }
 
     private fun applyEdgeToEdgeInsets() {
@@ -396,6 +417,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         chipPcModeMedia = findViewById(R.id.chipPcModeMedia)
         etPcHost = findViewById(R.id.etPcHost)
         etPcPin = findViewById(R.id.etPcPin)
+        btnScanPcQr = findViewById(R.id.btnScanPcQr)
         btnDiscoverPc = findViewById(R.id.btnDiscoverPc)
         btnTestPc = findViewById(R.id.btnTestPc)
         tvPcBridgeStatus = findViewById(R.id.tvPcBridgeStatus)
@@ -510,6 +532,10 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
             }
         }
         if (etPcPin.text.isNullOrBlank()) etPcPin.setText(prefs.pcBridgePin)
+        if (prefs.pcBridgeMac.isNotBlank()) {
+            val pcNm = prefs.pcBridgeName.ifBlank { prefs.pcBridgeHost }
+            tvPcBridgeStatus.text = "Pareado: $pcNm · MAC ${prefs.pcBridgeMac} (redescoberta automática de IP ativa)"
+        }
         when (com.pimentel.band9uploader.features.PcBridgeClient.Mode.fromPref(prefs.pcBridgeMode)) {
             com.pimentel.band9uploader.features.PcBridgeClient.Mode.AUTO -> chipPcModeAuto.isChecked = true
             com.pimentel.band9uploader.features.PcBridgeClient.Mode.PC_MIC -> chipPcModeMic.isChecked = true
@@ -730,6 +756,8 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
             prefs.pcBridgeEnabled = checked
             boxPcBridgeOptions.visibility = if (checked) View.VISIBLE else View.GONE
             if (checked) savePcBridgeFields()
+            service?.onPcBridgeToggled(checked)
+            com.pimentel.band9uploader.service.PcBridgeTileService.requestSync(this)
         }
         chipGroupPcMode.setOnCheckedStateChangeListener { _, checkedIds ->
             val mode = when (checkedIds.firstOrNull()) {
@@ -738,6 +766,10 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
                 else -> com.pimentel.band9uploader.features.PcBridgeClient.Mode.AUTO
             }
             prefs.pcBridgeMode = mode.prefValue
+            com.pimentel.band9uploader.service.PcBridgeTileService.requestSync(this)
+        }
+        btnScanPcQr.setOnClickListener {
+            scanPcQrLauncher.launch(Intent(this, QrScannerActivity::class.java))
         }
         btnDiscoverPc.setOnClickListener {
             val svc = service ?: return@setOnClickListener
@@ -758,7 +790,11 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
                     etPcHost.setText(hostStr)
                     prefs.pcBridgeHost = first.ip
                     prefs.pcBridgePort = first.port
-                    tvPcBridgeStatus.text = "PC encontrado: ${first.host} (${first.ip}:${first.port}) ✓ — digite o PIN da bandeja e toque em Testar."
+                    prefs.pcBridgeName = first.host
+                    if (first.mac.isNotBlank()) prefs.pcBridgeMac = first.mac
+                    com.pimentel.band9uploader.service.PcBridgeTileService.requestSync(this)
+                    val macHint = if (first.mac.isNotBlank()) " · MAC ${first.mac}" else ""
+                    tvPcBridgeStatus.text = "PC encontrado: ${first.host} (${first.ip}:${first.port}$macHint) ✓ — digite o PIN ou escaneie o QR."
                     toast("PC ${first.host} encontrado (${first.ip}) ✓")
                 }
             }
@@ -1407,6 +1443,50 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
             append(if (btOk) "✓ Bluetooth: ATIVO\n" else "⚠ Bluetooth: PENDENTE\n")
             append(if (notifOk) "✓ Acesso a Notificações & Música: ATIVO\n" else "⚠ Acesso a Notificações & Música: DESATIVADO\n")
             append(if (callOk) "✓ Chamadas: ATIVO" else "○ Chamadas: opcional")
+        }
+    }
+
+    private fun handlePcBridgePairingUri(rawUri: String) {
+        val parsed = com.pimentel.band9uploader.features.PcBridgeClient.parsePairingUri(rawUri)
+        if (parsed == null) {
+            toast("QR Code inválido. Escaneie o QR exibido em http://127.0.0.1:8942 no PC.")
+            return
+        }
+        prefs.pcBridgeEnabled = true
+        prefs.pcBridgeHost = parsed.host
+        prefs.pcBridgePort = parsed.port
+        prefs.pcBridgePin = parsed.pin
+        if (parsed.mac.isNotBlank()) prefs.pcBridgeMac = parsed.mac
+        prefs.pcBridgeName = parsed.name
+
+        swEnablePcBridge.isChecked = true
+        boxPcBridgeOptions.visibility = View.VISIBLE
+        etPcHost.setText(
+            if (parsed.port != com.pimentel.band9uploader.features.PcBridgeClient.DEFAULT_PORT) {
+                "${parsed.host}:${parsed.port}"
+            } else {
+                parsed.host
+            }
+        )
+        etPcPin.setText(parsed.pin)
+        val macHint = if (parsed.mac.isNotBlank()) " · MAC ${parsed.mac}" else ""
+        tvPcBridgeStatus.text = "QR lido: ${parsed.name} (${parsed.host}$macHint) — validando conexão..."
+        com.pimentel.band9uploader.service.PcBridgeTileService.requestSync(this)
+
+        service?.testPcBridgeConnection(parsed.host, parsed.port, parsed.pin, toggleMic = false) { res ->
+            when (res) {
+                is com.pimentel.band9uploader.features.PcBridgeClient.Result.Ok -> {
+                    val st = res.value
+                    val micTxt = if (st.effectiveMuted) "MIC MUTADO" else "MIC ATIVO"
+                    val macFinal = prefs.pcBridgeMac.ifBlank { st.mac }
+                    tvPcBridgeStatus.text = "Pareado com ${st.host} ✓ · $micTxt · Vol ${st.volumePercent}% · MAC $macFinal"
+                    toast("PC ${st.host} pareado com sucesso ✓")
+                }
+                is com.pimentel.band9uploader.features.PcBridgeClient.Result.Error -> {
+                    tvPcBridgeStatus.text = "QR salvo, mas falha ao validar: ${res.reason}"
+                    toast(res.reason)
+                }
+            }
         }
     }
 

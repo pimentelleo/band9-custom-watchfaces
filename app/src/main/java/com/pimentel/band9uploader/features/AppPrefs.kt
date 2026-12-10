@@ -94,6 +94,14 @@ class AppPrefs(context: Context) {
         get() = sp.getString("pc_bridge_mode", PcBridgeClient.Mode.AUTO.prefValue) ?: PcBridgeClient.Mode.AUTO.prefValue
         set(v) = sp.edit().putString("pc_bridge_mode", v.trim()).apply()
 
+    var pcBridgeMac: String
+        get() = sp.getString("pc_bridge_mac", "") ?: ""
+        set(v) = sp.edit().putString("pc_bridge_mac", PcBridgeClient.normalizeMac(v)).apply()
+
+    var pcBridgeName: String
+        get() = sp.getString("pc_bridge_name", "") ?: ""
+        set(v) = sp.edit().putString("pc_bridge_name", v.trim()).apply()
+
     var allowedPackages: Set<String>
         get() = sp.getStringSet("allowed_pkgs", emptySet())?.toSet() ?: emptySet()
         set(v) = sp.edit().putStringSet("allowed_pkgs", v).apply()

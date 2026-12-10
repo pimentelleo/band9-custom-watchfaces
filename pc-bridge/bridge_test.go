@@ -123,9 +123,27 @@ func TestPinAuthMicToggleVolumeMediaAndLoopbackGuard(t *testing.T) {
 		t.Fatalf("expected Teams token persisted, got %q", cs.Get().TeamsToken)
 	}
 
-	// 6. RFC 6455 Sec-WebSocket-Accept standard test vector
+	// 7. RFC 6455 Sec-WebSocket-Accept standard test vector
 	const rfcAccept = "s3pPLMBiTxaQ9kYGzzhZRbK+xOo="
 	if got := wsComputeAccept("dGhlIHNhbXBsZSBub25jZQ=="); got != rfcAccept {
 		t.Fatalf("wsComputeAccept mismatch: got %q want %q", got, rfcAccept)
+	}
+
+	// 8. Pure-Go ISO/IEC 18004 QR Code SVG generator for realistic pairing URI
+	pairURI := "band9pc://pair?h=192.168.100.11&k=4F8K92QX&m=AABBCCDDEEFF&n=DESKTOP-LEO&p=8942"
+	mat, err := EncodeQRMatrix(pairURI)
+	if err != nil {
+		t.Fatalf("EncodeQRMatrix failed: %v", err)
+	}
+	if len(mat) < 33 || len(mat) != len(mat[0]) {
+		t.Fatalf("unexpected QR matrix size: %d", len(mat))
+	}
+	// Finder pattern corners must be dark
+	if !mat[0][0] || !mat[3][3] || !mat[0][len(mat)-1] || !mat[len(mat)-1][0] {
+		t.Fatalf("QR finder pattern missing dark modules")
+	}
+	svg := RenderQRSVG(pairURI, 210)
+	if len(svg) < 500 || svg[:4] != "<svg" {
+		t.Fatalf("invalid SVG output")
 	}
 }

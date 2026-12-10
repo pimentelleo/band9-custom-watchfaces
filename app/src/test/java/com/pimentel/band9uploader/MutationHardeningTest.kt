@@ -830,33 +830,51 @@ class MutationHardeningTest {
         assertFalse(PcBridgeClient.isPrivateLanHost("172.15.0.1"))
         assertFalse(PcBridgeClient.isPrivateLanHost("172.32.0.1"))
         assertFalse(PcBridgeClient.isPrivateLanHost("192.169.1.1"))
+        assertFalse(PcBridgeClient.isPrivateLanHost("192.168.1.256"))
+        assertFalse(PcBridgeClient.isPrivateLanHost("192.168.-1.1"))
+        assertFalse(PcBridgeClient.isPrivateLanHost("192.168.1.abc"))
         assertFalse(PcBridgeClient.isPrivateLanHost("evil.com"))
         assertFalse(PcBridgeClient.isPrivateLanHost("192.168.1.1/evil"))
+        assertFalse(PcBridgeClient.isPrivateLanHost("192.168.1.1 @"))
+        assertFalse(PcBridgeClient.isPrivateLanHost("user@192.168.1.1"))
         assertFalse(PcBridgeClient.isPrivateLanHost(""))
 
         assertEquals("192.168.1.10" to 8942, PcBridgeClient.parseHostAndPort("http://192.168.1.10/status"))
         assertEquals("192.168.1.10" to 9001, PcBridgeClient.parseHostAndPort("192.168.1.10:9001"))
+        assertEquals("192.168.1.10" to 8942, PcBridgeClient.parseHostAndPort("192.168.1.10:0"))
+        assertEquals("192.168.1.10" to 8942, PcBridgeClient.parseHostAndPort("192.168.1.10:70000"))
         assertEquals("4F8K92QX", PcBridgeClient.normalizePin(" 4f8k-92qx "))
         assertEquals(PcBridgeClient.Mode.PC_MIC, PcBridgeClient.Mode.fromPref("pc_mic"))
         assertEquals(PcBridgeClient.Mode.PC_MEDIA, PcBridgeClient.Mode.fromPref("PC_MEDIA"))
         assertEquals(PcBridgeClient.Mode.AUTO, PcBridgeClient.Mode.fromPref("unknown"))
+        assertTrue(PcBridgeClient.Mode.AUTO.label.isNotBlank())
 
         // Rejects public host & short PIN before opening any socket
         val pubErr = PcBridgeClient.getStatus("8.8.8.8", 8942, "ABCD-1234") as PcBridgeClient.Result.Error
         assertTrue(pubErr.reason.contains("rede local", ignoreCase = true))
-        val pinErr = PcBridgeClient.getStatus("127.0.0.1", 8942, "123") as PcBridgeClient.Result.Error
+        assertFalse(pubErr.unauthorized)
+        val pinErr = PcBridgeClient.getStatus("127.0.0.1", 8942, "12345") as PcBridgeClient.Result.Error
         assertTrue(pinErr.reason.contains("PIN", ignoreCase = true))
 
         // 2. Discovery JSON & HTTP status response parsing (200 / 401 / 500 / malformed)
-        val disc = PcBridgeClient.parseDiscoveryJson("192.168.1.25", """{"magic":"BAND9_PC_BRIDGE","host":"DESKTOP-LEO","port":8942,"version":"2.13.0"}""")!!
+        val disc = PcBridgeClient.parseDiscoveryJson(
+            "192.168.1.25",
+            """{"magic":"BAND9_PC_BRIDGE","host":"DESKTOP-LEO","port":8942,"version":"2.14.0","mac":"11:22:33:44:55:66","macs":["11:22:33:44:55:66","AA:BB:CC:DD:EE:FF"]}"""
+        )!!
         assertEquals("DESKTOP-LEO", disc.host)
         assertEquals(8942, disc.port)
+        assertEquals("2.14.0", disc.version)
+        assertEquals(2, disc.macs.size)
+        assertTrue(disc.matchesMac("aa:bb:cc:dd:ee:ff"))
+        assertFalse(disc.matchesMac(""))
         assertNull(PcBridgeClient.parseDiscoveryJson("192.168.1.25", """{"magic":"OTHER"}"""))
 
         val unauth = PcBridgeClient.parseHttpStatusResponse("HTTP/1.1 401 Unauthorized\r\n\r\n{\"error\":\"bad\"}".toByteArray()) as PcBridgeClient.Result.Error
         assertTrue(unauth.unauthorized)
         assertTrue(PcBridgeClient.parseHttpStatusResponse("HTTP/1.1 500 Error\r\n\r\n".toByteArray()) is PcBridgeClient.Result.Error)
+        assertTrue(PcBridgeClient.parseHttpStatusResponse("HTTP/1.1 200 OK\r\n\r\nnot-json".toByteArray()) is PcBridgeClient.Result.Error)
         assertTrue(PcBridgeClient.parseHttpStatusResponse("MALFORMED".toByteArray()) is PcBridgeClient.Result.Error)
+        assertNull(PcBridgeClient.parseStatusJson("{}"))
 
         // 3. Watch media snapshot projections across PC_MIC, Teams meeting, and PC_MEDIA
         val stTeams = PcBridgeClient.PcStatus("PC-LEO", "2.13.0", false, 80, true, true, true, false, "teams", true, "ok")
@@ -916,7 +934,17 @@ class MutationHardeningTest {
         val okMedia = PcBridgeClient.sendMediaKey("127.0.0.1", port, "AB12-CD34", "next", timeoutMs = 2_000) as PcBridgeClient.Result.Ok
         worker.join(2_000)
         assertEquals("WIN-TEST", okMic.value.host)
+        assertEquals("2.13.0", okMic.value.version)
+        assertTrue(okMic.value.micMuted)
         assertTrue(okMic.value.effectiveMuted)
+        assertTrue(okMic.value.teamsConnected)
+        assertFalse(okMic.value.teamsMuted)
+        assertEquals("windows", okMic.value.activeSource)
+        assertFalse(okMic.value.micInUse)
+        assertEquals(0, okMic.value.activeMicCount)
+        assertEquals(0, okMic.value.totalMicCount)
+        assertEquals("", okMic.value.mac)
+        assertTrue(okMic.value.macs.isEmpty())
         assertTrue(okHand.value.teamsHandRaised)
         assertEquals(72, okVol.value.volumePercent)
         assertEquals("ok", okMedia.value.message)
@@ -926,7 +954,7 @@ class MutationHardeningTest {
         assertTrue(pathsSeen[2].startsWith("POST /api/volume?percent=72"))
         assertTrue(pathsSeen[3].startsWith("POST /api/media?action=next"))
 
-        // 5. Real local UDP discovery round-trip on ephemeral port
+        // 5. Real local UDP discovery & stateless MAC rediscovery on ephemeral port
         val udpSrv = java.net.DatagramSocket(0, java.net.InetAddress.getByName("127.0.0.1"))
         val udpPort = udpSrv.localPort
         val udpWorker = Thread {
@@ -936,16 +964,72 @@ class MutationHardeningTest {
                 val pkt = java.net.DatagramPacket(rx, rx.size)
                 sock.receive(pkt)
                 if (String(pkt.data, pkt.offset, pkt.length).trim() == PcBridgeClient.DISCOVERY_MAGIC) {
-                    val reply = """{"magic":"BAND9_PC_BRIDGE","host":"UDP-PC","port":8942,"version":"2.13.0"}""".toByteArray()
+                    val reply = """{"magic":"BAND9_PC_BRIDGE","host":"UDP-PC","port":8942,"version":"2.14.0","mac":"84:5C:31:79:49:FB","macs":["84:5C:31:79:49:FB"]}""".toByteArray()
                     sock.send(java.net.DatagramPacket(reply, reply.size, pkt.address, pkt.port))
                 }
             }
         }
         udpWorker.start()
-        val found = PcBridgeClient.discoverOnLan(timeoutMs = 500, discoveryPort = udpPort)
+        val rediscovered = PcBridgeClient.rediscoverByMac("84-5c-31-79-49-fb", timeoutMs = 500, discoveryPort = udpPort)!!
         udpWorker.join(1_500)
-        assertEquals(1, found.size)
-        assertEquals("UDP-PC", found[0].host)
-        assertEquals("127.0.0.1", found[0].ip)
+        assertEquals("UDP-PC", rediscovered.host)
+        assertEquals("127.0.0.1", rediscovered.ip)
+        assertEquals("84:5C:31:79:49:FB", rediscovered.mac)
+        assertTrue(rediscovered.matchesMac("845c317949fb"))
+        assertFalse(rediscovered.matchesMac("00:11:22:33:44:55"))
+        assertNull(PcBridgeClient.rediscoverByMac("invalid-mac"))
+
+        // 6. QR Pairing URI parsing & MAC normalization (boundaries: 0/9/a/f/A/F, aliases, ports, short PIN)
+        assertEquals("09:AF:AF:00:11:99", PcBridgeClient.normalizeMac("09-af-AF-00-11-99"))
+        assertEquals("", PcBridgeClient.normalizeMac("not-a-mac"))
+        assertEquals("", PcBridgeClient.normalizeMac("0123456789AB0"))
+        val paired = PcBridgeClient.parsePairingUri("band9pc://pair?h=192.168.100.11&p=8942&k=4F8K92QX&m=845C317949FB&n=DESKTOP-LEO")!!
+        assertEquals("192.168.100.11", paired.host)
+        assertEquals(8942, paired.port)
+        assertEquals("4F8K-92QX", paired.pin)
+        assertEquals("84:5C:31:79:49:FB", paired.mac)
+        assertEquals("DESKTOP-LEO", paired.name)
+        val pairedAlias = PcBridgeClient.parsePairingUri("band9pc://pair?host=10.0.0.2&port=9090&pin=ABCDEF&mac=001122334455")!!
+        assertEquals("10.0.0.2", pairedAlias.host)
+        assertEquals(9090, pairedAlias.port)
+        assertEquals("ABCDEF", pairedAlias.pin)
+        assertEquals("10.0.0.2", pairedAlias.name)
+        assertEquals(8942, PcBridgeClient.parsePairingUri("band9pc://pair?h=10.0.0.2&p=0&token=ABCDEF")!!.port)
+        assertNull(PcBridgeClient.parsePairingUri("band9pc://pair"))
+        assertNull(PcBridgeClient.parsePairingUri("https://example.com/?h=192.168.1.1&k=ABCD1234"))
+        assertNull(PcBridgeClient.parsePairingUri("band9pc://pair?h=8.8.8.8&k=ABCD1234"))
+        assertNull(PcBridgeClient.parsePairingUri("band9pc://pair?h=192.168.1.1&k=12345"))
+        assertNull(PcBridgeClient.parsePairingUri("band9pc://pair?h=192.168.1.1"))
+
+        // 7. Optional cross-platform E2E: verify Go-generated QR matrix decodes bit-for-bit with Android's ZXing QRCodeReader!
+        System.getenv("BAND9_VERIFY_QR_MATRIX")?.takeIf { it.isNotBlank() }?.let { qrFile ->
+            val lines = java.io.File(qrFile).readLines().filter { it.isNotBlank() }
+            val n = lines.size
+            val scale = 4
+            val quiet = 4
+            val dim = (n + quiet * 2) * scale
+            val yPlane = ByteArray(dim * dim) { 0xFF.toByte() }
+            for (y in 0 until n) {
+                for (x in 0 until n) {
+                    if (lines[y][x] == '1') {
+                        for (sy in 0 until scale) {
+                            for (sx in 0 until scale) {
+                                yPlane[((y + quiet) * scale + sy) * dim + ((x + quiet) * scale + sx)] = 0x00
+                            }
+                        }
+                    }
+                }
+            }
+            val src = com.google.zxing.PlanarYUVLuminanceSource(yPlane, dim, dim, 0, 0, dim, dim, false)
+            val decoded = com.google.zxing.qrcode.QRCodeReader().decode(
+                com.google.zxing.BinaryBitmap(com.google.zxing.common.HybridBinarizer(src))
+            ).text
+            val parsedFromGoQr = PcBridgeClient.parsePairingUri(decoded)!!
+            assertEquals("192.168.100.11", parsedFromGoQr.host)
+            assertEquals(8942, parsedFromGoQr.port)
+            assertEquals("4F8K-92QX", parsedFromGoQr.pin)
+            assertEquals("84:5C:31:79:49:FB", parsedFromGoQr.mac)
+            assertEquals("DESKTOP-LEO", parsedFromGoQr.name)
+        }
     }
 }

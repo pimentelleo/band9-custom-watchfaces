@@ -177,6 +177,8 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
         private set
     @Volatile
     private var lastPcStatusAtMs: Long = 0L
+    @Volatile
+    private var lastMacRediscoverMs: Long = 0L
     var cachedWeather: XiaomiProto.WeatherSnapshot? = null
         private set
 
@@ -1220,14 +1222,104 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
         return resolved
     }
 
+    private fun isOnWifiNetwork(): Boolean {
+        return try {
+            val cm = getSystemService(android.net.ConnectivityManager::class.java) ?: return true
+            val net = cm.activeNetwork ?: return false
+            val caps = cm.getNetworkCapabilities(net) ?: return false
+            caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) ||
+                caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET)
+        } catch (_: Exception) {
+            true
+        }
+    }
+
     private fun isPcBridgeConfigured(): Boolean =
         prefs.pcBridgeEnabled &&
             prefs.pcBridgeHost.isNotBlank() &&
-            PcBridgeClient.normalizePin(prefs.pcBridgePin).length >= 6
+            PcBridgeClient.normalizePin(prefs.pcBridgePin).length >= 6 &&
+            isOnWifiNetwork()
+
+    /** Called by MainActivity or Quick Settings Tile when toggling PC Bridge ON/OFF. */
+    fun onPcBridgeToggled(enabled: Boolean) {
+        mainHandler.post {
+            if (!enabled) {
+                lastPcStatus = null
+                lastPcStatusAtMs = 0L
+                onLog("Controle do PC desativado — controles de mídia restaurados no celular.")
+                if (bleClient.isAuthenticated) {
+                    if (prefs.callMuteEnabled && resolveLiveVoipCallNow() != null) {
+                        emitActiveVoipCallToWatch(force = true)
+                    } else if (prefs.musicEnabled) {
+                        mediaBridge.emitCurrent(force = true)
+                    }
+                }
+                notifyUiState()
+            } else {
+                onLog("Controle do PC ativado (${PcBridgeClient.Mode.fromPref(prefs.pcBridgeMode).label}).")
+                if (bleClient.isAuthenticated && isPcBridgeConfigured()) {
+                    handlePcBridgeInfoRequest { }
+                }
+                notifyUiState()
+            }
+            PcBridgeTileService.requestSync(this)
+        }
+    }
+
+    private fun learnPcIdentity(status: PcBridgeClient.PcStatus) {
+        if (status.mac.isNotBlank() && prefs.pcBridgeMac != status.mac) {
+            prefs.pcBridgeMac = status.mac
+        }
+        if (status.host.isNotBlank() && prefs.pcBridgeName != status.host) {
+            prefs.pcBridgeName = status.host
+            PcBridgeTileService.requestSync(this)
+        }
+    }
+
+    /**
+     * Stateless MAC-based auto-rediscovery: if the saved IP fails with a network/timeout error
+     * (e.g. router changed PC DHCP IP) and we have a saved MAC, broadcasts once on Wi-Fi LAN,
+     * updates the saved IP, and retries the command transparently in the same action.
+     */
+    private fun executePcRequestWithMacRediscovery(
+        call: (host: String, port: Int, pin: String) -> PcBridgeClient.Result<PcBridgeClient.PcStatus>,
+    ): PcBridgeClient.Result<PcBridgeClient.PcStatus> {
+        val host = prefs.pcBridgeHost
+        val port = prefs.pcBridgePort
+        val pin = prefs.pcBridgePin
+        val first = call(host, port, pin)
+        if (first is PcBridgeClient.Result.Ok) {
+            learnPcIdentity(first.value)
+            return first
+        }
+        if (first is PcBridgeClient.Result.Error && first.unauthorized) {
+            return first
+        }
+        val savedMac = prefs.pcBridgeMac
+        val now = System.currentTimeMillis()
+        if (savedMac.isBlank() || !isOnWifiNetwork() || now - lastMacRediscoverMs < 15_000L) {
+            return first
+        }
+        lastMacRediscoverMs = now
+        val found = PcBridgeClient.rediscoverByMac(savedMac, timeoutMs = 550) ?: return first
+        if (found.ip == host && found.port == port) {
+            return first
+        }
+        prefs.pcBridgeHost = found.ip
+        prefs.pcBridgePort = found.port
+        if (found.host.isNotBlank()) prefs.pcBridgeName = found.host
+        onLog("PC ${found.host} mudou de IP → ${found.ip}:${found.port} (MAC $savedMac) ✓")
+        val retried = call(found.ip, found.port, pin)
+        if (retried is PcBridgeClient.Result.Ok) {
+            learnPcIdentity(retried.value)
+        }
+        return retried
+    }
 
     private fun pushPcStatusToWatch(status: PcBridgeClient.PcStatus, mode: PcBridgeClient.Mode) {
         lastPcStatus = status
         lastPcStatusAtMs = System.currentTimeMillis()
+        learnPcIdentity(status)
         val snap = PcBridgeClient.buildWatchMediaSnapshot(status, mode)
         mainHandler.post {
             lastMedia = snap
@@ -1272,12 +1364,9 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
     }
 
     private fun handlePcBridgeInfoRequest(fallbackToPhone: () -> Unit) {
-        val host = prefs.pcBridgeHost
-        val port = prefs.pcBridgePort
-        val pin = prefs.pcBridgePin
         val mode = PcBridgeClient.Mode.fromPref(prefs.pcBridgeMode)
         pcBridgeExecutor.execute {
-            when (val res = PcBridgeClient.getStatus(host, port, pin, timeoutMs = 650)) {
+            when (val res = executePcRequestWithMacRediscovery { h, p, k -> PcBridgeClient.getStatus(h, p, k, timeoutMs = 650) }) {
                 is PcBridgeClient.Result.Ok -> {
                     val st = res.value
                     if (mode != PcBridgeClient.Mode.AUTO || st.hasActivePcCall) {
@@ -1295,9 +1384,6 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
     }
 
     private fun handlePcBridgeControl(command: Int, requestedVolume: Int?, fallbackToPhone: () -> Unit) {
-        val host = prefs.pcBridgeHost
-        val port = prefs.pcBridgePort
-        val pin = prefs.pcBridgePin
         val mode = PcBridgeClient.Mode.fromPref(prefs.pcBridgeMode)
         pcBridgeExecutor.execute {
             val cached = lastPcStatus
@@ -1305,7 +1391,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
             val curStatus = if (freshCache) {
                 cached
             } else {
-                when (val sRes = PcBridgeClient.getStatus(host, port, pin, timeoutMs = 650)) {
+                when (val sRes = executePcRequestWithMacRediscovery { h, p, k -> PcBridgeClient.getStatus(h, p, k, timeoutMs = 650) }) {
                     is PcBridgeClient.Result.Ok -> sRes.value
                     is PcBridgeClient.Result.Error -> {
                         if (sRes.unauthorized) onLog("PC Bridge: ${sRes.reason}")
@@ -1321,29 +1407,31 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
             }
 
             val inMediaMode = mode == PcBridgeClient.Mode.PC_MEDIA && curStatus?.hasActivePcCall != true
-            val actionResult: PcBridgeClient.Result<PcBridgeClient.PcStatus> = when (command) {
-                XiaomiProto.MEDIA_CMD_PLAY,
-                XiaomiProto.MEDIA_CMD_PAUSE,
-                XiaomiProto.MEDIA_CMD_STOP -> {
-                    if (inMediaMode) PcBridgeClient.sendMediaKey(host, port, pin, "play_pause")
-                    else PcBridgeClient.toggleMic(host, port, pin)
-                }
-                XiaomiProto.MEDIA_CMD_NEXT -> {
-                    if (!inMediaMode && curStatus?.teamsInMeeting == true) {
-                        PcBridgeClient.toggleTeamsHand(host, port, pin)
-                    } else {
-                        PcBridgeClient.sendMediaKey(host, port, pin, "next")
+            val actionResult: PcBridgeClient.Result<PcBridgeClient.PcStatus> = executePcRequestWithMacRediscovery { h, p, k ->
+                when (command) {
+                    XiaomiProto.MEDIA_CMD_PLAY,
+                    XiaomiProto.MEDIA_CMD_PAUSE,
+                    XiaomiProto.MEDIA_CMD_STOP -> {
+                        if (inMediaMode) PcBridgeClient.sendMediaKey(h, p, k, "play_pause")
+                        else PcBridgeClient.toggleMic(h, p, k)
                     }
+                    XiaomiProto.MEDIA_CMD_NEXT -> {
+                        if (!inMediaMode && curStatus?.teamsInMeeting == true) {
+                            PcBridgeClient.toggleTeamsHand(h, p, k)
+                        } else {
+                            PcBridgeClient.sendMediaKey(h, p, k, "next")
+                        }
+                    }
+                    XiaomiProto.MEDIA_CMD_PREV -> {
+                        if (inMediaMode) PcBridgeClient.sendMediaKey(h, p, k, "prev")
+                        else PcBridgeClient.sendMediaKey(h, p, k, "play_pause")
+                    }
+                    XiaomiProto.MEDIA_CMD_ADJUST_VOLUME -> {
+                        val pct = requestedVolume ?: (curStatus?.volumePercent ?: 50)
+                        PcBridgeClient.setVolume(h, p, k, pct)
+                    }
+                    else -> PcBridgeClient.getStatus(h, p, k)
                 }
-                XiaomiProto.MEDIA_CMD_PREV -> {
-                    if (inMediaMode) PcBridgeClient.sendMediaKey(host, port, pin, "prev")
-                    else PcBridgeClient.sendMediaKey(host, port, pin, "play_pause")
-                }
-                XiaomiProto.MEDIA_CMD_ADJUST_VOLUME -> {
-                    val pct = requestedVolume ?: (curStatus?.volumePercent ?: 50)
-                    PcBridgeClient.setVolume(host, port, pin, pct)
-                }
-                else -> PcBridgeClient.getStatus(host, port, pin)
             }
 
             when (actionResult) {

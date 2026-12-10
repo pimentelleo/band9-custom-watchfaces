@@ -13,14 +13,15 @@ import (
 func main() {
 	headless := flag.Bool("headless", false, "Run without Windows system tray icon (CLI mode)")
 	testAudio := flag.Bool("test-audio", false, "Verify Windows WASAPI mic mute + master volume and exit")
+	enableTeamsAPI := flag.Bool("teams-api", false, "Opt-in legacy Teams local WebSocket API (disabled by default for 0.00% idle CPU)")
 	flag.Parse()
 
 	audio := NewAudioController()
 	if *testAudio {
 		vol, errV := audio.GetMasterVolume()
 		snap, errM := audio.InspectMics()
-		fmt.Printf("WASAPI MasterVolume=%d%% (err=%v) | MicMuted=%v InUse=%v App=%q Active=%d/%d (err=%v)\n",
-			vol, errV, snap.Muted, snap.InUse, snap.ActiveApp, snap.ActiveMicCount, snap.TotalMicCount, errM)
+		fmt.Printf("WASAPI MasterVolume=%d%% (err=%v) | MicMuted=%v InUse=%v App=%q Active=%d/%d (err=%v) | MACs=%v\n",
+			vol, errV, snap.Muted, snap.InUse, snap.ActiveApp, snap.ActiveMicCount, snap.TotalMicCount, errM, getLocalLanMacs())
 		if errV != nil && errM != nil {
 			os.Exit(1)
 		}
@@ -35,8 +36,10 @@ func main() {
 	cfg := cfgStore.Get()
 
 	teams := NewTeamsClient(cfgStore, NotifyTrayUpdated)
-	teams.Start()
-	defer teams.Stop()
+	if *enableTeamsAPI {
+		teams.Start()
+		defer teams.Stop()
+	}
 
 	bridge := NewBridgeServer(cfgStore, audio, teams, NotifyTrayUpdated)
 

@@ -7,6 +7,7 @@ import (
 	"html"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -16,21 +17,23 @@ import (
 const discoveryMagic = "BAND9_DISCOVER_V1"
 
 type StatusResponse struct {
-	Host            string `json:"host"`
-	Version         string `json:"version"`
-	MicMuted        bool   `json:"micMuted"`
-	MicInUse        bool   `json:"micInUse"`
-	ActiveApp       string `json:"activeApp,omitempty"`
-	ActiveMicCount  int    `json:"activeMicCount"`
-	TotalMicCount   int    `json:"totalMicCount"`
-	VolumePercent   int    `json:"volumePercent"`
-	TeamsConnected  bool   `json:"teamsConnected"`
-	TeamsInMeeting  bool   `json:"teamsInMeeting"`
-	TeamsMuted      bool   `json:"teamsMuted"`
-	TeamsHandRaised bool   `json:"teamsHandRaised"`
-	ActiveSource    string `json:"activeSource"` // "teams", "active-mic", or "windows"
-	EffectiveMuted  bool   `json:"effectiveMuted"`
-	Message         string `json:"message,omitempty"`
+	Host            string   `json:"host"`
+	Version         string   `json:"version"`
+	Mac             string   `json:"mac,omitempty"`
+	Macs            []string `json:"macs,omitempty"`
+	MicMuted        bool     `json:"micMuted"`
+	MicInUse        bool     `json:"micInUse"`
+	ActiveApp       string   `json:"activeApp,omitempty"`
+	ActiveMicCount  int      `json:"activeMicCount"`
+	TotalMicCount   int      `json:"totalMicCount"`
+	VolumePercent   int      `json:"volumePercent"`
+	TeamsConnected  bool     `json:"teamsConnected"`
+	TeamsInMeeting  bool     `json:"teamsInMeeting"`
+	TeamsMuted      bool     `json:"teamsMuted"`
+	TeamsHandRaised bool     `json:"teamsHandRaised"`
+	ActiveSource    string   `json:"activeSource"` // "teams", "active-mic", or "windows"
+	EffectiveMuted  bool     `json:"effectiveMuted"`
+	Message         string   `json:"message,omitempty"`
 }
 
 type BridgeServer struct {
@@ -66,9 +69,16 @@ func (s *BridgeServer) BuildStatus(msg string) StatusResponse {
 	} else if micSnap.InUse {
 		source = "active-mic"
 	}
+	macs := getLocalLanMacs()
+	primaryMac := ""
+	if len(macs) > 0 {
+		primaryMac = macs[0]
+	}
 	return StatusResponse{
 		Host:            host,
 		Version:         AppVersion,
+		Mac:             primaryMac,
+		Macs:            macs,
 		MicMuted:        micSnap.Muted,
 		MicInUse:        micSnap.InUse,
 		ActiveApp:       micSnap.ActiveApp,
@@ -222,11 +232,27 @@ func (s *BridgeServer) handleDashboard(w http.ResponseWriter, r *http.Request) {
 	}
 	cfg := s.cfgStore.Get()
 	st := s.BuildStatus("")
-	ips := getLocalLanIPs()
+	adapters := getLocalLanAdapters()
 	primaryIP := "127.0.0.1"
-	if len(ips) > 0 {
-		primaryIP = ips[0]
+	primaryMac := st.Mac
+	if len(adapters) > 0 {
+		primaryIP = adapters[0].IP
+		if adapters[0].MAC != "" {
+			primaryMac = adapters[0].MAC
+		}
 	}
+	ips := getLocalLanIPs()
+	q := url.Values{}
+	q.Set("h", primaryIP)
+	q.Set("p", strconv.Itoa(cfg.Port))
+	q.Set("k", normalizePin(cfg.Pin))
+	if primaryMac != "" {
+		q.Set("m", strings.ReplaceAll(primaryMac, ":", ""))
+	}
+	q.Set("n", st.Host)
+	pairURI := "band9pc://pair?" + q.Encode()
+	qrSvg := RenderQRSVG(pairURI, 210)
+
 	teamsBadge := fmt.Sprintf("Microfones: %d conectados · %d em uso agora", st.TotalMicCount, st.ActiveMicCount)
 	if st.ActiveApp != "" {
 		teamsBadge += fmt.Sprintf(" (%s)", st.ActiveApp)
@@ -249,11 +275,13 @@ func (s *BridgeServer) handleDashboard(w http.ResponseWriter, r *http.Request) {
 <title>Band 9 PC Bridge v%s</title>
 <style>
 body{background:#0A0D10;color:#F0F5F2;font-family:system-ui,-apple-system,Segoe UI,sans-serif;margin:0;padding:24px;display:flex;justify-content:center}
-.card{max-width:460px;width:100%%;background:#141A21;border:1px solid #222B36;border-radius:16px;padding:22px}
+.card{max-width:480px;width:100%%;background:#141A21;border:1px solid #222B36;border-radius:16px;padding:22px}
 .kicker{color:#A8D59D;font-size:11px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase}
 h1{margin:4px 0 14px;font-size:20px}
 .box{background:#0C1015;border:1px solid #222B36;border-radius:12px;padding:14px;margin:10px 0}
-.lbl{color:#94A3B4;font-size:12px}.val{font-family:ui-monospace,Consolas,monospace;font-size:20px;font-weight:700;color:#E3BC67;margin-top:4px}
+.qr{display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px}
+.qr svg{border-radius:12px;box-shadow:0 4px 18px rgba(0,0,0,.45)}
+.lbl{color:#94A3B4;font-size:12px}.val{font-family:ui-monospace,Consolas,monospace;font-size:18px;font-weight:700;color:#E3BC67;margin-top:4px}
 .row{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
 button{background:#1F2B24;color:#A8D59D;border:1px solid #32453A;border-radius:10px;padding:10px 14px;font-weight:600;cursor:pointer}
 button:hover{background:#283A2F}
@@ -261,29 +289,34 @@ button:hover{background:#283A2F}
 </style></head><body><div class="card">
 <div class="kicker">BAND 9 COMPANION · WINDOWS BRIDGE v%s</div>
 <h1>%s</h1>
-<div class="box"><div class="lbl">IP na rede local (Wi-Fi)</div><div class="val">%s:%d</div><div class="lbl" style="margin-top:4px">Todos os IPs: %s</div></div>
-<div class="box"><div class="lbl">PIN de Pareamento (coloque no app Android)</div><div class="val">%s</div></div>
+<div class="box qr">
+%s
+<div class="lbl">Abra <b>Band 9 Companion → Recursos → Controle do PC → Escanear QR</b><br>Configura IP, PIN e MAC automaticamente (reconecta mesmo se o IP mudar!).</div>
+</div>
+<div class="box"><div class="lbl">Rede local · MAC %s</div><div class="val">%s:%d · PIN %s</div><div class="lbl" style="margin-top:4px">IPs: %s</div></div>
 <div class="box"><div class="lbl">Estado atual</div>
 <div style="margin-top:6px"><span class="pill">%s</span> · Volume Windows: <b>%d%%</b></div>
-<div class="lbl" style="margin-top:8px">Teams API: %s</div></div>
+<div class="lbl" style="margin-top:8px">%s</div></div>
 <div class="row">
 <button onclick="fetch('/api/mic/toggle?token=%s',{method:'POST'}).then(()=>location.reload())">Alternar Mute Mic</button>
 <button onclick="fetch('/api/media?action=play_pause&token=%s',{method:'POST'})">Play/Pause Mídia PC</button>
+<button onclick="navigator.clipboard.writeText('%s')">Copiar Link</button>
 <button onclick="location.reload()">Atualizar</button>
 </div>
-<p class="lbl" style="margin-top:14px">No Band 9 Companion (aba Recursos → Controle do PC), toque em <b>Buscar PC na rede</b> e digite este PIN.</p>
 </div></body></html>`,
 		html.EscapeString(AppVersion),
 		micColor,
 		html.EscapeString(AppVersion),
 		html.EscapeString(st.Host),
-		html.EscapeString(primaryIP), cfg.Port,
+		qrSvg,
+		html.EscapeString(primaryMac),
+		html.EscapeString(primaryIP), cfg.Port, html.EscapeString(cfg.Pin),
 		html.EscapeString(strings.Join(ips, ", ")),
-		html.EscapeString(cfg.Pin),
 		micBadge, st.VolumePercent,
 		html.EscapeString(teamsBadge),
 		html.EscapeString(cfg.Pin),
 		html.EscapeString(cfg.Pin),
+		html.EscapeString(pairURI),
 	)
 }
 
@@ -312,11 +345,18 @@ func StartDiscoveryResponder(cfgStore *ConfigStore) (*net.UDPConn, error) {
 				continue
 			}
 			host, _ := os.Hostname()
+			macs := getLocalLanMacs()
+			primaryMac := ""
+			if len(macs) > 0 {
+				primaryMac = macs[0]
+			}
 			reply, _ := json.Marshal(map[string]any{
 				"magic":   "BAND9_PC_BRIDGE",
 				"host":    host,
 				"port":    cfgStore.Get().Port,
 				"version": AppVersion,
+				"mac":     primaryMac,
+				"macs":    macs,
 			})
 			_, _ = conn.WriteToUDP(reply, remote)
 		}

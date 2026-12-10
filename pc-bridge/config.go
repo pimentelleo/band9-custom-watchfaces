@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	AppVersion    = "2.13.1"
+	AppVersion    = "2.14.0"
 	DefaultPort   = 8942
 	DiscoveryPort = 8943
 )
@@ -125,11 +125,16 @@ func normalizePin(pin string) string {
 	return s
 }
 
-func getLocalLanIPs() []string {
-	var ips []string
+type LanAdapter struct {
+	IP  string
+	MAC string
+}
+
+func getLocalLanAdapters() []LanAdapter {
+	var adapters []LanAdapter
 	ifaces, err := net.Interfaces()
 	if err != nil {
-		return ips
+		return adapters
 	}
 	for _, iface := range ifaces {
 		if (iface.Flags&net.FlagUp) == 0 || (iface.Flags&net.FlagLoopback) != 0 {
@@ -139,6 +144,7 @@ func getLocalLanIPs() []string {
 		if strings.Contains(nameLow, "vethernet") || strings.Contains(nameLow, "wsl") || strings.Contains(nameLow, "docker") {
 			continue
 		}
+		mac := strings.ToUpper(iface.HardwareAddr.String())
 		addrs, err := iface.Addrs()
 		if err != nil {
 			continue
@@ -153,9 +159,31 @@ func getLocalLanIPs() []string {
 				continue
 			}
 			if v4.IsPrivate() {
-				ips = append(ips, v4.String())
+				adapters = append(adapters, LanAdapter{IP: v4.String(), MAC: mac})
 			}
 		}
 	}
+	return adapters
+}
+
+func getLocalLanIPs() []string {
+	adapters := getLocalLanAdapters()
+	ips := make([]string, 0, len(adapters))
+	for _, a := range adapters {
+		ips = append(ips, a.IP)
+	}
 	return ips
+}
+
+func getLocalLanMacs() []string {
+	adapters := getLocalLanAdapters()
+	seen := make(map[string]bool)
+	var macs []string
+	for _, a := range adapters {
+		if a.MAC != "" && !seen[a.MAC] {
+			seen[a.MAC] = true
+			macs = append(macs, a.MAC)
+		}
+	}
+	return macs
 }
