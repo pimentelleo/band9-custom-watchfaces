@@ -1,0 +1,302 @@
+package com.pimentel.band9uploader.features
+
+import com.pimentel.band9uploader.protocol.XiaomiProto
+import java.io.BufferedInputStream
+import java.io.ByteArrayOutputStream
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.net.SocketTimeoutException
+import java.util.Locale
+
+/**
+ * Pure-JVM local-LAN client for Band 9 PC Bridge (Windows tray agent).
+ *
+ * Security & battery invariants:
+ * - Zero background sockets or polling: speaks to the PC ONLY when the user opens Music on
+ *   the Band 9 Active, presses a Music control button, or taps Discover/Test in the app.
+ * - Uses raw TCP Socket HTTP/1.1 (no global Android cleartext flag needed) and strictly restricts
+ *   requests to private RFC1918 LAN IPs / loopback / `.local` hostnames so the pairing PIN can
+ *   never leak to the public internet.
+ */
+object PcBridgeClient {
+
+    const val DEFAULT_PORT = 8942
+    const val DISCOVERY_PORT = 8943
+    const val DISCOVERY_MAGIC = "BAND9_DISCOVER_V1"
+
+    enum class Mode(val prefValue: String, val label: String) {
+        AUTO("AUTO", "Auto (Teams)"),
+        PC_MIC("PC_MIC", "PC · Mic"),
+        PC_MEDIA("PC_MEDIA", "PC · Mídia"),
+        ;
+
+        companion object {
+            fun fromPref(raw: String?): Mode =
+                entries.firstOrNull { it.prefValue.equals(raw, ignoreCase = true) } ?: AUTO
+        }
+    }
+
+    data class DiscoveredPc(
+        val ip: String,
+        val host: String,
+        val port: Int,
+        val version: String,
+    )
+
+    data class PcStatus(
+        val host: String,
+        val version: String,
+        val micMuted: Boolean,
+        val volumePercent: Int,
+        val teamsConnected: Boolean,
+        val teamsInMeeting: Boolean,
+        val teamsMuted: Boolean,
+        val teamsHandRaised: Boolean,
+        val activeSource: String,
+        val effectiveMuted: Boolean,
+        val message: String,
+    )
+
+    sealed class Result<out T> {
+        data class Ok<T>(val value: T) : Result<T>()
+        data class Error(val reason: String, val unauthorized: Boolean = false) : Result<Nothing>()
+    }
+
+    /**
+     * Strict RFC1918 / loopback / `.local` guard to ensure pairing PINs never leave the local LAN.
+     */
+    fun isPrivateLanHost(rawHost: String): Boolean {
+        val h = rawHost.trim().lowercase(Locale.ROOT)
+        if (h.isEmpty() || h.contains('/') || h.contains(' ') || h.contains('@')) return false
+        if (h == "localhost" || h.endsWith(".local")) return true
+        val parts = h.split('.')
+        if (parts.size != 4) return false
+        val octets = parts.map { it.toIntOrNull() ?: return false }
+        if (octets.any { it !in 0..255 }) return false
+        val a = octets[0]
+        val b = octets[1]
+        return when {
+            a == 10 -> true
+            a == 127 -> true
+            a == 192 && b == 168 -> true
+            a == 172 && b in 16..31 -> true
+            else -> false
+        }
+    }
+
+    /** Parses `"192.168.1.10"` or `"192.168.1.10:8942"` into `(host, port)`. */
+    fun parseHostAndPort(raw: String, defaultPort: Int = DEFAULT_PORT): Pair<String, Int> {
+        val trimmed = raw.trim().removePrefix("http://").removePrefix("https://").substringBefore('/')
+        val colon = trimmed.lastIndexOf(':')
+        if (colon > 0) {
+            val host = trimmed.substring(0, colon).trim()
+            val port = trimmed.substring(colon + 1).trim().toIntOrNull()
+            if (port != null && port in 1..65535) return host to port
+        }
+        return trimmed to defaultPort
+    }
+
+    fun normalizePin(pin: String): String =
+        pin.trim().uppercase(Locale.ROOT).replace(" ", "").replace("-", "")
+
+    /** Projects a PC status snapshot onto the Band 9 Active native Music Control screen. */
+    fun buildWatchMediaSnapshot(status: PcStatus, mode: Mode): MediaBridge.MediaSnapshot {
+        val vol = status.volumePercent.coerceIn(0, 100)
+        return if (mode == Mode.PC_MEDIA && !status.teamsInMeeting) {
+            MediaBridge.MediaSnapshot(
+                state = XiaomiProto.MEDIA_STATE_PLAYING,
+                volumePercent = vol,
+                playerName = "PC",
+                title = "MÍDIA PC",
+                artist = "${status.host} · Vol $vol%",
+                positionSec = 0,
+                durationSec = 0,
+            )
+        } else {
+            val muted = status.effectiveMuted
+            val srcLabel = if (status.teamsInMeeting) "Teams PC" else "Mic PC"
+            val hint = if (muted) "Falar" else "Mutar"
+            MediaBridge.MediaSnapshot(
+                state = if (muted) XiaomiProto.MEDIA_STATE_PAUSED else XiaomiProto.MEDIA_STATE_PLAYING,
+                volumePercent = vol,
+                playerName = srcLabel,
+                title = if (muted) "PC: MIC MUTADO" else "PC: MIC ATIVO",
+                artist = "$srcLabel · $hint",
+                positionSec = 0,
+                durationSec = 0,
+            )
+        }
+    }
+
+    /** Sends UDP broadcast `BAND9_DISCOVER_V1` on port 8943 and collects responding Windows PCs. */
+    fun discoverOnLan(timeoutMs: Int = 1_200, discoveryPort: Int = DISCOVERY_PORT): List<DiscoveredPc> {
+        val found = LinkedHashMap<String, DiscoveredPc>()
+        val sock = DatagramSocket()
+        try {
+            sock.broadcast = true
+            sock.soTimeout = 350
+            val payload = DISCOVERY_MAGIC.toByteArray(Charsets.US_ASCII)
+            val targets = listOf("255.255.255.255", "127.0.0.1")
+            for (t in targets) {
+                try {
+                    val pkt = DatagramPacket(payload, payload.size, InetAddress.getByName(t), discoveryPort)
+                    sock.send(pkt)
+                } catch (_: Exception) {
+                }
+            }
+            val deadline = System.currentTimeMillis() + timeoutMs
+            val buf = ByteArray(512)
+            while (System.currentTimeMillis() < deadline) {
+                try {
+                    val resp = DatagramPacket(buf, buf.size)
+                    sock.receive(resp)
+                    val ip = resp.address?.hostAddress.orEmpty()
+                    if (!isPrivateLanHost(ip)) continue
+                    val json = String(resp.data, resp.offset, resp.length, Charsets.UTF_8)
+                    val parsed = parseDiscoveryJson(ip, json) ?: continue
+                    found[ip] = parsed
+                } catch (_: SocketTimeoutException) {
+                    // continue until overall deadline
+                }
+            }
+        } catch (_: Exception) {
+        } finally {
+            sock.close()
+        }
+        return found.values.toList()
+    }
+
+    fun getStatus(host: String, port: Int, pin: String, timeoutMs: Int = 650): Result<PcStatus> =
+        requestStatus("GET", host, port, "/api/status", pin, timeoutMs)
+
+    fun toggleMic(host: String, port: Int, pin: String, timeoutMs: Int = 1_200): Result<PcStatus> =
+        requestStatus("POST", host, port, "/api/mic/toggle", pin, timeoutMs)
+
+    fun toggleTeamsHand(host: String, port: Int, pin: String, timeoutMs: Int = 1_200): Result<PcStatus> =
+        requestStatus("POST", host, port, "/api/teams/hand", pin, timeoutMs)
+
+    fun setVolume(host: String, port: Int, pin: String, percent: Int, timeoutMs: Int = 1_200): Result<PcStatus> =
+        requestStatus("POST", host, port, "/api/volume?percent=${percent.coerceIn(0, 100)}", pin, timeoutMs)
+
+    fun sendMediaKey(host: String, port: Int, pin: String, action: String, timeoutMs: Int = 1_000): Result<PcStatus> =
+        requestStatus("POST", host, port, "/api/media?action=$action", pin, timeoutMs)
+
+    private fun requestStatus(
+        method: String,
+        rawHost: String,
+        port: Int,
+        path: String,
+        pin: String,
+        timeoutMs: Int,
+    ): Result<PcStatus> {
+        val (host, resolvedPort) = parseHostAndPort(rawHost, port)
+        if (!isPrivateLanHost(host)) {
+            return Result.Error("IP inválido: apenas rede local privada (192.168.x.x / 10.x.x.x) é permitida.")
+        }
+        val cleanPin = normalizePin(pin)
+        if (cleanPin.length < 6) {
+            return Result.Error("Informe o PIN de pareamento exibido no Band 9 PC Bridge.")
+        }
+
+        val socket = Socket()
+        return try {
+            socket.connect(InetSocketAddress(host, resolvedPort), timeoutMs)
+            socket.soTimeout = timeoutMs
+            val req = buildString {
+                append(method).append(' ').append(path).append(" HTTP/1.1\r\n")
+                append("Host: ").append(host).append(':').append(resolvedPort).append("\r\n")
+                append("X-Band9-Token: ").append(cleanPin).append("\r\n")
+                append("Content-Length: 0\r\n")
+                append("Connection: close\r\n\r\n")
+            }
+            socket.getOutputStream().write(req.toByteArray(Charsets.US_ASCII))
+            socket.getOutputStream().flush()
+
+            val rawResp = readAllBounded(BufferedInputStream(socket.getInputStream()), maxBytes = 32_768)
+            parseHttpStatusResponse(rawResp)
+        } catch (e: Exception) {
+            Result.Error("PC inacessível ($host:$resolvedPort): ${e.message ?: "timeout"}")
+        } finally {
+            try {
+                socket.close()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    internal fun parseHttpStatusResponse(rawBytes: ByteArray): Result<PcStatus> {
+        val text = String(rawBytes, Charsets.UTF_8)
+        val sep = text.indexOf("\r\n\r\n")
+        if (sep < 0) return Result.Error("Resposta HTTP incompleta do PC.")
+        val headerBlock = text.substring(0, sep)
+        val body = text.substring(sep + 4).trim()
+        val statusLine = headerBlock.lineSequence().firstOrNull().orEmpty()
+        val code = statusLine.split(' ').getOrNull(1)?.toIntOrNull() ?: 0
+        if (code == 401) {
+            return Result.Error("PIN recusado pelo PC (verifique o PIN na bandeja do Windows).", unauthorized = true)
+        }
+        if (code !in 200..299) {
+            return Result.Error("Erro HTTP $code do PC.")
+        }
+        val parsed = parseStatusJson(body) ?: return Result.Error("JSON de status inválido do PC.")
+        return Result.Ok(parsed)
+    }
+
+    internal fun parseDiscoveryJson(ip: String, json: String): DiscoveredPc? {
+        if (!json.contains("BAND9_PC_BRIDGE")) return null
+        val host = extractJsonString(json, "host").ifBlank { ip }
+        val port = extractJsonInt(json, "port", DEFAULT_PORT)
+        val version = extractJsonString(json, "version")
+        return DiscoveredPc(ip = ip, host = host, port = port, version = version)
+    }
+
+    internal fun parseStatusJson(json: String): PcStatus? {
+        if (!json.startsWith("{")) return null
+        val host = extractJsonString(json, "host")
+        if (host.isEmpty() && !json.contains("\"micMuted\"")) return null
+        return PcStatus(
+            host = host.ifBlank { "Windows PC" },
+            version = extractJsonString(json, "version"),
+            micMuted = extractJsonBool(json, "micMuted", false),
+            volumePercent = extractJsonInt(json, "volumePercent", 50).coerceIn(0, 100),
+            teamsConnected = extractJsonBool(json, "teamsConnected", false),
+            teamsInMeeting = extractJsonBool(json, "teamsInMeeting", false),
+            teamsMuted = extractJsonBool(json, "teamsMuted", false),
+            teamsHandRaised = extractJsonBool(json, "teamsHandRaised", false),
+            activeSource = extractJsonString(json, "activeSource").ifBlank { "windows" },
+            effectiveMuted = extractJsonBool(json, "effectiveMuted", false),
+            message = extractJsonString(json, "message"),
+        )
+    }
+
+    private fun readAllBounded(input: BufferedInputStream, maxBytes: Int): ByteArray {
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(2048)
+        while (out.size() < maxBytes) {
+            val n = input.read(buf, 0, minOf(buf.size, maxBytes - out.size()))
+            if (n <= 0) break
+            out.write(buf, 0, n)
+        }
+        return out.toByteArray()
+    }
+
+    private fun extractJsonString(json: String, key: String): String {
+        val m = Regex(""""$key"\s*:\s*"((?:[^"\\]|\\.)*)"""").find(json) ?: return ""
+        return m.groupValues[1]
+            .replace("\\\"", "\"")
+            .replace("\\\\", "\\")
+    }
+
+    private fun extractJsonBool(json: String, key: String, default: Boolean): Boolean {
+        val m = Regex(""""$key"\s*:\s*(true|false)""").find(json) ?: return default
+        return m.groupValues[1] == "true"
+    }
+
+    private fun extractJsonInt(json: String, key: String, default: Int): Int {
+        val m = Regex(""""$key"\s*:\s*(-?\d+)""").find(json) ?: return default
+        return m.groupValues[1].toIntOrNull() ?: default
+    }
+}

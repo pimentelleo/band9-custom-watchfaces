@@ -27,6 +27,7 @@ import com.pimentel.band9uploader.features.CalendarSyncManager
 import com.pimentel.band9uploader.features.CallMonitor
 import com.pimentel.band9uploader.features.CoarseLocationHelper
 import com.pimentel.band9uploader.features.MediaBridge
+import com.pimentel.band9uploader.features.PcBridgeClient
 import com.pimentel.band9uploader.features.PhoneFinder
 import com.pimentel.band9uploader.features.VoipCallMuteParser
 import com.pimentel.band9uploader.features.WeatherClient
@@ -85,6 +86,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
     private val binder = LocalBinder()
     private val mainHandler = Handler(Looper.getMainLooper())
     private val weatherExecutor = Executors.newSingleThreadExecutor()
+    private val pcBridgeExecutor = Executors.newSingleThreadExecutor()
     private val timeFmt = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
 
     lateinit var prefs: AppPrefs
@@ -170,6 +172,11 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
     private var optimisticVoipMuted: Boolean? = null
     private var lastVoipControlMs: Long = 0L
     private var lastLoggedVoipSig: String = ""
+    @Volatile
+    var lastPcStatus: PcBridgeClient.PcStatus? = null
+        private set
+    @Volatile
+    private var lastPcStatusAtMs: Long = 0L
     var cachedWeather: XiaomiProto.WeatherSnapshot? = null
         private set
 
@@ -492,6 +499,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
         }
         bleClient.release()
         weatherExecutor.shutdownNow()
+        pcBridgeExecutor.shutdownNow()
     }
 
     fun startForegroundAndConnect(mac: String, authKey: String) {
@@ -1212,12 +1220,158 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
         return resolved
     }
 
+    private fun isPcBridgeConfigured(): Boolean =
+        prefs.pcBridgeEnabled &&
+            prefs.pcBridgeHost.isNotBlank() &&
+            PcBridgeClient.normalizePin(prefs.pcBridgePin).length >= 6
+
+    private fun pushPcStatusToWatch(status: PcBridgeClient.PcStatus, mode: PcBridgeClient.Mode) {
+        lastPcStatus = status
+        lastPcStatusAtMs = System.currentTimeMillis()
+        val snap = PcBridgeClient.buildWatchMediaSnapshot(status, mode)
+        mainHandler.post {
+            lastMedia = snap
+            if (bleClient.isAuthenticated) {
+                bleClient.syncMediaInfo(snap)
+            }
+            notifyUiState()
+        }
+    }
+
+    /** Discovers Band 9 PC Bridge instances on the local Wi-Fi LAN via UDP port 8943. */
+    fun discoverPcBridgeOnLan(onDone: (List<PcBridgeClient.DiscoveredPc>) -> Unit) {
+        pcBridgeExecutor.execute {
+            val found = PcBridgeClient.discoverOnLan()
+            mainHandler.post { onDone(found) }
+        }
+    }
+
+    /** Tests connectivity + PIN against the Windows PC Bridge and syncs its live state to the Band. */
+    fun testPcBridgeConnection(
+        host: String,
+        port: Int,
+        pin: String,
+        toggleMic: Boolean = false,
+        onDone: (PcBridgeClient.Result<PcBridgeClient.PcStatus>) -> Unit,
+    ) {
+        pcBridgeExecutor.execute {
+            val res = if (toggleMic) {
+                PcBridgeClient.toggleMic(host, port, pin, timeoutMs = 1_500)
+            } else {
+                PcBridgeClient.getStatus(host, port, pin, timeoutMs = 1_500)
+            }
+            if (res is PcBridgeClient.Result.Ok) {
+                val mode = PcBridgeClient.Mode.fromPref(prefs.pcBridgeMode)
+                pushPcStatusToWatch(res.value, mode)
+                onLog("PC Bridge (${res.value.host}) OK ✓ · ${if (res.value.effectiveMuted) "MIC MUTADO" else "MIC ATIVO"} · Vol ${res.value.volumePercent}%")
+            } else if (res is PcBridgeClient.Result.Error) {
+                onLog("PC Bridge: ${res.reason}")
+            }
+            mainHandler.post { onDone(res) }
+        }
+    }
+
+    private fun handlePcBridgeInfoRequest(fallbackToPhone: () -> Unit) {
+        val host = prefs.pcBridgeHost
+        val port = prefs.pcBridgePort
+        val pin = prefs.pcBridgePin
+        val mode = PcBridgeClient.Mode.fromPref(prefs.pcBridgeMode)
+        pcBridgeExecutor.execute {
+            when (val res = PcBridgeClient.getStatus(host, port, pin, timeoutMs = 650)) {
+                is PcBridgeClient.Result.Ok -> {
+                    val st = res.value
+                    if (mode != PcBridgeClient.Mode.AUTO || st.teamsInMeeting) {
+                        pushPcStatusToWatch(st, mode)
+                    } else {
+                        mainHandler.post { fallbackToPhone() }
+                    }
+                }
+                is PcBridgeClient.Result.Error -> {
+                    if (res.unauthorized) onLog("PC Bridge: ${res.reason}")
+                    mainHandler.post { fallbackToPhone() }
+                }
+            }
+        }
+    }
+
+    private fun handlePcBridgeControl(command: Int, requestedVolume: Int?, fallbackToPhone: () -> Unit) {
+        val host = prefs.pcBridgeHost
+        val port = prefs.pcBridgePort
+        val pin = prefs.pcBridgePin
+        val mode = PcBridgeClient.Mode.fromPref(prefs.pcBridgeMode)
+        pcBridgeExecutor.execute {
+            val cached = lastPcStatus
+            val freshCache = cached != null && (System.currentTimeMillis() - lastPcStatusAtMs) < 5_000L
+            val curStatus = if (freshCache) {
+                cached
+            } else {
+                when (val sRes = PcBridgeClient.getStatus(host, port, pin, timeoutMs = 650)) {
+                    is PcBridgeClient.Result.Ok -> sRes.value
+                    is PcBridgeClient.Result.Error -> {
+                        if (sRes.unauthorized) onLog("PC Bridge: ${sRes.reason}")
+                        mainHandler.post { fallbackToPhone() }
+                        return@execute
+                    }
+                }
+            }
+
+            if (mode == PcBridgeClient.Mode.AUTO && curStatus?.teamsInMeeting != true) {
+                mainHandler.post { fallbackToPhone() }
+                return@execute
+            }
+
+            val inMediaMode = mode == PcBridgeClient.Mode.PC_MEDIA && curStatus?.teamsInMeeting != true
+            val actionResult: PcBridgeClient.Result<PcBridgeClient.PcStatus> = when (command) {
+                XiaomiProto.MEDIA_CMD_PLAY,
+                XiaomiProto.MEDIA_CMD_PAUSE,
+                XiaomiProto.MEDIA_CMD_STOP -> {
+                    if (inMediaMode) PcBridgeClient.sendMediaKey(host, port, pin, "play_pause")
+                    else PcBridgeClient.toggleMic(host, port, pin)
+                }
+                XiaomiProto.MEDIA_CMD_NEXT -> {
+                    if (!inMediaMode && curStatus?.teamsInMeeting == true) {
+                        PcBridgeClient.toggleTeamsHand(host, port, pin)
+                    } else {
+                        PcBridgeClient.sendMediaKey(host, port, pin, "next")
+                    }
+                }
+                XiaomiProto.MEDIA_CMD_PREV -> {
+                    if (inMediaMode) PcBridgeClient.sendMediaKey(host, port, pin, "prev")
+                    else PcBridgeClient.sendMediaKey(host, port, pin, "play_pause")
+                }
+                XiaomiProto.MEDIA_CMD_ADJUST_VOLUME -> {
+                    val pct = requestedVolume ?: (curStatus?.volumePercent ?: 50)
+                    PcBridgeClient.setVolume(host, port, pin, pct)
+                }
+                else -> PcBridgeClient.getStatus(host, port, pin)
+            }
+
+            when (actionResult) {
+                is PcBridgeClient.Result.Ok -> {
+                    val st = actionResult.value
+                    if (st.message.isNotBlank()) onLog("Pulseira → PC (${st.host}): ${st.message}")
+                    pushPcStatusToWatch(st, mode)
+                }
+                is PcBridgeClient.Result.Error -> {
+                    onLog("PC Bridge: ${actionResult.reason}")
+                    mainHandler.post { fallbackToPhone() }
+                }
+            }
+        }
+    }
+
     override fun onWatchMediaInfoRequested() {
         if (prefs.callMuteEnabled) {
             if (resolveLiveVoipCallNow() != null) {
                 emitActiveVoipCallToWatch(force = true)
                 return
             }
+        }
+        if (isPcBridgeConfigured()) {
+            handlePcBridgeInfoRequest {
+                if (prefs.musicEnabled) mediaBridge.emitCurrent(force = true)
+            }
+            return
         }
         if (prefs.musicEnabled) mediaBridge.emitCurrent(force = true)
     }
@@ -1229,6 +1383,12 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
                 handleVoipMediaControl(call, command, volume)
                 return
             }
+        }
+        if (isPcBridgeConfigured()) {
+            handlePcBridgeControl(command, volume) {
+                if (prefs.musicEnabled) mediaBridge.handleWatchControl(command, volume)
+            }
+            return
         }
         if (prefs.musicEnabled) mediaBridge.handleWatchControl(command, volume)
     }

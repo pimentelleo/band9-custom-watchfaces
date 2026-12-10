@@ -106,6 +106,17 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
     private lateinit var swMapsNavScreenOff: MaterialSwitch
     private lateinit var btnTestMapsNav: MaterialButton
     private lateinit var btnMapsProtocolLab: MaterialButton
+    private lateinit var swEnablePcBridge: MaterialSwitch
+    private lateinit var boxPcBridgeOptions: View
+    private lateinit var chipGroupPcMode: com.google.android.material.chip.ChipGroup
+    private lateinit var chipPcModeAuto: com.google.android.material.chip.Chip
+    private lateinit var chipPcModeMic: com.google.android.material.chip.Chip
+    private lateinit var chipPcModeMedia: com.google.android.material.chip.Chip
+    private lateinit var etPcHost: TextInputEditText
+    private lateinit var etPcPin: TextInputEditText
+    private lateinit var btnDiscoverPc: MaterialButton
+    private lateinit var btnTestPc: MaterialButton
+    private lateinit var tvPcBridgeStatus: TextView
     private lateinit var swEnableWeather: MaterialSwitch
     private lateinit var swWeatherAutoLocation: MaterialSwitch
     private lateinit var etWeatherCity: TextInputEditText
@@ -377,6 +388,17 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         swMapsNavScreenOff = findViewById(R.id.swMapsNavScreenOff)
         btnTestMapsNav = findViewById(R.id.btnTestMapsNav)
         btnMapsProtocolLab = findViewById(R.id.btnMapsProtocolLab)
+        swEnablePcBridge = findViewById(R.id.swEnablePcBridge)
+        boxPcBridgeOptions = findViewById(R.id.boxPcBridgeOptions)
+        chipGroupPcMode = findViewById(R.id.chipGroupPcMode)
+        chipPcModeAuto = findViewById(R.id.chipPcModeAuto)
+        chipPcModeMic = findViewById(R.id.chipPcModeMic)
+        chipPcModeMedia = findViewById(R.id.chipPcModeMedia)
+        etPcHost = findViewById(R.id.etPcHost)
+        etPcPin = findViewById(R.id.etPcPin)
+        btnDiscoverPc = findViewById(R.id.btnDiscoverPc)
+        btnTestPc = findViewById(R.id.btnTestPc)
+        tvPcBridgeStatus = findViewById(R.id.tvPcBridgeStatus)
         swEnableWeather = findViewById(R.id.swEnableWeather)
         swWeatherAutoLocation = findViewById(R.id.swWeatherAutoLocation)
         etWeatherCity = findViewById(R.id.etWeatherCity)
@@ -478,6 +500,21 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         swEnableMapsNav.isChecked = prefs.mapsNavigationEnabled
         swMapsNavScreenOff.isChecked = prefs.mapsNavOnlyScreenOff
         boxMapsNavOptions.visibility = if (prefs.mapsNavigationEnabled) View.VISIBLE else View.GONE
+        swEnablePcBridge.isChecked = prefs.pcBridgeEnabled
+        boxPcBridgeOptions.visibility = if (prefs.pcBridgeEnabled) View.VISIBLE else View.GONE
+        if (etPcHost.text.isNullOrBlank()) {
+            val h = prefs.pcBridgeHost
+            if (h.isNotBlank()) {
+                val p = prefs.pcBridgePort
+                etPcHost.setText(if (p != com.pimentel.band9uploader.features.PcBridgeClient.DEFAULT_PORT) "$h:$p" else h)
+            }
+        }
+        if (etPcPin.text.isNullOrBlank()) etPcPin.setText(prefs.pcBridgePin)
+        when (com.pimentel.band9uploader.features.PcBridgeClient.Mode.fromPref(prefs.pcBridgeMode)) {
+            com.pimentel.band9uploader.features.PcBridgeClient.Mode.AUTO -> chipPcModeAuto.isChecked = true
+            com.pimentel.band9uploader.features.PcBridgeClient.Mode.PC_MIC -> chipPcModeMic.isChecked = true
+            com.pimentel.band9uploader.features.PcBridgeClient.Mode.PC_MEDIA -> chipPcModeMedia.isChecked = true
+        }
         swEnableWeather.isChecked = prefs.weatherEnabled
         swWeatherAutoLocation.isChecked = prefs.weatherAutoLocation
         if (etWeatherCity.text.isNullOrBlank()) etWeatherCity.setText(prefs.weatherCity)
@@ -674,6 +711,87 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         }
 
         btnSearchCity.setOnClickListener { searchWeatherCity() }
+
+        fun savePcBridgeFields() {
+            val rawHost = etPcHost.text?.toString()?.trim().orEmpty()
+            val (h, p) = com.pimentel.band9uploader.features.PcBridgeClient.parseHostAndPort(rawHost)
+            prefs.pcBridgeHost = h
+            prefs.pcBridgePort = p
+            prefs.pcBridgePin = etPcPin.text?.toString()?.trim().orEmpty()
+        }
+        val pcFieldWatcher = object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: android.text.Editable?) { savePcBridgeFields() }
+        }
+        etPcHost.addTextChangedListener(pcFieldWatcher)
+        etPcPin.addTextChangedListener(pcFieldWatcher)
+        swEnablePcBridge.setOnCheckedChangeListener { _, checked ->
+            prefs.pcBridgeEnabled = checked
+            boxPcBridgeOptions.visibility = if (checked) View.VISIBLE else View.GONE
+            if (checked) savePcBridgeFields()
+        }
+        chipGroupPcMode.setOnCheckedStateChangeListener { _, checkedIds ->
+            val mode = when (checkedIds.firstOrNull()) {
+                R.id.chipPcModeMic -> com.pimentel.band9uploader.features.PcBridgeClient.Mode.PC_MIC
+                R.id.chipPcModeMedia -> com.pimentel.band9uploader.features.PcBridgeClient.Mode.PC_MEDIA
+                else -> com.pimentel.band9uploader.features.PcBridgeClient.Mode.AUTO
+            }
+            prefs.pcBridgeMode = mode.prefValue
+        }
+        btnDiscoverPc.setOnClickListener {
+            val svc = service ?: return@setOnClickListener
+            btnDiscoverPc.isEnabled = false
+            tvPcBridgeStatus.text = "Buscando Band 9 PC Bridge na rede Wi-Fi local..."
+            svc.discoverPcBridgeOnLan { list ->
+                btnDiscoverPc.isEnabled = true
+                val first = list.firstOrNull()
+                if (first == null) {
+                    tvPcBridgeStatus.text = "Nenhum PC encontrado — abra o Band 9 PC Bridge no Windows e verifique se estão no mesmo Wi-Fi."
+                    toast("Nenhum Band 9 PC Bridge encontrado na LAN.")
+                } else {
+                    val hostStr = if (first.port != com.pimentel.band9uploader.features.PcBridgeClient.DEFAULT_PORT) {
+                        "${first.ip}:${first.port}"
+                    } else {
+                        first.ip
+                    }
+                    etPcHost.setText(hostStr)
+                    prefs.pcBridgeHost = first.ip
+                    prefs.pcBridgePort = first.port
+                    tvPcBridgeStatus.text = "PC encontrado: ${first.host} (${first.ip}:${first.port}) ✓ — digite o PIN da bandeja e toque em Testar."
+                    toast("PC ${first.host} encontrado (${first.ip}) ✓")
+                }
+            }
+        }
+        btnTestPc.setOnClickListener {
+            val svc = service ?: return@setOnClickListener
+            savePcBridgeFields()
+            val h = prefs.pcBridgeHost
+            val p = prefs.pcBridgePort
+            val pin = prefs.pcBridgePin
+            if (h.isBlank() || pin.isBlank()) {
+                toast("Preencha o IP do PC (ou use Buscar PC) e o PIN da bandeja.")
+                return@setOnClickListener
+            }
+            btnTestPc.isEnabled = false
+            tvPcBridgeStatus.text = "Conectando em $h:$p..."
+            svc.testPcBridgeConnection(h, p, pin, toggleMic = true) { res ->
+                btnTestPc.isEnabled = true
+                when (res) {
+                    is com.pimentel.band9uploader.features.PcBridgeClient.Result.Ok -> {
+                        val st = res.value
+                        val micTxt = if (st.effectiveMuted) "MIC MUTADO" else "MIC ATIVO"
+                        val teamsTxt = if (st.teamsInMeeting) "Teams em reunião" else if (st.teamsConnected) "Teams pronto" else "Windows WASAPI"
+                        tvPcBridgeStatus.text = "Conectado em ${st.host} ✓ · $micTxt · Vol ${st.volumePercent}% ($teamsTxt)"
+                        toast("${st.host}: $micTxt (Vol ${st.volumePercent}%) ✓")
+                    }
+                    is com.pimentel.band9uploader.features.PcBridgeClient.Result.Error -> {
+                        tvPcBridgeStatus.text = res.reason
+                        toast(res.reason)
+                    }
+                }
+            }
+        }
         btnSendWeatherNow.setOnClickListener { service?.refreshWeatherNow(forceNetwork = true) }
 
         swEnableCalendar.setOnCheckedChangeListener { _, checked ->

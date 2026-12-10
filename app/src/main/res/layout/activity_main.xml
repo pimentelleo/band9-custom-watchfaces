@@ -693,6 +693,155 @@
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
+                <!-- Controle do PC Windows (LAN Bridge) -->
+                <com.google.android.material.card.MaterialCardView
+                    style="@style/Widget.Band9.Card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="CONTROLE DO PC WINDOWS · REDE LOCAL"
+                            android:textAppearance="@style/TextAppearance.Band9.Kicker" />
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/swEnablePcBridge"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:text="Controlar PC pela Band 9 Active (Wi-Fi LAN)"
+                            android:textColor="@color/text_primary" />
+
+                        <LinearLayout
+                            android:id="@+id/boxPcBridgeOptions"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:visibility="gone">
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:lineSpacingExtra="2dp"
+                                android:text="Baixe o Band 9 PC Bridge (.exe) na GitHub Store / Releases no Windows. 0% de bateria ociosa no celular (só comunica ao usar os controles de Música na pulseira)."
+                                android:textColor="@color/text_secondary"
+                                android:textSize="11.5sp" />
+
+                            <com.google.android.material.chip.ChipGroup
+                                android:id="@+id/chipGroupPcMode"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                app:selectionRequired="true"
+                                app:singleSelection="true">
+
+                                <com.google.android.material.chip.Chip
+                                    android:id="@+id/chipPcModeAuto"
+                                    style="@style/Widget.Material3.Chip.Filter"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:checked="true"
+                                    android:text="Auto (Teams)" />
+
+                                <com.google.android.material.chip.Chip
+                                    android:id="@+id/chipPcModeMic"
+                                    style="@style/Widget.Material3.Chip.Filter"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="PC · Mic" />
+
+                                <com.google.android.material.chip.Chip
+                                    android:id="@+id/chipPcModeMedia"
+                                    style="@style/Widget.Material3.Chip.Filter"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="PC · Mídia" />
+                            </com.google.android.material.chip.ChipGroup>
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="6dp"
+                                android:orientation="horizontal">
+
+                                <com.google.android.material.textfield.TextInputLayout
+                                    style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginEnd="6dp"
+                                    android:layout_weight="1.3"
+                                    android:hint="IP do PC (ex: 192.168.1.10)">
+
+                                    <com.google.android.material.textfield.TextInputEditText
+                                        android:id="@+id/etPcHost"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:inputType="textUri"
+                                        android:singleLine="true"
+                                        android:textSize="13sp" />
+                                </com.google.android.material.textfield.TextInputLayout>
+
+                                <com.google.android.material.textfield.TextInputLayout
+                                    style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:hint="PIN (bandeja)">
+
+                                    <com.google.android.material.textfield.TextInputEditText
+                                        android:id="@+id/etPcPin"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:inputType="textCapCharacters"
+                                        android:singleLine="true"
+                                        android:textSize="13sp" />
+                                </com.google.android.material.textfield.TextInputLayout>
+                            </LinearLayout>
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:orientation="horizontal">
+
+                                <com.google.android.material.button.MaterialButton
+                                    android:id="@+id/btnDiscoverPc"
+                                    style="@style/Widget.Band9.Button.Tonal"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginEnd="6dp"
+                                    android:layout_weight="1"
+                                    android:text="Buscar PC" />
+
+                                <com.google.android.material.button.MaterialButton
+                                    android:id="@+id/btnTestPc"
+                                    style="@style/Widget.Band9.Button.Outlined"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="Testar / Mutar" />
+                            </LinearLayout>
+
+                            <TextView
+                                android:id="@+id/tvPcBridgeStatus"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="6dp"
+                                android:text="PC · Mic: ▶/❚❚ muta mic (Teams/Discord), ⏭ mão/próx, ⏮ play/pause PC, +/- volume Windows."
+                                android:textColor="@color/text_muted"
+                                android:textSize="11.5sp" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
                 <!-- Clima -->
                 <com.google.android.material.card.MaterialCardView
                     style="@style/Widget.Band9.Card"

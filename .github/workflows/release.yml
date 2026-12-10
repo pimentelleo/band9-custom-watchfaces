@@ -44,11 +44,20 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Set up Go (for Band 9 PC Bridge Windows agent)
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
 
       - name: Run unit tests
         run: ./gradlew --no-daemon testDebugUnitTest
+
+      - name: Run Band 9 PC Bridge Go tests
+        working-directory: pc-bridge
+        run: go test -v ./...
 
       - name: Run mutation tests (PITest)
         run: ./gradlew --no-daemon :app:pitest
@@ -173,8 +182,16 @@ jobs:
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)"
           "$APKSIGNER" verify --print-certs "$OUT"
           sha256sum "$OUT" > "${OUT}.sha256"
+
+          # Cross-compile standalone Windows PC Bridge (.exe) so GitHub Store surfaces both Android (.apk) and Windows (.exe)!
+          PC_OUT="band9-pc-bridge-${TAG}-windows-x64.exe"
+          (cd pc-bridge && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w -H=windowsgui" -o "../${PC_OUT}" .)
+          sha256sum "$PC_OUT" > "${PC_OUT}.sha256"
+
           echo "apk=$OUT" >> "$GITHUB_OUTPUT"
           echo "sha=${OUT}.sha256" >> "$GITHUB_OUTPUT"
+          echo "pc_exe=$PC_OUT" >> "$GITHUB_OUTPUT"
+          echo "pc_sha=${PC_OUT}.sha256" >> "$GITHUB_OUTPUT"
 
       - name: Clean up temporary keystore
         if: always()
@@ -188,6 +205,8 @@ jobs:
           TAG="${{ steps.version.outputs.tag }}"
           APK="${{ steps.asset.outputs.apk }}"
           SHA="${{ steps.asset.outputs.sha }}"
+          PC_EXE="${{ steps.asset.outputs.pc_exe }}"
+          PC_SHA="${{ steps.asset.outputs.pc_sha }}"
 
           if ! git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null 2>&1; then
             git config user.name "github-actions[bot]"
@@ -197,9 +216,9 @@ jobs:
           fi
 
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$APK" "$SHA" --clobber
+            gh release upload "$TAG" "$APK" "$SHA" "$PC_EXE" "$PC_SHA" --clobber
           else
-            gh release create "$TAG" "$APK" "$SHA" \
+            gh release create "$TAG" "$APK" "$SHA" "$PC_EXE" "$PC_SHA" \
               --title "Band 9 Companion ${TAG}" \
               --generate-notes
           fi

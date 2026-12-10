@@ -73,6 +73,27 @@ class AppPrefs(context: Context) {
         get() = sp.getBoolean("feat_call_mute", true)
         set(v) = sp.edit().putBoolean("feat_call_mute", v).apply()
 
+    // Local-LAN Windows PC Bridge settings (PIN stored locally only — NEVER exported in ConfigBackup)
+    var pcBridgeEnabled: Boolean
+        get() = sp.getBoolean("feat_pc_bridge", false)
+        set(v) = sp.edit().putBoolean("feat_pc_bridge", v).apply()
+
+    var pcBridgeHost: String
+        get() = sp.getString("pc_bridge_host", "") ?: ""
+        set(v) = sp.edit().putString("pc_bridge_host", v.trim()).apply()
+
+    var pcBridgePort: Int
+        get() = sp.getInt("pc_bridge_port", PcBridgeClient.DEFAULT_PORT).coerceIn(1, 65535)
+        set(v) = sp.edit().putInt("pc_bridge_port", v.coerceIn(1, 65535)).apply()
+
+    var pcBridgePin: String
+        get() = sp.getString("pc_bridge_pin", "") ?: ""
+        set(v) = sp.edit().putString("pc_bridge_pin", v.trim()).apply()
+
+    var pcBridgeMode: String
+        get() = sp.getString("pc_bridge_mode", PcBridgeClient.Mode.AUTO.prefValue) ?: PcBridgeClient.Mode.AUTO.prefValue
+        set(v) = sp.edit().putString("pc_bridge_mode", v.trim()).apply()
+
     var allowedPackages: Set<String>
         get() = sp.getStringSet("allowed_pkgs", emptySet())?.toSet() ?: emptySet()
         set(v) = sp.edit().putStringSet("allowed_pkgs", v).apply()

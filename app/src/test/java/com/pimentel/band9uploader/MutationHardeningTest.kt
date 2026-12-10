@@ -3,6 +3,7 @@ package com.pimentel.band9uploader
 import com.pimentel.band9uploader.features.GoogleMapsNavigationParser
 import com.pimentel.band9uploader.features.NotificationKeywords
 import com.pimentel.band9uploader.features.NotificationSchedule
+import com.pimentel.band9uploader.features.PcBridgeClient
 import com.pimentel.band9uploader.features.TotpVault
 import com.pimentel.band9uploader.features.VoipCallMuteParser
 import com.pimentel.band9uploader.n69.N69Watchface
@@ -809,5 +810,136 @@ class MutationHardeningTest {
             VoipCallMuteParser.resolveActiveCall(teamsLive, VoipCallMuteParser.AUDIO_MODE_IN_COMMUNICATION, systemMicMuted = false),
         )
         assertNull(VoipCallMuteParser.resolveActiveCall(null, VoipCallMuteParser.AUDIO_MODE_NORMAL, systemMicMuted = false))
+    }
+
+    // =========================================================================
+    // 11. PcBridgeClient — LAN security guard, JSON/HTTP parsing & loopback E2E
+    // =========================================================================
+
+    @Test
+    fun pcBridgeClientEnforcesPrivateLanGuardsParsesJsonAndTalksOverLoopback() {
+        // 1. Strict RFC1918 / loopback / .local security guard (NEVER allows public internet IPs!)
+        assertTrue(PcBridgeClient.isPrivateLanHost("192.168.1.42"))
+        assertTrue(PcBridgeClient.isPrivateLanHost("10.0.0.5"))
+        assertTrue(PcBridgeClient.isPrivateLanHost("172.16.0.1"))
+        assertTrue(PcBridgeClient.isPrivateLanHost("172.31.255.254"))
+        assertTrue(PcBridgeClient.isPrivateLanHost("127.0.0.1"))
+        assertTrue(PcBridgeClient.isPrivateLanHost("localhost"))
+        assertTrue(PcBridgeClient.isPrivateLanHost("meu-pc.local"))
+        assertFalse(PcBridgeClient.isPrivateLanHost("8.8.8.8"))
+        assertFalse(PcBridgeClient.isPrivateLanHost("172.15.0.1"))
+        assertFalse(PcBridgeClient.isPrivateLanHost("172.32.0.1"))
+        assertFalse(PcBridgeClient.isPrivateLanHost("192.169.1.1"))
+        assertFalse(PcBridgeClient.isPrivateLanHost("evil.com"))
+        assertFalse(PcBridgeClient.isPrivateLanHost("192.168.1.1/evil"))
+        assertFalse(PcBridgeClient.isPrivateLanHost(""))
+
+        assertEquals("192.168.1.10" to 8942, PcBridgeClient.parseHostAndPort("http://192.168.1.10/status"))
+        assertEquals("192.168.1.10" to 9001, PcBridgeClient.parseHostAndPort("192.168.1.10:9001"))
+        assertEquals("4F8K92QX", PcBridgeClient.normalizePin(" 4f8k-92qx "))
+        assertEquals(PcBridgeClient.Mode.PC_MIC, PcBridgeClient.Mode.fromPref("pc_mic"))
+        assertEquals(PcBridgeClient.Mode.PC_MEDIA, PcBridgeClient.Mode.fromPref("PC_MEDIA"))
+        assertEquals(PcBridgeClient.Mode.AUTO, PcBridgeClient.Mode.fromPref("unknown"))
+
+        // Rejects public host & short PIN before opening any socket
+        val pubErr = PcBridgeClient.getStatus("8.8.8.8", 8942, "ABCD-1234") as PcBridgeClient.Result.Error
+        assertTrue(pubErr.reason.contains("rede local", ignoreCase = true))
+        val pinErr = PcBridgeClient.getStatus("127.0.0.1", 8942, "123") as PcBridgeClient.Result.Error
+        assertTrue(pinErr.reason.contains("PIN", ignoreCase = true))
+
+        // 2. Discovery JSON & HTTP status response parsing (200 / 401 / 500 / malformed)
+        val disc = PcBridgeClient.parseDiscoveryJson("192.168.1.25", """{"magic":"BAND9_PC_BRIDGE","host":"DESKTOP-LEO","port":8942,"version":"2.13.0"}""")!!
+        assertEquals("DESKTOP-LEO", disc.host)
+        assertEquals(8942, disc.port)
+        assertNull(PcBridgeClient.parseDiscoveryJson("192.168.1.25", """{"magic":"OTHER"}"""))
+
+        val unauth = PcBridgeClient.parseHttpStatusResponse("HTTP/1.1 401 Unauthorized\r\n\r\n{\"error\":\"bad\"}".toByteArray()) as PcBridgeClient.Result.Error
+        assertTrue(unauth.unauthorized)
+        assertTrue(PcBridgeClient.parseHttpStatusResponse("HTTP/1.1 500 Error\r\n\r\n".toByteArray()) is PcBridgeClient.Result.Error)
+        assertTrue(PcBridgeClient.parseHttpStatusResponse("MALFORMED".toByteArray()) is PcBridgeClient.Result.Error)
+
+        // 3. Watch media snapshot projections across PC_MIC, Teams meeting, and PC_MEDIA
+        val stTeams = PcBridgeClient.PcStatus("PC-LEO", "2.13.0", false, 80, true, true, true, false, "teams", true, "ok")
+        val snapTeams = PcBridgeClient.buildWatchMediaSnapshot(stTeams, PcBridgeClient.Mode.AUTO)
+        assertEquals(com.pimentel.band9uploader.protocol.XiaomiProto.MEDIA_STATE_PAUSED, snapTeams.state)
+        assertEquals("PC: MIC MUTADO", snapTeams.title)
+        assertEquals("Teams PC · Falar", snapTeams.artist)
+        assertEquals(80, snapTeams.volumePercent)
+
+        val stMedia = stTeams.copy(teamsInMeeting = false, effectiveMuted = false, volumePercent = 65)
+        val snapMedia = PcBridgeClient.buildWatchMediaSnapshot(stMedia, PcBridgeClient.Mode.PC_MEDIA)
+        assertEquals(com.pimentel.band9uploader.protocol.XiaomiProto.MEDIA_STATE_PLAYING, snapMedia.state)
+        assertEquals("MÍDIA PC", snapMedia.title)
+        assertTrue(snapMedia.artist.contains("65%"))
+
+        val snapMicLive = PcBridgeClient.buildWatchMediaSnapshot(stMedia, PcBridgeClient.Mode.PC_MIC)
+        assertEquals("PC: MIC ATIVO", snapMicLive.title)
+        assertEquals("Mic PC · Mutar", snapMicLive.artist)
+
+        // 4. Real local TCP loopback round-trip against an in-process mock ServerSocket (status, mic, hand, volume, media)
+        val pathsSeen = mutableListOf<String>()
+        val srv = java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1"))
+        val port = srv.localPort
+        val worker = Thread {
+            srv.use { s ->
+                repeat(4) {
+                    s.accept().use { client ->
+                        val reader = client.getInputStream().bufferedReader()
+                        val reqLine = reader.readLine().orEmpty()
+                        var tokenHeader = ""
+                        while (true) {
+                            val line = reader.readLine() ?: break
+                            if (line.isEmpty()) break
+                            if (line.startsWith("X-Band9-Token:", ignoreCase = true)) {
+                                tokenHeader = line.substringAfter(':').trim()
+                            }
+                        }
+                        pathsSeen.add("$reqLine|$tokenHeader")
+                        val body = """{"host":"WIN-TEST","version":"2.13.0","micMuted":true,"volumePercent":72,"teamsConnected":true,"teamsInMeeting":false,"teamsMuted":false,"teamsHandRaised":true,"activeSource":"windows","effectiveMuted":true,"message":"ok"}"""
+                        val resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: ${body.length}\r\n\r\n$body"
+                        client.getOutputStream().write(resp.toByteArray(Charsets.UTF_8))
+                        client.getOutputStream().flush()
+                    }
+                }
+            }
+        }
+        worker.start()
+        val okMic = PcBridgeClient.toggleMic("127.0.0.1", port, "AB12-CD34", timeoutMs = 2_000) as PcBridgeClient.Result.Ok
+        val okHand = PcBridgeClient.toggleTeamsHand("127.0.0.1", port, "AB12-CD34", timeoutMs = 2_000) as PcBridgeClient.Result.Ok
+        val okVol = PcBridgeClient.setVolume("127.0.0.1", port, "AB12-CD34", 72, timeoutMs = 2_000) as PcBridgeClient.Result.Ok
+        val okMedia = PcBridgeClient.sendMediaKey("127.0.0.1", port, "AB12-CD34", "next", timeoutMs = 2_000) as PcBridgeClient.Result.Ok
+        worker.join(2_000)
+        assertEquals("WIN-TEST", okMic.value.host)
+        assertTrue(okMic.value.effectiveMuted)
+        assertTrue(okHand.value.teamsHandRaised)
+        assertEquals(72, okVol.value.volumePercent)
+        assertEquals("ok", okMedia.value.message)
+        assertEquals(4, pathsSeen.size)
+        assertTrue(pathsSeen[0].startsWith("POST /api/mic/toggle") && pathsSeen[0].endsWith("|AB12CD34"))
+        assertTrue(pathsSeen[1].startsWith("POST /api/teams/hand"))
+        assertTrue(pathsSeen[2].startsWith("POST /api/volume?percent=72"))
+        assertTrue(pathsSeen[3].startsWith("POST /api/media?action=next"))
+
+        // 5. Real local UDP discovery round-trip on ephemeral port
+        val udpSrv = java.net.DatagramSocket(0, java.net.InetAddress.getByName("127.0.0.1"))
+        val udpPort = udpSrv.localPort
+        val udpWorker = Thread {
+            udpSrv.use { sock ->
+                sock.soTimeout = 1_500
+                val rx = ByteArray(128)
+                val pkt = java.net.DatagramPacket(rx, rx.size)
+                sock.receive(pkt)
+                if (String(pkt.data, pkt.offset, pkt.length).trim() == PcBridgeClient.DISCOVERY_MAGIC) {
+                    val reply = """{"magic":"BAND9_PC_BRIDGE","host":"UDP-PC","port":8942,"version":"2.13.0"}""".toByteArray()
+                    sock.send(java.net.DatagramPacket(reply, reply.size, pkt.address, pkt.port))
+                }
+            }
+        }
+        udpWorker.start()
+        val found = PcBridgeClient.discoverOnLan(timeoutMs = 500, discoveryPort = udpPort)
+        udpWorker.join(1_500)
+        assertEquals(1, found.size)
+        assertEquals("UDP-PC", found[0].host)
+        assertEquals("127.0.0.1", found[0].ip)
     }
 }
