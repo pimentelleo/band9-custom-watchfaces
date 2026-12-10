@@ -1280,7 +1280,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
             when (val res = PcBridgeClient.getStatus(host, port, pin, timeoutMs = 650)) {
                 is PcBridgeClient.Result.Ok -> {
                     val st = res.value
-                    if (mode != PcBridgeClient.Mode.AUTO || st.teamsInMeeting) {
+                    if (mode != PcBridgeClient.Mode.AUTO || st.hasActivePcCall) {
                         pushPcStatusToWatch(st, mode)
                     } else {
                         mainHandler.post { fallbackToPhone() }
@@ -1315,12 +1315,12 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
                 }
             }
 
-            if (mode == PcBridgeClient.Mode.AUTO && curStatus?.teamsInMeeting != true) {
+            if (mode == PcBridgeClient.Mode.AUTO && curStatus?.hasActivePcCall != true) {
                 mainHandler.post { fallbackToPhone() }
                 return@execute
             }
 
-            val inMediaMode = mode == PcBridgeClient.Mode.PC_MEDIA && curStatus?.teamsInMeeting != true
+            val inMediaMode = mode == PcBridgeClient.Mode.PC_MEDIA && curStatus?.hasActivePcCall != true
             val actionResult: PcBridgeClient.Result<PcBridgeClient.PcStatus> = when (command) {
                 XiaomiProto.MEDIA_CMD_PLAY,
                 XiaomiProto.MEDIA_CMD_PAUSE,

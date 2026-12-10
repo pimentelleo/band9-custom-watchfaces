@@ -10,10 +10,18 @@ import (
 
 type fakeAudio struct {
 	muted     bool
+	inUse     bool
 	volume    int
 	lastMedia string
 }
 
+func (f *fakeAudio) InspectMics() (MicSnapshot, error) {
+	act := 0
+	if f.inUse {
+		act = 1
+	}
+	return MicSnapshot{Muted: f.muted, InUse: f.inUse, ActiveMicCount: act, TotalMicCount: 2}, nil
+}
 func (f *fakeAudio) GetMicMuted() (bool, error)  { return f.muted, nil }
 func (f *fakeAudio) SetMicMuted(m bool) error    { f.muted = m; return nil }
 func (f *fakeAudio) ToggleMicMuted() (bool, error) {
@@ -98,7 +106,14 @@ func TestPinAuthMicToggleVolumeMediaAndLoopbackGuard(t *testing.T) {
 		t.Fatalf("expected media next, got code=%d last=%q", recMedia.Code, audio.lastMedia)
 	}
 
-	// 5. Teams meeting message updates state and persists tokenRefresh
+	// 5. Active mic in use (e.g. Teams / Discord detected via WASAPI session PID without Teams API)
+	audio.inUse = true
+	stActiveMic := srv.BuildStatus("")
+	if !stActiveMic.MicInUse || stActiveMic.ActiveSource != "active-mic" || stActiveMic.ActiveMicCount != 1 {
+		t.Fatalf("expected active-mic state, got %+v", stActiveMic)
+	}
+
+	// 6. Teams meeting message updates state and persists tokenRefresh
 	teams.handleMessage([]byte(`{"tokenRefresh":"tok_abc_123","meetingUpdate":{"meetingState":{"isInMeeting":true,"isMuted":true,"isHandRaised":false},"meetingPermissions":{"canToggleMute":true,"canToggleHand":true}}}`))
 	stTeams := srv.BuildStatus("")
 	if !stTeams.TeamsInMeeting || !stTeams.TeamsMuted || stTeams.ActiveSource != "teams" {

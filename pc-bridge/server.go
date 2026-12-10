@@ -19,12 +19,16 @@ type StatusResponse struct {
 	Host            string `json:"host"`
 	Version         string `json:"version"`
 	MicMuted        bool   `json:"micMuted"`
+	MicInUse        bool   `json:"micInUse"`
+	ActiveApp       string `json:"activeApp,omitempty"`
+	ActiveMicCount  int    `json:"activeMicCount"`
+	TotalMicCount   int    `json:"totalMicCount"`
 	VolumePercent   int    `json:"volumePercent"`
 	TeamsConnected  bool   `json:"teamsConnected"`
 	TeamsInMeeting  bool   `json:"teamsInMeeting"`
 	TeamsMuted      bool   `json:"teamsMuted"`
 	TeamsHandRaised bool   `json:"teamsHandRaised"`
-	ActiveSource    string `json:"activeSource"` // "teams" or "windows"
+	ActiveSource    string `json:"activeSource"` // "teams", "active-mic", or "windows"
 	EffectiveMuted  bool   `json:"effectiveMuted"`
 	Message         string `json:"message,omitempty"`
 }
@@ -50,20 +54,26 @@ func (s *BridgeServer) BuildStatus(msg string) StatusResponse {
 	if host == "" {
 		host = "Windows-PC"
 	}
-	micMuted, _ := s.audio.GetMicMuted()
+	micSnap, _ := s.audio.InspectMics()
 	vol, _ := s.audio.GetMasterVolume()
 	ts := s.teams.State()
 
 	source := "windows"
-	effMuted := micMuted
+	effMuted := micSnap.Muted
 	if ts.InMeeting && ts.CanToggleMute {
 		source = "teams"
-		effMuted = ts.IsMuted || micMuted
+		effMuted = ts.IsMuted || micSnap.Muted
+	} else if micSnap.InUse {
+		source = "active-mic"
 	}
 	return StatusResponse{
 		Host:            host,
 		Version:         AppVersion,
-		MicMuted:        micMuted,
+		MicMuted:        micSnap.Muted,
+		MicInUse:        micSnap.InUse,
+		ActiveApp:       micSnap.ActiveApp,
+		ActiveMicCount:  micSnap.ActiveMicCount,
+		TotalMicCount:   micSnap.TotalMicCount,
 		VolumePercent:   vol,
 		TeamsConnected:  ts.Connected,
 		TeamsInMeeting:  ts.InMeeting,
@@ -217,12 +227,13 @@ func (s *BridgeServer) handleDashboard(w http.ResponseWriter, r *http.Request) {
 	if len(ips) > 0 {
 		primaryIP = ips[0]
 	}
-	teamsBadge := "Aguardando Novo Teams (Configurações → Privacidade → API de terceiros)"
+	teamsBadge := fmt.Sprintf("Microfones: %d conectados · %d em uso agora", st.TotalMicCount, st.ActiveMicCount)
+	if st.ActiveApp != "" {
+		teamsBadge += fmt.Sprintf(" (%s)", st.ActiveApp)
+	}
 	if st.TeamsConnected {
 		if st.TeamsInMeeting {
-			teamsBadge = "Conectado · Em reunião ✓"
-		} else {
-			teamsBadge = "Conectado ✓ (fora de reunião)"
+			teamsBadge += " · Teams API ✓"
 		}
 	}
 	micBadge := "MIC ATIVO"

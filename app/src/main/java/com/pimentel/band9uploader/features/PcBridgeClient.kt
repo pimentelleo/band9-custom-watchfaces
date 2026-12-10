@@ -28,7 +28,7 @@ object PcBridgeClient {
     const val DISCOVERY_MAGIC = "BAND9_DISCOVER_V1"
 
     enum class Mode(val prefValue: String, val label: String) {
-        AUTO("AUTO", "Auto (Teams)"),
+        AUTO("AUTO", "Auto (Chamada PC)"),
         PC_MIC("PC_MIC", "PC · Mic"),
         PC_MEDIA("PC_MEDIA", "PC · Mídia"),
         ;
@@ -58,7 +58,14 @@ object PcBridgeClient {
         val activeSource: String,
         val effectiveMuted: Boolean,
         val message: String,
-    )
+        val micInUse: Boolean = false,
+        val activeApp: String = "",
+        val activeMicCount: Int = 0,
+        val totalMicCount: Int = 0,
+    ) {
+        val hasActivePcCall: Boolean
+            get() = teamsInMeeting || micInUse
+    }
 
     sealed class Result<out T> {
         data class Ok<T>(val value: T) : Result<T>()
@@ -105,7 +112,7 @@ object PcBridgeClient {
     /** Projects a PC status snapshot onto the Band 9 Active native Music Control screen. */
     fun buildWatchMediaSnapshot(status: PcStatus, mode: Mode): MediaBridge.MediaSnapshot {
         val vol = status.volumePercent.coerceIn(0, 100)
-        return if (mode == Mode.PC_MEDIA && !status.teamsInMeeting) {
+        return if (mode == Mode.PC_MEDIA && !status.hasActivePcCall) {
             MediaBridge.MediaSnapshot(
                 state = XiaomiProto.MEDIA_STATE_PLAYING,
                 volumePercent = vol,
@@ -117,7 +124,11 @@ object PcBridgeClient {
             )
         } else {
             val muted = status.effectiveMuted
-            val srcLabel = if (status.teamsInMeeting) "Teams PC" else "Mic PC"
+            val srcLabel = when {
+                status.activeApp.isNotBlank() -> "${status.activeApp} PC"
+                status.teamsInMeeting -> "Teams PC"
+                else -> "Mic PC"
+            }
             val hint = if (muted) "Falar" else "Mutar"
             MediaBridge.MediaSnapshot(
                 state = if (muted) XiaomiProto.MEDIA_STATE_PAUSED else XiaomiProto.MEDIA_STATE_PLAYING,
@@ -269,6 +280,10 @@ object PcBridgeClient {
             activeSource = extractJsonString(json, "activeSource").ifBlank { "windows" },
             effectiveMuted = extractJsonBool(json, "effectiveMuted", false),
             message = extractJsonString(json, "message"),
+            micInUse = extractJsonBool(json, "micInUse", false),
+            activeApp = extractJsonString(json, "activeApp"),
+            activeMicCount = extractJsonInt(json, "activeMicCount", 0),
+            totalMicCount = extractJsonInt(json, "totalMicCount", 0),
         )
     }
 

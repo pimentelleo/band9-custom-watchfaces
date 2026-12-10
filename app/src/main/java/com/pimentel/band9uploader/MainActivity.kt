@@ -781,9 +781,13 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
                     is com.pimentel.band9uploader.features.PcBridgeClient.Result.Ok -> {
                         val st = res.value
                         val micTxt = if (st.effectiveMuted) "MIC MUTADO" else "MIC ATIVO"
-                        val teamsTxt = if (st.teamsInMeeting) "Teams em reunião" else if (st.teamsConnected) "Teams pronto" else "Windows WASAPI"
-                        tvPcBridgeStatus.text = "Conectado em ${st.host} ✓ · $micTxt · Vol ${st.volumePercent}% ($teamsTxt)"
-                        toast("${st.host}: $micTxt (Vol ${st.volumePercent}%) ✓")
+                        val srcTxt = when {
+                            st.activeApp.isNotBlank() -> "${st.activeApp} (${st.activeMicCount}/${st.totalMicCount} mic ativo)"
+                            st.teamsInMeeting -> "Teams API"
+                            else -> "Windows WASAPI (${st.totalMicCount} mics)"
+                        }
+                        tvPcBridgeStatus.text = "Conectado em ${st.host} ✓ · $micTxt · Vol ${st.volumePercent}% ($srcTxt)"
+                        toast("${st.host}: $micTxt · $srcTxt ✓")
                     }
                     is com.pimentel.band9uploader.features.PcBridgeClient.Result.Error -> {
                         tvPcBridgeStatus.text = res.reason

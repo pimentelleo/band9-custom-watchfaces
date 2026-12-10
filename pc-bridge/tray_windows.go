@@ -244,15 +244,11 @@ func showContextMenu(hwnd uintptr) {
 	}
 	addItem(mfString|mfGrayed, 0, fmt.Sprintf("Band 9 PC Bridge v%s", AppVersion))
 	addItem(mfString|mfGrayed, 0, fmt.Sprintf("IP: %s:%d  |  PIN: %s", ipStr, cfg.Port, cfg.Pin))
-	teamsLbl := "Teams API: aguardando"
-	if st.TeamsConnected {
-		if st.TeamsInMeeting {
-			teamsLbl = "Teams API: em reunião ✓"
-		} else {
-			teamsLbl = "Teams API: conectado ✓"
-		}
+	micLbl := fmt.Sprintf("Microfones: %d/%d em uso", st.ActiveMicCount, st.TotalMicCount)
+	if st.ActiveApp != "" {
+		micLbl = fmt.Sprintf("Mic em uso: %s (%d/%d)", st.ActiveApp, st.ActiveMicCount, st.TotalMicCount)
 	}
-	addItem(mfString|mfGrayed, 0, teamsLbl)
+	addItem(mfString|mfGrayed, 0, micLbl)
 	addItem(mfSeparator, 0, "")
 	addItem(mfString, cmdOpenDashboard, "Abrir painel local (IP e PIN)")
 	if st.EffectiveMuted {

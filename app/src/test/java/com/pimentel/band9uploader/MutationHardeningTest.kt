@@ -876,6 +876,12 @@ class MutationHardeningTest {
         assertEquals("PC: MIC ATIVO", snapMicLive.title)
         assertEquals("Mic PC · Mutar", snapMicLive.artist)
 
+        val stActiveMic = stMedia.copy(micInUse = true, activeApp = "Discord", activeMicCount = 1, totalMicCount = 5)
+        assertTrue(stActiveMic.hasActivePcCall)
+        val snapDiscord = PcBridgeClient.buildWatchMediaSnapshot(stActiveMic, PcBridgeClient.Mode.AUTO)
+        assertEquals("Discord PC · Mutar", snapDiscord.artist)
+        assertEquals("PC: MIC ATIVO", snapDiscord.title)
+
         // 4. Real local TCP loopback round-trip against an in-process mock ServerSocket (status, mic, hand, volume, media)
         val pathsSeen = mutableListOf<String>()
         val srv = java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1"))

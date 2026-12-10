@@ -18,8 +18,9 @@ func main() {
 	audio := NewAudioController()
 	if *testAudio {
 		vol, errV := audio.GetMasterVolume()
-		muted, errM := audio.GetMicMuted()
-		fmt.Printf("WASAPI MasterVolume=%d%% (err=%v) | MicMuted=%v (err=%v)\n", vol, errV, muted, errM)
+		snap, errM := audio.InspectMics()
+		fmt.Printf("WASAPI MasterVolume=%d%% (err=%v) | MicMuted=%v InUse=%v App=%q Active=%d/%d (err=%v)\n",
+			vol, errV, snap.Muted, snap.InUse, snap.ActiveApp, snap.ActiveMicCount, snap.TotalMicCount, errM)
 		if errV != nil && errM != nil {
 			os.Exit(1)
 		}

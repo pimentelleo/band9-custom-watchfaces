@@ -4,7 +4,16 @@ package main
 
 import "sync"
 
+type MicSnapshot struct {
+	Muted          bool
+	InUse          bool
+	ActiveApp      string
+	ActiveMicCount int
+	TotalMicCount  int
+}
+
 type AudioController interface {
+	InspectMics() (MicSnapshot, error)
 	GetMicMuted() (bool, error)
 	SetMicMuted(muted bool) error
 	ToggleMicMuted() (bool, error)
@@ -21,6 +30,12 @@ type stubAudioController struct {
 
 func NewAudioController() AudioController {
 	return &stubAudioController{volume: 50}
+}
+
+func (s *stubAudioController) InspectMics() (MicSnapshot, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return MicSnapshot{Muted: s.muted, TotalMicCount: 1}, nil
 }
 
 func (s *stubAudioController) GetMicMuted() (bool, error) {
