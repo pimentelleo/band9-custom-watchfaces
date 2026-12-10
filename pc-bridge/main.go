@@ -3,6 +3,7 @@ package main
 import (
 	"flag"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -14,6 +15,8 @@ func main() {
 	headless := flag.Bool("headless", false, "Run without Windows system tray icon (CLI mode)")
 	testAudio := flag.Bool("test-audio", false, "Verify Windows WASAPI mic mute + master volume and exit")
 	enableTeamsAPI := flag.Bool("teams-api", false, "Opt-in legacy Teams local WebSocket API (disabled by default for 0.00% idle CPU)")
+	noInstall := flag.Bool("no-install", false, "Run directly from current path without installing to LocalAppData")
+	cleanupSrc := flag.String("cleanup-src", "", "Internal: delete previous downloaded installer after handoff")
 	flag.Parse()
 
 	audio := NewAudioController()
@@ -27,6 +30,20 @@ func main() {
 		}
 		return
 	}
+
+	// Self-install/update into %LOCALAPPDATA%\Band9PcBridge\band9-pc-bridge.exe when run from Downloads (GitHub Store)
+	if !*headless && !*noInstall {
+		if SelfInstallAndRelaunch() {
+			return
+		}
+	}
+	if *cleanupSrc != "" {
+		CleanupDownloadedInstaller(*cleanupSrc)
+	}
+
+	// Cleanly replace any older running Band 9 PC Bridge instance before binding ports / tray icon
+	ReplacePreviousInstance()
+	defer CleanupPidFile()
 
 	cfgStore, err := LoadConfigStore("")
 	if err != nil {
@@ -43,18 +60,39 @@ func main() {
 
 	bridge := NewBridgeServer(cfgStore, audio, teams, NotifyTrayUpdated)
 
-	udpConn, _ := StartDiscoveryResponder(cfgStore)
+	// Retry UDP + TCP bind briefly in case the replaced instance's sockets are still draining
+	var udpConn *net.UDPConn
+	for i := 0; i < 10; i++ {
+		udpConn, err = StartDiscoveryResponder(cfgStore)
+		if err == nil {
+			break
+		}
+		time.Sleep(150 * time.Millisecond)
+	}
 	if udpConn != nil {
 		defer udpConn.Close()
 	}
 
+	var ln net.Listener
+	addr := fmt.Sprintf(":%d", cfg.Port)
+	for i := 0; i < 12; i++ {
+		ln, err = net.Listen("tcp", addr)
+		if err == nil {
+			break
+		}
+		time.Sleep(150 * time.Millisecond)
+	}
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "failed to bind %s: %v\n", addr, err)
+		os.Exit(1)
+	}
+
 	httpSrv := &http.Server{
-		Addr:              fmt.Sprintf(":%d", cfg.Port),
 		Handler:           bridge.Handler(),
 		ReadHeaderTimeout: 3 * time.Second,
 	}
 	go func() {
-		if err := httpSrv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+		if err := httpSrv.Serve(ln); err != nil && err != http.ErrServerClosed {
 			fmt.Fprintf(os.Stderr, "HTTP server error: %v\n", err)
 		}
 	}()
