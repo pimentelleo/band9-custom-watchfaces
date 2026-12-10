@@ -900,6 +900,28 @@ class MutationHardeningTest {
         assertEquals("Discord PC · Mutar", snapDiscord.artist)
         assertEquals("PC: MIC ATIVO", snapDiscord.title)
 
+        // 3b. Watch button mapping: in PC_MIC or active PC call, ⏮ / ▶❚❚ / ⏭ ALL toggle mic mute;
+        // in idle PC_MEDIA, they remain play/pause, next, and prev; +/- always adjusts volume.
+        for (cmd in listOf(
+            com.pimentel.band9uploader.protocol.XiaomiProto.MEDIA_CMD_PLAY,
+            com.pimentel.band9uploader.protocol.XiaomiProto.MEDIA_CMD_PAUSE,
+            com.pimentel.band9uploader.protocol.XiaomiProto.MEDIA_CMD_STOP,
+            com.pimentel.band9uploader.protocol.XiaomiProto.MEDIA_CMD_NEXT,
+            com.pimentel.band9uploader.protocol.XiaomiProto.MEDIA_CMD_PREV,
+        )) {
+            assertEquals(PcBridgeClient.WatchAction.TOGGLE_MIC, PcBridgeClient.resolveWatchAction(cmd, PcBridgeClient.Mode.PC_MIC, stMedia))
+            assertEquals(PcBridgeClient.WatchAction.TOGGLE_MIC, PcBridgeClient.resolveWatchAction(cmd, PcBridgeClient.Mode.AUTO, stActiveMic))
+            assertEquals(PcBridgeClient.WatchAction.TOGGLE_MIC, PcBridgeClient.resolveWatchAction(cmd, PcBridgeClient.Mode.PC_MEDIA, stActiveMic))
+        }
+        assertEquals(PcBridgeClient.WatchAction.MEDIA_PLAY_PAUSE, PcBridgeClient.resolveWatchAction(com.pimentel.band9uploader.protocol.XiaomiProto.MEDIA_CMD_PLAY, PcBridgeClient.Mode.PC_MEDIA, stMedia))
+        assertEquals(PcBridgeClient.WatchAction.MEDIA_PLAY_PAUSE, PcBridgeClient.resolveWatchAction(com.pimentel.band9uploader.protocol.XiaomiProto.MEDIA_CMD_PAUSE, PcBridgeClient.Mode.PC_MEDIA, stMedia))
+        assertEquals(PcBridgeClient.WatchAction.MEDIA_PLAY_PAUSE, PcBridgeClient.resolveWatchAction(com.pimentel.band9uploader.protocol.XiaomiProto.MEDIA_CMD_STOP, PcBridgeClient.Mode.PC_MEDIA, stMedia))
+        assertEquals(PcBridgeClient.WatchAction.MEDIA_NEXT, PcBridgeClient.resolveWatchAction(com.pimentel.band9uploader.protocol.XiaomiProto.MEDIA_CMD_NEXT, PcBridgeClient.Mode.PC_MEDIA, stMedia))
+        assertEquals(PcBridgeClient.WatchAction.MEDIA_PREV, PcBridgeClient.resolveWatchAction(com.pimentel.band9uploader.protocol.XiaomiProto.MEDIA_CMD_PREV, PcBridgeClient.Mode.PC_MEDIA, stMedia))
+        assertEquals(PcBridgeClient.WatchAction.MEDIA_NEXT, PcBridgeClient.resolveWatchAction(com.pimentel.band9uploader.protocol.XiaomiProto.MEDIA_CMD_NEXT, PcBridgeClient.Mode.PC_MEDIA, null))
+        assertEquals(PcBridgeClient.WatchAction.ADJUST_VOLUME, PcBridgeClient.resolveWatchAction(com.pimentel.band9uploader.protocol.XiaomiProto.MEDIA_CMD_ADJUST_VOLUME, PcBridgeClient.Mode.PC_MIC, stMedia))
+        assertEquals(PcBridgeClient.WatchAction.REFRESH_STATUS, PcBridgeClient.resolveWatchAction(99, PcBridgeClient.Mode.PC_MIC, stMedia))
+
         // 4. Real local TCP loopback round-trip against an in-process mock ServerSocket (status, mic, hand, volume, media)
         val pathsSeen = mutableListOf<String>()
         val srv = java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1"))

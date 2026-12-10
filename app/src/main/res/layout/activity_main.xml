@@ -843,7 +843,7 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="6dp"
-                                android:text="PC · Mic: ▶/❚❚ muta mic (Teams/Discord), ⏭ mão/próx, ⏮ play/pause PC, +/- volume Windows."
+                                android:text="PC · Mic: ⏮ / ▶❚❚ / ⏭ mutam o mic ativo (toda a faixa vira botão de mute) e +/- ajusta o volume da saída padrão do Windows."
                                 android:textColor="@color/text_muted"
                                 android:textSize="11.5sp" />
                         </LinearLayout>

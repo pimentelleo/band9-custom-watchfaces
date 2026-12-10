@@ -1406,31 +1406,18 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
                 return@execute
             }
 
-            val inMediaMode = mode == PcBridgeClient.Mode.PC_MEDIA && curStatus?.hasActivePcCall != true
+            val action = PcBridgeClient.resolveWatchAction(command, mode, curStatus)
             val actionResult: PcBridgeClient.Result<PcBridgeClient.PcStatus> = executePcRequestWithMacRediscovery { h, p, k ->
-                when (command) {
-                    XiaomiProto.MEDIA_CMD_PLAY,
-                    XiaomiProto.MEDIA_CMD_PAUSE,
-                    XiaomiProto.MEDIA_CMD_STOP -> {
-                        if (inMediaMode) PcBridgeClient.sendMediaKey(h, p, k, "play_pause")
-                        else PcBridgeClient.toggleMic(h, p, k)
-                    }
-                    XiaomiProto.MEDIA_CMD_NEXT -> {
-                        if (!inMediaMode && curStatus?.teamsInMeeting == true) {
-                            PcBridgeClient.toggleTeamsHand(h, p, k)
-                        } else {
-                            PcBridgeClient.sendMediaKey(h, p, k, "next")
-                        }
-                    }
-                    XiaomiProto.MEDIA_CMD_PREV -> {
-                        if (inMediaMode) PcBridgeClient.sendMediaKey(h, p, k, "prev")
-                        else PcBridgeClient.sendMediaKey(h, p, k, "play_pause")
-                    }
-                    XiaomiProto.MEDIA_CMD_ADJUST_VOLUME -> {
+                when (action) {
+                    PcBridgeClient.WatchAction.TOGGLE_MIC -> PcBridgeClient.toggleMic(h, p, k)
+                    PcBridgeClient.WatchAction.MEDIA_PLAY_PAUSE -> PcBridgeClient.sendMediaKey(h, p, k, "play_pause")
+                    PcBridgeClient.WatchAction.MEDIA_NEXT -> PcBridgeClient.sendMediaKey(h, p, k, "next")
+                    PcBridgeClient.WatchAction.MEDIA_PREV -> PcBridgeClient.sendMediaKey(h, p, k, "prev")
+                    PcBridgeClient.WatchAction.ADJUST_VOLUME -> {
                         val pct = requestedVolume ?: (curStatus?.volumePercent ?: 50)
                         PcBridgeClient.setVolume(h, p, k, pct)
                     }
-                    else -> PcBridgeClient.getStatus(h, p, k)
+                    PcBridgeClient.WatchAction.REFRESH_STATUS -> PcBridgeClient.getStatus(h, p, k)
                 }
             }
 

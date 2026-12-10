@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	AppVersion    = "2.14.1"
+	AppVersion    = "2.14.2"
 	DefaultPort   = 8942
 	DiscoveryPort = 8943
 )

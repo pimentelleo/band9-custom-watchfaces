@@ -190,6 +190,41 @@ object PcBridgeClient {
             .firstOrNull { it.matchesMac(want) }
     }
 
+    enum class WatchAction {
+        TOGGLE_MIC,
+        MEDIA_PLAY_PAUSE,
+        MEDIA_NEXT,
+        MEDIA_PREV,
+        ADJUST_VOLUME,
+        REFRESH_STATUS,
+    }
+
+    /**
+     * Maps a Band 9 Active Music Control command to the PC Bridge action.
+     *
+     * In PC Mic mode (and Auto/PC Media during an active PC call), ▶/❚❚, ⏮, and ⏭ all
+     * toggle the active microphone mute so the entire button row works as one large mute
+     * target, while +/- controls Windows' default audio output volume.
+     */
+    fun resolveWatchAction(command: Int, mode: Mode, status: PcStatus?): WatchAction {
+        val inMediaMode = mode == Mode.PC_MEDIA && status?.hasActivePcCall != true
+        return when (command) {
+            XiaomiProto.MEDIA_CMD_PLAY,
+            XiaomiProto.MEDIA_CMD_PAUSE,
+            XiaomiProto.MEDIA_CMD_STOP -> {
+                if (inMediaMode) WatchAction.MEDIA_PLAY_PAUSE else WatchAction.TOGGLE_MIC
+            }
+            XiaomiProto.MEDIA_CMD_NEXT -> {
+                if (inMediaMode) WatchAction.MEDIA_NEXT else WatchAction.TOGGLE_MIC
+            }
+            XiaomiProto.MEDIA_CMD_PREV -> {
+                if (inMediaMode) WatchAction.MEDIA_PREV else WatchAction.TOGGLE_MIC
+            }
+            XiaomiProto.MEDIA_CMD_ADJUST_VOLUME -> WatchAction.ADJUST_VOLUME
+            else -> WatchAction.REFRESH_STATUS
+        }
+    }
+
     /** Projects a PC status snapshot onto the Band 9 Active native Music Control screen. */
     fun buildWatchMediaSnapshot(status: PcStatus, mode: Mode): MediaBridge.MediaSnapshot {
         val vol = status.volumePercent.coerceIn(0, 100)
