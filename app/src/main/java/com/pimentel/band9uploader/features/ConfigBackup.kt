@@ -34,6 +34,7 @@ object ConfigBackup {
         val blockedKeywords: List<String> = emptyList(),
         val callsEnabled: Boolean = true,
         val musicEnabled: Boolean = true,
+        val callMuteEnabled: Boolean = true,
         val weatherEnabled: Boolean = false,
         val weatherAutoLocation: Boolean = false,
         val weatherCity: String = "",
@@ -61,6 +62,7 @@ object ConfigBackup {
         blockedKeywords = NotificationKeywords.sortForDisplay(prefs.blockedKeywords),
         callsEnabled = prefs.callsEnabled,
         musicEnabled = prefs.musicEnabled,
+        callMuteEnabled = prefs.callMuteEnabled,
         weatherEnabled = prefs.weatherEnabled,
         weatherAutoLocation = prefs.weatherAutoLocation,
         weatherCity = prefs.weatherCity,
@@ -88,6 +90,7 @@ object ConfigBackup {
         prefs.blockedKeywords = snapshot.blockedKeywords.toSet()
         prefs.callsEnabled = snapshot.callsEnabled
         prefs.musicEnabled = snapshot.musicEnabled
+        prefs.callMuteEnabled = snapshot.callMuteEnabled
         prefs.weatherEnabled = snapshot.weatherEnabled
         prefs.weatherAutoLocation = snapshot.weatherAutoLocation
         prefs.weatherCity = snapshot.weatherCity
@@ -178,6 +181,7 @@ object ConfigBackup {
         appendLine("],")
         appendLine("  \"callsEnabled\": ${s.callsEnabled},")
         appendLine("  \"musicEnabled\": ${s.musicEnabled},")
+        appendLine("  \"callMuteEnabled\": ${s.callMuteEnabled},")
         appendLine("  \"weatherEnabled\": ${s.weatherEnabled},")
         appendLine("  \"weatherAutoLocation\": ${s.weatherAutoLocation},")
         appendLine("  \"weatherCity\": \"${esc(s.weatherCity)}\",")
@@ -242,6 +246,7 @@ object ConfigBackup {
             blockedKeywords = blockedKw,
             callsEnabled = bool("callsEnabled", true),
             musicEnabled = bool("musicEnabled", true),
+            callMuteEnabled = bool("callMuteEnabled", true),
             weatherEnabled = bool("weatherEnabled", false),
             weatherAutoLocation = bool("weatherAutoLocation", false),
             weatherCity = str("weatherCity"),

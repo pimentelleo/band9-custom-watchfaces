@@ -592,6 +592,22 @@
                             android:textColor="@color/text_primary" />
 
                         <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/swEnableCallMute"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="Mutar Teams / Discord pelos controles de mídia"
+                            android:textColor="@color/text_primary" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginBottom="4dp"
+                            android:lineSpacingExtra="2dp"
+                            android:text="Em chamada ativa no celular: ▶/❚❚ muta microfone, ⏭ ensurdece/mão, ⏮ viva-voz e +/- ajusta volume da chamada."
+                            android:textColor="@color/text_secondary"
+                            android:textSize="11.5sp" />
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
                             android:id="@+id/swEnableCalls"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"

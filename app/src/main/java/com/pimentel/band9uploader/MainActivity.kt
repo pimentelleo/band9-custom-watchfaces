@@ -98,6 +98,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
     private lateinit var btnRefreshNotifIcons: MaterialButton
     private lateinit var btnTestNotif: MaterialButton
     private lateinit var swEnableMusic: MaterialSwitch
+    private lateinit var swEnableCallMute: MaterialSwitch
     private lateinit var swEnableCalls: MaterialSwitch
     private lateinit var swEnableMapsNav: MaterialSwitch
     private lateinit var boxMapsNavOptions: View
@@ -367,6 +368,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         btnRefreshNotifIcons = findViewById(R.id.btnRefreshNotifIcons)
         btnTestNotif = findViewById(R.id.btnTestNotif)
         swEnableMusic = findViewById(R.id.swEnableMusic)
+        swEnableCallMute = findViewById(R.id.swEnableCallMute)
         swEnableCalls = findViewById(R.id.swEnableCalls)
         swEnableMapsNav = findViewById(R.id.swEnableMapsNav)
         boxMapsNavOptions = findViewById(R.id.boxMapsNavOptions)
@@ -470,6 +472,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         swNotifSchedule.isChecked = prefs.notifScheduleEnabled
         swEnableCalls.isChecked = prefs.callsEnabled
         swEnableMusic.isChecked = prefs.musicEnabled
+        swEnableCallMute.isChecked = prefs.callMuteEnabled
         swEnableMapsNav.isChecked = prefs.mapsNavigationEnabled
         swMapsNavScreenOff.isChecked = prefs.mapsNavOnlyScreenOff
         boxMapsNavOptions.visibility = if (prefs.mapsNavigationEnabled) View.VISIBLE else View.GONE
@@ -531,6 +534,16 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         swEnableMusic.setOnCheckedChangeListener { _, checked ->
             prefs.musicEnabled = checked
             service?.refreshPermissionsDependentBridges()
+        }
+        swEnableCallMute.setOnCheckedChangeListener { _, checked ->
+            prefs.callMuteEnabled = checked
+            if (checked && !Band9NotificationListener.isEnabled(this)) {
+                toast("Libere 'Acesso às notificações' na aba Config para mutar Teams/Discord pela pulseira.")
+            } else if (!checked) {
+                service?.onVoipCallStateChanged(null)
+            } else {
+                Band9NotificationListener.instance?.rescanActiveVoipCalls()
+            }
         }
         swEnableMapsNav.setOnCheckedChangeListener { _, checked ->
             prefs.mapsNavigationEnabled = checked

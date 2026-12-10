@@ -7,10 +7,12 @@ import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.Icon
+import android.media.AudioManager
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import com.pimentel.band9uploader.features.GoogleMapsNavigationParser
+import com.pimentel.band9uploader.features.VoipCallMuteParser
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -41,6 +43,10 @@ class Band9NotificationListener : NotificationListenerService() {
     private val mapsNavThrottle = GoogleMapsNavigationParser.AlertThrottle()
     @Volatile
     private var activeMapsNavKey: String? = null
+    @Volatile
+    private var activeVoipCall: VoipCallMuteParser.ActiveCall? = null
+    @Volatile
+    private var activeVoipActions: Array<Notification.Action> = emptyArray()
 
     private var sharedPrefs: SharedPreferences? = null
     @Volatile
@@ -61,6 +67,8 @@ class Band9NotificationListener : NotificationListenerService() {
     private var cachedMapsNavEnabled: Boolean = false
     @Volatile
     private var cachedMapsNavOnlyScreenOff: Boolean = false
+    @Volatile
+    private var cachedCallMuteEnabled: Boolean = true
 
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { sp, _ ->
         reloadCachedPrefs(sp)
@@ -78,9 +86,17 @@ class Band9NotificationListener : NotificationListenerService() {
         )
         cachedMapsNavEnabled = sp.getBoolean("feat_maps_nav", false)
         cachedMapsNavOnlyScreenOff = sp.getBoolean("maps_nav_screen_off", false)
+        cachedCallMuteEnabled = sp.getBoolean("feat_call_mute", true)
         if (!cachedMapsNavEnabled) {
             mapsNavThrottle.reset()
             activeMapsNavKey = null
+        }
+        if (!cachedCallMuteEnabled) {
+            activeVoipCall = null
+            activeVoipActions = emptyArray()
+            Band9CompanionService.instance?.onVoipCallStateChanged(null)
+        } else {
+            rescanActiveVoipCalls()
         }
     }
 
@@ -129,6 +145,11 @@ class Band9NotificationListener : NotificationListenerService() {
         // Google Maps turn-by-turn navigation bridge (handles ongoing nav cards independently of normal app filters)
         if (pkg == GoogleMapsNavigationParser.GOOGLE_MAPS_PACKAGE && cachedMapsNavEnabled) {
             if (handleGoogleMapsNavigation(svc, sbn)) return
+        }
+
+        // Active Teams / Discord VoIP call mute bridge (works even when chat notifications are filtered or screen is on)
+        if (cachedCallMuteEnabled && VoipCallMuteParser.isSupportedPackage(pkg)) {
+            if (handleVoipCallNotification(svc, sbn)) return
         }
 
         if (!cachedEnabled) return
@@ -196,6 +217,10 @@ class Band9NotificationListener : NotificationListenerService() {
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
         sbn ?: return
+        if (activeVoipCall?.notificationKey == sbn.key) {
+            rescanActiveVoipCalls()
+            return
+        }
         if (sbn.packageName == GoogleMapsNavigationParser.GOOGLE_MAPS_PACKAGE &&
             activeMapsNavKey != null &&
             (sbn.key == activeMapsNavKey || (sbn.notification.flags and Notification.FLAG_ONGOING_EVENT) != 0)
@@ -260,6 +285,115 @@ class Band9NotificationListener : NotificationListenerService() {
             whenMs = sbn.postTime.takeIf { it > 0 } ?: now,
         )
         return true
+    }
+
+    private fun extractVoipRaw(sbn: StatusBarNotification): VoipCallMuteParser.RawNotification? {
+        val notif = sbn.notification ?: return null
+        val extras = notif.extras
+        val title = extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
+        val bigText = extras?.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString().orEmpty()
+        val shortText = extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
+        val flags = notif.flags
+        val actions = notif.actions?.mapIndexed { idx, act ->
+            VoipCallMuteParser.RawAction(idx, act.title?.toString().orEmpty())
+        }.orEmpty()
+        val inComm = try {
+            getSystemService(AudioManager::class.java)?.mode == AudioManager.MODE_IN_COMMUNICATION
+        } catch (_: Exception) {
+            false
+        }
+        return VoipCallMuteParser.RawNotification(
+            packageName = sbn.packageName.orEmpty(),
+            key = sbn.key.orEmpty(),
+            title = title,
+            text = bigText.ifBlank { shortText },
+            isOngoing = (flags and Notification.FLAG_ONGOING_EVENT) != 0,
+            isCallCategory = notif.category == Notification.CATEGORY_CALL,
+            isGroupSummary = (flags and Notification.FLAG_GROUP_SUMMARY) != 0,
+            actions = actions,
+            isAudioInCommunication = inComm,
+        )
+    }
+
+    private fun handleVoipCallNotification(svc: Band9CompanionService, sbn: StatusBarNotification): Boolean {
+        val raw = extractVoipRaw(sbn) ?: return false
+        val parsed = VoipCallMuteParser.parse(raw) ?: return false
+        activeVoipCall = parsed
+        activeVoipActions = sbn.notification?.actions ?: emptyArray()
+        svc.onVoipCallStateChanged(parsed)
+        return true
+    }
+
+    /** Scans currently active Android notifications to detect or clear ongoing Teams/Discord calls. */
+    fun rescanActiveVoipCalls(): VoipCallMuteParser.ActiveCall? {
+        val svc = Band9CompanionService.instance
+        if (!cachedCallMuteEnabled) {
+            activeVoipCall = null
+            activeVoipActions = emptyArray()
+            svc?.onVoipCallStateChanged(null)
+            return null
+        }
+        val active = try {
+            activeNotifications?.toList().orEmpty()
+        } catch (_: Exception) {
+            emptyList()
+        }
+        var bestCall: VoipCallMuteParser.ActiveCall? = null
+        var bestActions: Array<Notification.Action> = emptyArray()
+        for (sbn in active) {
+            val pkg = sbn.packageName ?: continue
+            if (!VoipCallMuteParser.isSupportedPackage(pkg)) continue
+            val raw = extractVoipRaw(sbn) ?: continue
+            val parsed = VoipCallMuteParser.parse(raw) ?: continue
+            if (bestCall == null || (bestCall.muteActionIndex == null && parsed.muteActionIndex != null)) {
+                bestCall = parsed
+                bestActions = sbn.notification?.actions ?: emptyArray()
+            }
+        }
+        activeVoipCall = bestCall
+        activeVoipActions = bestActions
+        svc?.onVoipCallStateChanged(bestCall)
+        return bestCall
+    }
+
+    /** Invokes a native PendingIntent action (Mute/Unmute/Deafen/Hand/Speaker) on the active call notification. */
+    fun triggerVoipCallAction(notificationKey: String, actionIndex: Int): Boolean {
+        val freshAction = try {
+            activeNotifications
+                ?.firstOrNull { it.key == notificationKey }
+                ?.notification?.actions
+                ?.getOrNull(actionIndex)
+        } catch (_: Exception) {
+            null
+        }
+        val action = freshAction ?: activeVoipActions.getOrNull(actionIndex) ?: return false
+        val pendingIntent = action.actionIntent ?: return false
+        return try {
+            pendingIntent.send()
+            true
+        } catch (_: Exception) {
+            try {
+                if (android.os.Build.VERSION.SDK_INT >= 34) {
+                    val opts = android.app.ActivityOptions.makeBasic()
+                    if (android.os.Build.VERSION.SDK_INT >= 36) {
+                        opts.setPendingIntentBackgroundActivityStartMode(
+                            android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS
+                        )
+                    } else {
+                        @Suppress("DEPRECATION")
+                        opts.setPendingIntentBackgroundActivityStartMode(
+                            android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+                        )
+                    }
+                    pendingIntent.send(opts.toBundle())
+                    true
+                } else {
+                    false
+                }
+            } catch (_: Exception) {
+                false
+            }
+        }
     }
 
     private fun extractIconMask32(icon: Icon?): IntArray? {

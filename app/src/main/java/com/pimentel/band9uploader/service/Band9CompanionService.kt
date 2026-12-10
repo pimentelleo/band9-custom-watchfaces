@@ -28,6 +28,7 @@ import com.pimentel.band9uploader.features.CallMonitor
 import com.pimentel.band9uploader.features.CoarseLocationHelper
 import com.pimentel.band9uploader.features.MediaBridge
 import com.pimentel.band9uploader.features.PhoneFinder
+import com.pimentel.band9uploader.features.VoipCallMuteParser
 import com.pimentel.band9uploader.features.WeatherClient
 import com.pimentel.band9uploader.protocol.Band9BleClient
 import com.pimentel.band9uploader.protocol.XiaomiProto
@@ -154,6 +155,11 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
         private set
     var lastMedia: MediaBridge.MediaSnapshot? = null
         private set
+    var activeVoipCall: VoipCallMuteParser.ActiveCall? = null
+        private set
+    private var optimisticVoipMuted: Boolean? = null
+    private var lastVoipControlMs: Long = 0L
+    private var lastLoggedVoipSig: String = ""
     var cachedWeather: XiaomiProto.WeatherSnapshot? = null
         private set
 
@@ -263,6 +269,11 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
                     }
                     notifyUiState()
                 }
+                android.media.AudioManager.ACTION_MICROPHONE_MUTE_CHANGED -> {
+                    if (activeVoipCall != null && prefs.callMuteEnabled && bleClient.isAuthenticated) {
+                        emitActiveVoipCallToWatch(force = false)
+                    }
+                }
             }
         }
     }
@@ -278,6 +289,8 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
         mediaBridge = MediaBridge(
             context = this,
             onStateChanged = { snap ->
+                // While a Teams/Discord call is active, keep the watch Music screen locked to Mic Mute controls
+                if (activeVoipCall != null && prefs.callMuteEnabled) return@MediaBridge
                 lastMedia = snap
                 if (prefs.musicEnabled && bleClient.isAuthenticated) {
                     bleClient.syncMediaInfo(snap)
@@ -314,6 +327,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
             addAction(Intent.ACTION_TIME_CHANGED)
             addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
             addAction(android.bluetooth.BluetoothDevice.ACTION_BOND_STATE_CHANGED)
+            addAction(android.media.AudioManager.ACTION_MICROPHONE_MUTE_CHANGED)
         }
         ContextCompat.registerReceiver(this, systemReceiver, filter, ContextCompat.RECEIVER_EXPORTED)
         receiversRegistered = true
@@ -504,9 +518,177 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
 
     fun onNotificationListenerConnected() {
         mainHandler.post {
-            if (bleClient.isAuthenticated && prefs.musicEnabled) {
-                mediaBridge.start()
-                mediaBridge.emitCurrent(force = true)
+            if (bleClient.isAuthenticated) {
+                if (prefs.callMuteEnabled) {
+                    Band9NotificationListener.instance?.rescanActiveVoipCalls()
+                }
+                if (prefs.musicEnabled) {
+                    mediaBridge.start()
+                    if (activeVoipCall == null) mediaBridge.emitCurrent(force = true)
+                }
+            }
+        }
+    }
+
+    fun onVoipCallStateChanged(call: VoipCallMuteParser.ActiveCall?) {
+        mainHandler.post {
+            if (call == null || !prefs.callMuteEnabled) {
+                val prev = activeVoipCall
+                activeVoipCall = null
+                optimisticVoipMuted = null
+                lastLoggedVoipSig = ""
+                if (prev != null) {
+                    onLog("Chamada ${prev.app.displayName} encerrada — controles de mídia restaurados.")
+                    if (bleClient.isAuthenticated) {
+                        if (prefs.musicEnabled) {
+                            mediaBridge.emitCurrent(force = true)
+                        } else {
+                            val idle = MediaBridge.MediaSnapshot(XiaomiProto.MEDIA_STATE_NONE, 0, "", "", "", 0, 0)
+                            lastMedia = idle
+                            bleClient.syncMediaInfo(idle)
+                        }
+                    }
+                    notifyUiState()
+                }
+                return@post
+            }
+
+            if (call.muteState != VoipCallMuteParser.MuteState.UNKNOWN) {
+                optimisticVoipMuted = null
+            }
+            activeVoipCall = call
+            val sig = "${call.app.name}|${call.actionTitles.joinToString(",")}"
+            if (sig != lastLoggedVoipSig) {
+                lastLoggedVoipSig = sig
+                val actionsDesc = if (call.actionTitles.isEmpty()) "nenhuma (usando AudioManager)" else call.actionTitles.joinToString(", ")
+                onLog("Chamada ${call.app.displayName} ativa · ações: [$actionsDesc]")
+            }
+            emitActiveVoipCallToWatch(force = true)
+        }
+    }
+
+    private fun emitActiveVoipCallToWatch(force: Boolean) {
+        val call = activeVoipCall ?: return
+        val am = getSystemService(android.media.AudioManager::class.java)
+        val effectiveMuted = VoipCallMuteParser.resolveEffectiveMuted(
+            call = call,
+            optimisticMuted = optimisticVoipMuted,
+            systemMicMuted = am?.isMicrophoneMute == true,
+        )
+        val proj = VoipCallMuteParser.buildWatchMediaProjection(call, effectiveMuted)
+        val volPct = currentVoiceCallVolumePercent(am)
+        val snap = MediaBridge.MediaSnapshot(
+            state = if (proj.isPlaying) XiaomiProto.MEDIA_STATE_PLAYING else XiaomiProto.MEDIA_STATE_PAUSED,
+            volumePercent = volPct,
+            playerName = proj.playerName,
+            title = proj.title,
+            artist = proj.artist,
+            positionSec = 0,
+            durationSec = 0,
+        )
+        if (!force && snap == lastMedia) return
+        lastMedia = snap
+        if (bleClient.isAuthenticated) {
+            bleClient.syncMediaInfo(snap)
+        }
+        notifyUiState()
+    }
+
+    private fun currentVoiceCallVolumePercent(am: android.media.AudioManager?): Int {
+        am ?: return 50
+        val max = am.getStreamMaxVolume(android.media.AudioManager.STREAM_VOICE_CALL).coerceAtLeast(1)
+        val cur = am.getStreamVolume(android.media.AudioManager.STREAM_VOICE_CALL)
+        return ((cur * 100) / max).coerceIn(0, 100)
+    }
+
+    private fun handleVoipMediaControl(call: VoipCallMuteParser.ActiveCall, command: Int, requestedVolume: Int?) {
+        val am = getSystemService(android.media.AudioManager::class.java)
+        val listener = Band9NotificationListener.instance
+        when (command) {
+            XiaomiProto.MEDIA_CMD_PLAY,
+            XiaomiProto.MEDIA_CMD_PAUSE,
+            XiaomiProto.MEDIA_CMD_STOP -> {
+                val now = System.currentTimeMillis()
+                if (now - lastVoipControlMs < 350L) return
+                lastVoipControlMs = now
+
+                val curMuted = VoipCallMuteParser.resolveEffectiveMuted(
+                    call = call,
+                    optimisticMuted = optimisticVoipMuted,
+                    systemMicMuted = am?.isMicrophoneMute == true,
+                )
+                val targetMuted = !curMuted
+                val actionTriggered = if (call.muteActionIndex != null && listener != null) {
+                    listener.triggerVoipCallAction(call.notificationKey, call.muteActionIndex)
+                } else {
+                    false
+                }
+
+                if (actionTriggered) {
+                    optimisticVoipMuted = targetMuted
+                    onLog("Pulseira → ${call.app.displayName}: ${if (targetMuted) "MIC MUTADO" else "MIC ATIVO"}")
+                    emitActiveVoipCallToWatch(force = true)
+                    // Confirm with a rescan in case the app silently updated its notification
+                    mainHandler.postDelayed({ Band9NotificationListener.instance?.rescanActiveVoipCalls() }, 450L)
+                } else if (am != null) {
+                    try {
+                        @Suppress("DEPRECATION")
+                        am.isMicrophoneMute = targetMuted
+                        val actual = am.isMicrophoneMute
+                        optimisticVoipMuted = actual
+                        if (actual == targetMuted) {
+                            onLog("Pulseira → ${call.app.displayName} (AudioManager): ${if (actual) "MIC MUTADO" else "MIC ATIVO"}")
+                        } else {
+                            onLog("${call.app.displayName}: Android bloqueou mute em segundo plano (sem botão Mudo na notificação).")
+                        }
+                    } catch (e: Exception) {
+                        onLog("Falha ao mutar microfone: ${e.message}")
+                    }
+                    emitActiveVoipCallToWatch(force = true)
+                }
+            }
+            XiaomiProto.MEDIA_CMD_NEXT -> {
+                val secIdx = call.secondaryActionIndex
+                val spkIdx = call.speakerActionIndex
+                if (secIdx != null && listener != null && listener.triggerVoipCallAction(call.notificationKey, secIdx)) {
+                    val label = if (call.secondaryActionKind == VoipCallMuteParser.ActionKind.HAND) {
+                        "Levantar/Abaixar mão"
+                    } else {
+                        "Ensurdecer/Ouvir"
+                    }
+                    onLog("Pulseira → ${call.app.displayName}: $label")
+                    mainHandler.postDelayed({ Band9NotificationListener.instance?.rescanActiveVoipCalls() }, 450L)
+                } else if (spkIdx != null && listener != null && listener.triggerVoipCallAction(call.notificationKey, spkIdx)) {
+                    onLog("Pulseira → ${call.app.displayName}: Viva-voz")
+                } else {
+                    onLog("${call.app.displayName}: notificação não expôs ação Ensurdecer/Mão.")
+                }
+            }
+            XiaomiProto.MEDIA_CMD_PREV -> {
+                val spkIdx = call.speakerActionIndex
+                if (spkIdx != null && listener != null && listener.triggerVoipCallAction(call.notificationKey, spkIdx)) {
+                    onLog("Pulseira → ${call.app.displayName}: Viva-voz")
+                } else {
+                    listener?.rescanActiveVoipCalls()
+                    emitActiveVoipCallToWatch(force = true)
+                }
+            }
+            XiaomiProto.MEDIA_CMD_ADJUST_VOLUME -> {
+                val targetPct = requestedVolume ?: return
+                if (am != null) {
+                    val stream = android.media.AudioManager.STREAM_VOICE_CALL
+                    val maxVol = am.getStreamMaxVolume(stream).coerceAtLeast(1)
+                    val targetVol = ((targetPct.coerceIn(0, 100) * maxVol) / 100.0).toInt().coerceIn(0, maxVol)
+                    val curVol = am.getStreamVolume(stream)
+                    if (targetVol != curVol) {
+                        am.setStreamVolume(stream, targetVol, 0)
+                    } else if (targetPct > currentVoiceCallVolumePercent(am)) {
+                        am.adjustStreamVolume(stream, android.media.AudioManager.ADJUST_RAISE, 0)
+                    } else {
+                        am.adjustStreamVolume(stream, android.media.AudioManager.ADJUST_LOWER, 0)
+                    }
+                    mainHandler.postDelayed({ emitActiveVoipCallToWatch(force = true) }, 200L)
+                }
             }
         }
     }
@@ -720,7 +902,10 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
                 bleClient.setDndSyncEnabled(true, phoneDnd)
             }
             bleClient.requestWatchfaceList()
-            if (prefs.musicEnabled) mediaBridge.emitCurrent(force = true)
+            if (prefs.callMuteEnabled) {
+                Band9NotificationListener.instance?.rescanActiveVoipCalls()
+            }
+            if (prefs.musicEnabled && activeVoipCall == null) mediaBridge.emitCurrent(force = true)
             if (prefs.weatherEnabled && (prefs.hasWeatherCity() || prefs.weatherAutoLocation)) {
                 refreshWeatherNow(forceNetwork = false)
             }
@@ -736,6 +921,9 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
             callMonitor.stop()
             calendarSyncManager.stop()
             stopDndObserver()
+            activeVoipCall = null
+            optimisticVoipMuted = null
+            lastLoggedVoipSig = ""
             if (state == Band9BleClient.State.DISCONNECTED && detail.contains("Auth Key", ignoreCase = true)) {
                 prefs.wantConnected = false
             }
@@ -896,10 +1084,26 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
     }
 
     override fun onWatchMediaInfoRequested() {
+        if (prefs.callMuteEnabled) {
+            val call = activeVoipCall ?: Band9NotificationListener.instance?.rescanActiveVoipCalls()
+            if (call != null) {
+                activeVoipCall = call
+                emitActiveVoipCallToWatch(force = true)
+                return
+            }
+        }
         if (prefs.musicEnabled) mediaBridge.emitCurrent(force = true)
     }
 
     override fun onWatchMediaControl(command: Int, volume: Int?) {
+        if (prefs.callMuteEnabled) {
+            val call = activeVoipCall ?: Band9NotificationListener.instance?.rescanActiveVoipCalls()
+            if (call != null) {
+                activeVoipCall = call
+                handleVoipMediaControl(call, command, volume)
+                return
+            }
+        }
         if (prefs.musicEnabled) mediaBridge.handleWatchControl(command, volume)
     }
 

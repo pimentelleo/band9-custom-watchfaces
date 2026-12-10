@@ -4,6 +4,7 @@ import com.pimentel.band9uploader.features.GoogleMapsNavigationParser
 import com.pimentel.band9uploader.features.NotificationKeywords
 import com.pimentel.band9uploader.features.NotificationSchedule
 import com.pimentel.band9uploader.features.TotpVault
+import com.pimentel.band9uploader.features.VoipCallMuteParser
 import com.pimentel.band9uploader.n69.N69Watchface
 import com.pimentel.band9uploader.protocol.AesCcm
 import com.pimentel.band9uploader.protocol.BleReconnectPolicy
@@ -616,5 +617,151 @@ class MutationHardeningTest {
         )!!
         assertArrayEquals(byteArrayOf(0x11, 0x22, 0x33), rgb888)
         assertNull(com.pimentel.band9uploader.features.NotificationIconEncoder.encodePixels(dirtyZeroAlpha, 99))
+    }
+
+    // =========================================================================
+    // 10. VoipCallMuteParser — Teams & Discord PT-BR/EN call mute & projection
+    // =========================================================================
+
+    @Test
+    fun voipCallMuteParserClassifiesTeamsAndDiscordCallsActionsAndProjections() {
+        assertTrue(VoipCallMuteParser.isSupportedPackage("com.microsoft.teams"))
+        assertTrue(VoipCallMuteParser.isSupportedPackage("com.discord"))
+        assertTrue(VoipCallMuteParser.isSupportedPackage("com.discord.beta"))
+        assertFalse(VoipCallMuteParser.isSupportedPackage("com.whatsapp"))
+        assertEquals("", VoipCallMuteParser.normalizeAscii(""))
+
+        // Critical substring ordering: "Desativar mudo" MUST classify as UNMUTE, NOT MUTE;
+        // "Desensurdecer" / "Undeafen" MUST classify as UNDEAFEN, NOT DEAFEN!
+        assertEquals(VoipCallMuteParser.ActionKind.UNMUTE, VoipCallMuteParser.classifyAction("Desativar mudo"))
+        assertEquals(VoipCallMuteParser.ActionKind.UNMUTE, VoipCallMuteParser.classifyAction("Ativar som"))
+        assertEquals(VoipCallMuteParser.ActionKind.UNMUTE, VoipCallMuteParser.classifyAction("Unmute"))
+        assertEquals(VoipCallMuteParser.ActionKind.MUTE, VoipCallMuteParser.classifyAction("Ativar mudo"))
+        assertEquals(VoipCallMuteParser.ActionKind.MUTE, VoipCallMuteParser.classifyAction("Silenciar"))
+        assertEquals(VoipCallMuteParser.ActionKind.MUTE, VoipCallMuteParser.classifyAction("Mute"))
+        assertEquals(VoipCallMuteParser.ActionKind.MUTE_TOGGLE, VoipCallMuteParser.classifyAction("Mudo"))
+        assertEquals(VoipCallMuteParser.ActionKind.MUTE_TOGGLE, VoipCallMuteParser.classifyAction("Mic"))
+        assertEquals(VoipCallMuteParser.ActionKind.UNDEAFEN, VoipCallMuteParser.classifyAction("Desensurdecer"))
+        assertEquals(VoipCallMuteParser.ActionKind.UNDEAFEN, VoipCallMuteParser.classifyAction("Undeafen"))
+        assertEquals(VoipCallMuteParser.ActionKind.DEAFEN, VoipCallMuteParser.classifyAction("Ensurdecer"))
+        assertEquals(VoipCallMuteParser.ActionKind.DEAFEN, VoipCallMuteParser.classifyAction("Deafen"))
+        assertEquals(VoipCallMuteParser.ActionKind.HAND, VoipCallMuteParser.classifyAction("Levantar a mão"))
+        assertEquals(VoipCallMuteParser.ActionKind.SPEAKER, VoipCallMuteParser.classifyAction("Viva-voz"))
+        assertEquals(VoipCallMuteParser.ActionKind.ANSWER, VoipCallMuteParser.classifyAction("Atender"))
+        assertEquals(VoipCallMuteParser.ActionKind.HANGUP, VoipCallMuteParser.classifyAction("Desconectar"))
+        assertEquals(VoipCallMuteParser.ActionKind.OTHER, VoipCallMuteParser.classifyAction("Responder"))
+        assertEquals(VoipCallMuteParser.ActionKind.OTHER, VoipCallMuteParser.classifyAction("   "))
+
+        // 1. Teams active meeting (PT-BR, live mic + hand + speaker)
+        val teamsLive = VoipCallMuteParser.parse(
+            VoipCallMuteParser.RawNotification(
+                packageName = "com.microsoft.teams",
+                key = "k_teams",
+                title = "Daily Standup",
+                text = "Reunião em andamento",
+                isOngoing = true,
+                isCallCategory = true,
+                actions = listOf(
+                    VoipCallMuteParser.RawAction(0, "Ativar mudo"),
+                    VoipCallMuteParser.RawAction(1, "Levantar a mão"),
+                    VoipCallMuteParser.RawAction(2, "Viva-voz"),
+                    VoipCallMuteParser.RawAction(3, "Encerrar"),
+                ),
+            )
+        )!!
+        assertEquals(VoipCallMuteParser.VoipApp.TEAMS, teamsLive.app)
+        assertEquals(VoipCallMuteParser.MuteState.UNMUTED, teamsLive.muteState)
+        assertFalse(teamsLive.isDeafened)
+        assertEquals(0, teamsLive.muteActionIndex)
+        assertEquals(1, teamsLive.secondaryActionIndex)
+        assertEquals(VoipCallMuteParser.ActionKind.HAND, teamsLive.secondaryActionKind)
+        assertEquals(2, teamsLive.speakerActionIndex)
+        val projLive = VoipCallMuteParser.buildWatchMediaProjection(teamsLive, VoipCallMuteParser.resolveEffectiveMuted(teamsLive, null, false))
+        assertTrue(projLive.isPlaying)
+        assertEquals("MIC ATIVO", projLive.title)
+        assertEquals("Teams · Mutar", projLive.artist)
+
+        // 2. Discord active voice channel (PT-BR, muted + deafened)
+        val discordDeaf = VoipCallMuteParser.parse(
+            VoipCallMuteParser.RawNotification(
+                packageName = "com.discord",
+                key = "k_disc",
+                title = "Conectado à voz",
+                text = "Sala Geral",
+                isOngoing = true,
+                isCallCategory = false,
+                actions = listOf(
+                    VoipCallMuteParser.RawAction(0, "Ativar som"),
+                    VoipCallMuteParser.RawAction(1, "Desensurdecer"),
+                    VoipCallMuteParser.RawAction(2, "Desconectar"),
+                ),
+            )
+        )!!
+        assertEquals(VoipCallMuteParser.VoipApp.DISCORD, discordDeaf.app)
+        assertEquals(VoipCallMuteParser.MuteState.MUTED, discordDeaf.muteState)
+        assertTrue(discordDeaf.isDeafened)
+        assertEquals(0, discordDeaf.muteActionIndex)
+        assertEquals(1, discordDeaf.secondaryActionIndex)
+        assertEquals(VoipCallMuteParser.ActionKind.UNDEAFEN, discordDeaf.secondaryActionKind)
+        val projDeaf = VoipCallMuteParser.buildWatchMediaProjection(discordDeaf, true)
+        assertFalse(projDeaf.isPlaying)
+        assertEquals("ENSURDECIDO", projDeaf.title)
+        assertEquals("Discord · Ouvir", projDeaf.artist)
+
+        // 3. Muted (not deafened) projection + optimistic/system fallback when MuteState is UNKNOWN
+        val teamsMuted = teamsLive.copy(muteState = VoipCallMuteParser.MuteState.MUTED)
+        val projMuted = VoipCallMuteParser.buildWatchMediaProjection(teamsMuted, true)
+        assertFalse(projMuted.isPlaying)
+        assertEquals("MIC MUTADO", projMuted.title)
+        assertEquals("Teams · Falar", projMuted.artist)
+
+        val unknownStateCall = VoipCallMuteParser.parse(
+            VoipCallMuteParser.RawNotification(
+                packageName = "com.microsoft.teams",
+                key = "k_unk",
+                title = "",
+                text = "Chamada em andamento",
+                isOngoing = true,
+                isCallCategory = false,
+                actions = listOf(VoipCallMuteParser.RawAction(0, "Mudo")),
+            )
+        )!!
+        assertEquals(VoipCallMuteParser.MuteState.UNKNOWN, unknownStateCall.muteState)
+        assertEquals("Chamada em andamento", unknownStateCall.callLabel)
+        assertTrue(VoipCallMuteParser.resolveEffectiveMuted(unknownStateCall, optimisticMuted = true, systemMicMuted = false))
+        assertFalse(VoipCallMuteParser.resolveEffectiveMuted(unknownStateCall, optimisticMuted = false, systemMicMuted = true))
+        assertTrue(VoipCallMuteParser.resolveEffectiveMuted(unknownStateCall, optimisticMuted = null, systemMicMuted = true))
+
+        // Body text infers muted when action is ambiguous ("Microfone silenciado")
+        val bodyMuted = VoipCallMuteParser.parse(
+            VoipCallMuteParser.RawNotification(
+                packageName = "com.discord",
+                key = "k_body",
+                title = "Voice Connected",
+                text = "You are muted",
+                isOngoing = true,
+                isCallCategory = false,
+                isAudioInCommunication = true,
+            )
+        )!!
+        assertEquals(VoipCallMuteParser.MuteState.MUTED, bodyMuted.muteState)
+
+        // 4. Rejects non-supported app, group summary, normal chat message, and incoming ringing call
+        assertNull(VoipCallMuteParser.parse(VoipCallMuteParser.RawNotification("com.whatsapp", "k", "Call", "Em chamada", true, true)))
+        assertNull(VoipCallMuteParser.parse(VoipCallMuteParser.RawNotification("com.microsoft.teams", "k", "Calls", "", true, true, isGroupSummary = true)))
+        assertNull(VoipCallMuteParser.parse(VoipCallMuteParser.RawNotification("com.microsoft.teams", "k", "João", "Oi, tudo bem?", false, false)))
+        assertNull(
+            VoipCallMuteParser.parse(
+                VoipCallMuteParser.RawNotification(
+                    packageName = "com.microsoft.teams",
+                    key = "k_ring",
+                    title = "Maria ligando...",
+                    text = "Chamada recebida",
+                    isOngoing = true,
+                    isCallCategory = true,
+                    actions = listOf(VoipCallMuteParser.RawAction(0, "Atender"), VoipCallMuteParser.RawAction(1, "Recusar")),
+                )
+            )
+        )
     }
 }

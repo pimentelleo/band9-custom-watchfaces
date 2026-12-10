@@ -69,6 +69,10 @@ class AppPrefs(context: Context) {
         get() = sp.getBoolean("feat_music", true)
         set(v) = sp.edit().putBoolean("feat_music", v).apply()
 
+    var callMuteEnabled: Boolean
+        get() = sp.getBoolean("feat_call_mute", true)
+        set(v) = sp.edit().putBoolean("feat_call_mute", v).apply()
+
     var allowedPackages: Set<String>
         get() = sp.getStringSet("allowed_pkgs", emptySet())?.toSet() ?: emptySet()
         set(v) = sp.edit().putStringSet("allowed_pkgs", v).apply()
