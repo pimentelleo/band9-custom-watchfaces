@@ -157,6 +157,16 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
         private set
     var activeVoipCall: VoipCallMuteParser.ActiveCall? = null
         private set
+    private var notifVoipCall: VoipCallMuteParser.ActiveCall? = null
+    private var currentAudioMode: Int = android.media.AudioManager.MODE_NORMAL
+    private var audioModeMonitorRegistered: Boolean = false
+    private val audioModeListener = android.media.AudioManager.OnModeChangedListener { mode ->
+        currentAudioMode = mode
+        if (prefs.callMuteEnabled && VoipCallMuteParser.isVoiceCallAudioMode(mode)) {
+            Band9NotificationListener.instance?.rescanActiveVoipCalls()
+        }
+        reconcileActiveVoipCall(forcePush = false)
+    }
     private var optimisticVoipMuted: Boolean? = null
     private var lastVoipControlMs: Long = 0L
     private var lastLoggedVoipSig: String = ""
@@ -270,8 +280,9 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
                     notifyUiState()
                 }
                 android.media.AudioManager.ACTION_MICROPHONE_MUTE_CHANGED -> {
-                    if (activeVoipCall != null && prefs.callMuteEnabled && bleClient.isAuthenticated) {
-                        emitActiveVoipCallToWatch(force = false)
+                    if (prefs.callMuteEnabled && bleClient.isAuthenticated) {
+                        optimisticVoipMuted = null
+                        reconcileActiveVoipCall(forcePush = true)
                     }
                 }
             }
@@ -458,6 +469,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
         mediaBridge.stop()
         callMonitor.stop()
         calendarSyncManager.stop()
+        stopAudioModeMonitor()
     }
 
     override fun onBind(intent: Intent?): IBinder = binder
@@ -469,6 +481,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
         mediaBridge.stop()
         callMonitor.stop()
         calendarSyncManager.stop()
+        stopAudioModeMonitor()
         stopDndObserver()
         if (receiversRegistered) {
             try {
@@ -511,9 +524,43 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
         mediaBridge.stop()
         callMonitor.stop()
         calendarSyncManager.stop()
+        stopAudioModeMonitor()
         stopDndObserver()
         bleClient.disconnect()
         stopForeground(STOP_FOREGROUND_REMOVE)
+    }
+
+    private fun startAudioModeMonitor() {
+        val am = getSystemService(android.media.AudioManager::class.java) ?: return
+        currentAudioMode = try {
+            am.mode
+        } catch (_: Exception) {
+            android.media.AudioManager.MODE_NORMAL
+        }
+        if (!audioModeMonitorRegistered) {
+            try {
+                am.addOnModeChangedListener(mainExecutor, audioModeListener)
+                audioModeMonitorRegistered = true
+            } catch (e: Exception) {
+                onLog("Aviso AudioManager.OnModeChangedListener: ${e.message}")
+            }
+        }
+        reconcileActiveVoipCall(forcePush = false)
+    }
+
+    private fun stopAudioModeMonitor() {
+        if (audioModeMonitorRegistered) {
+            try {
+                getSystemService(android.media.AudioManager::class.java)?.removeOnModeChangedListener(audioModeListener)
+            } catch (_: Exception) {
+            }
+            audioModeMonitorRegistered = false
+        }
+        currentAudioMode = android.media.AudioManager.MODE_NORMAL
+        notifVoipCall = null
+        activeVoipCall = null
+        optimisticVoipMuted = null
+        lastLoggedVoipSig = ""
     }
 
     fun onNotificationListenerConnected() {
@@ -532,38 +579,109 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
 
     fun onVoipCallStateChanged(call: VoipCallMuteParser.ActiveCall?) {
         mainHandler.post {
-            if (call == null || !prefs.callMuteEnabled) {
-                val prev = activeVoipCall
-                activeVoipCall = null
+            notifVoipCall = call
+            if (call != null && call.muteState != VoipCallMuteParser.MuteState.UNKNOWN) {
                 optimisticVoipMuted = null
-                lastLoggedVoipSig = ""
-                if (prev != null) {
-                    onLog("Chamada ${prev.app.displayName} encerrada — controles de mídia restaurados.")
-                    if (bleClient.isAuthenticated) {
-                        if (prefs.musicEnabled) {
-                            mediaBridge.emitCurrent(force = true)
-                        } else {
-                            val idle = MediaBridge.MediaSnapshot(XiaomiProto.MEDIA_STATE_NONE, 0, "", "", "", 0, 0)
-                            lastMedia = idle
-                            bleClient.syncMediaInfo(idle)
-                        }
-                    }
-                    notifyUiState()
-                }
-                return@post
             }
+            reconcileActiveVoipCall(forcePush = true)
+        }
+    }
 
-            if (call.muteState != VoipCallMuteParser.MuteState.UNKNOWN) {
-                optimisticVoipMuted = null
+    private fun reconcileActiveVoipCall(forcePush: Boolean) {
+        val am = getSystemService(android.media.AudioManager::class.java)
+        if (am != null && audioModeMonitorRegistered) {
+            currentAudioMode = try { am.mode } catch (_: Exception) { currentAudioMode }
+        }
+        val sysMuted = am?.isMicrophoneMute == true
+        val resolved = if (!prefs.callMuteEnabled) {
+            null
+        } else {
+            VoipCallMuteParser.resolveActiveCall(
+                notificationCall = notifVoipCall,
+                audioMode = currentAudioMode,
+                systemMicMuted = sysMuted,
+            )
+        }
+
+        if (resolved == null) {
+            val prev = activeVoipCall
+            activeVoipCall = null
+            optimisticVoipMuted = null
+            lastLoggedVoipSig = ""
+            if (prev != null) {
+                onLog("Chamada ${prev.app.displayName} encerrada — controles de mídia restaurados.")
+                if (bleClient.isAuthenticated) {
+                    if (prefs.musicEnabled) {
+                        mediaBridge.emitCurrent(force = true)
+                    } else {
+                        val idle = MediaBridge.MediaSnapshot(XiaomiProto.MEDIA_STATE_NONE, 0, "", "", "", 0, 0)
+                        lastMedia = idle
+                        bleClient.syncMediaInfo(idle)
+                    }
+                }
+                notifyUiState()
             }
-            activeVoipCall = call
-            val sig = "${call.app.name}|${call.actionTitles.joinToString(",")}"
-            if (sig != lastLoggedVoipSig) {
-                lastLoggedVoipSig = sig
-                val actionsDesc = if (call.actionTitles.isEmpty()) "nenhuma (usando AudioManager)" else call.actionTitles.joinToString(", ")
-                onLog("Chamada ${call.app.displayName} ativa · ações: [$actionsDesc]")
+            return
+        }
+
+        activeVoipCall = resolved
+        val modeName = VoipCallMuteParser.audioModeName(currentAudioMode)
+        val sig = "${resolved.app.name}|$modeName|${resolved.actionTitles.joinToString(",")}"
+        if (sig != lastLoggedVoipSig) {
+            lastLoggedVoipSig = sig
+            val srcDesc = if (resolved.actionTitles.isEmpty()) {
+                "via AudioManager ($modeName)"
+            } else {
+                "ações: [${resolved.actionTitles.joinToString(", ")}] · áudio=$modeName"
             }
-            emitActiveVoipCallToWatch(force = true)
+            onLog("Chamada ${resolved.app.displayName} ativa ($srcDesc)")
+        }
+        emitActiveVoipCallToWatch(force = forcePush)
+    }
+
+    /**
+     * Real-device diagnostic test for Android 16 microphone mute + VoIP audio mode detection.
+     * - During an active call: executes the exact watch Play/Pause toggle path.
+     * - Outside a call: toggles `AudioManager.isMicrophoneMute` briefly and restores it, verifying
+     *   whether Android 16 accepts programmatic mic mute from this foreground service.
+     */
+    fun testMicrophoneMuteCapability(): String {
+        val am = getSystemService(android.media.AudioManager::class.java)
+            ?: return "AudioManager indisponível neste aparelho."
+        val mode = try { am.mode } catch (_: Exception) { android.media.AudioManager.MODE_NORMAL }
+        currentAudioMode = mode
+        val modeName = VoipCallMuteParser.audioModeName(mode)
+        val notifCall = Band9NotificationListener.instance?.rescanActiveVoipCalls()
+        if (notifCall != null) notifVoipCall = notifCall
+
+        val resolved = VoipCallMuteParser.resolveActiveCall(notifCall ?: notifVoipCall, mode, am.isMicrophoneMute)
+        if (resolved != null) {
+            activeVoipCall = resolved
+            lastVoipControlMs = 0L // allow immediate manual test
+            handleVoipMediaControl(resolved, XiaomiProto.MEDIA_CMD_PAUSE, null)
+            val method = if (resolved.muteActionIndex != null) "ação da notificação" else "AudioManager"
+            return "Chamada ${resolved.app.displayName} (áudio=$modeName): mute alternado via $method ✓"
+        }
+
+        val before = am.isMicrophoneMute
+        return try {
+            @Suppress("DEPRECATION")
+            am.isMicrophoneMute = !before
+            val toggled = am.isMicrophoneMute
+            @Suppress("DEPRECATION")
+            am.isMicrophoneMute = before
+            val ok = (toggled != before)
+            val msg = if (ok) {
+                "Teste Mic OK ✓ (áudio=$modeName · Android aceitou setMicrophoneMute)"
+            } else {
+                "Android bloqueou setMicrophoneMute fora de chamada (áudio=$modeName) — teste novamente dentro de uma ligação Teams/Discord."
+            }
+            onLog(msg)
+            msg
+        } catch (e: Exception) {
+            val msg = "Erro ao testar microfone (áudio=$modeName): ${e.message}"
+            onLog(msg)
+            msg
         }
     }
 
@@ -698,6 +816,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
             if (prefs.musicEnabled) mediaBridge.start() else mediaBridge.stop()
             if (prefs.callsEnabled) callMonitor.start() else callMonitor.stop()
             if (prefs.calendarEnabled) calendarSyncManager.start() else calendarSyncManager.stop()
+            if (prefs.callMuteEnabled) startAudioModeMonitor() else stopAudioModeMonitor()
         }
         CalendarSyncManager.rescheduleDailySlots(this, prefs)
     }
@@ -889,6 +1008,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
             if (prefs.musicEnabled) mediaBridge.start()
             if (prefs.callsEnabled) callMonitor.start()
             if (prefs.calendarEnabled) calendarSyncManager.start()
+            if (prefs.callMuteEnabled) startAudioModeMonitor()
             if (prefs.dndSyncEnabled) startDndObserverIfNeeded()
             // Single clean post-auth sync burst (event-driven, zero polling!)
             bleClient.syncTime()
@@ -920,10 +1040,8 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
             mediaBridge.stop()
             callMonitor.stop()
             calendarSyncManager.stop()
+            stopAudioModeMonitor()
             stopDndObserver()
-            activeVoipCall = null
-            optimisticVoipMuted = null
-            lastLoggedVoipSig = ""
             if (state == Band9BleClient.State.DISCONNECTED && detail.contains("Auth Key", ignoreCase = true)) {
                 prefs.wantConnected = false
             }
@@ -1083,11 +1201,20 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
         }
     }
 
+    private fun resolveLiveVoipCallNow(): VoipCallMuteParser.ActiveCall? {
+        val am = getSystemService(android.media.AudioManager::class.java)
+        val liveMode = try { am?.mode ?: currentAudioMode } catch (_: Exception) { currentAudioMode }
+        currentAudioMode = liveMode
+        val notif = notifVoipCall ?: Band9NotificationListener.instance?.rescanActiveVoipCalls()
+        if (notif != null) notifVoipCall = notif
+        val resolved = VoipCallMuteParser.resolveActiveCall(notif, liveMode, am?.isMicrophoneMute == true)
+        activeVoipCall = resolved
+        return resolved
+    }
+
     override fun onWatchMediaInfoRequested() {
         if (prefs.callMuteEnabled) {
-            val call = activeVoipCall ?: Band9NotificationListener.instance?.rescanActiveVoipCalls()
-            if (call != null) {
-                activeVoipCall = call
+            if (resolveLiveVoipCallNow() != null) {
                 emitActiveVoipCallToWatch(force = true)
                 return
             }
@@ -1097,9 +1224,8 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
 
     override fun onWatchMediaControl(command: Int, volume: Int?) {
         if (prefs.callMuteEnabled) {
-            val call = activeVoipCall ?: Band9NotificationListener.instance?.rescanActiveVoipCalls()
+            val call = resolveLiveVoipCallNow()
             if (call != null) {
-                activeVoipCall = call
                 handleVoipMediaControl(call, command, volume)
                 return
             }

@@ -298,10 +298,12 @@ class Band9NotificationListener : NotificationListenerService() {
             VoipCallMuteParser.RawAction(idx, act.title?.toString().orEmpty())
         }.orEmpty()
         val inComm = try {
-            getSystemService(AudioManager::class.java)?.mode == AudioManager.MODE_IN_COMMUNICATION
+            val mode = getSystemService(AudioManager::class.java)?.mode ?: AudioManager.MODE_NORMAL
+            VoipCallMuteParser.isVoiceCallAudioMode(mode)
         } catch (_: Exception) {
             false
         }
+        val hasCallStyleHangUp = extras?.containsKey("android.hangUpIntent") == true
         return VoipCallMuteParser.RawNotification(
             packageName = sbn.packageName.orEmpty(),
             key = sbn.key.orEmpty(),
@@ -312,6 +314,7 @@ class Band9NotificationListener : NotificationListenerService() {
             isGroupSummary = (flags and Notification.FLAG_GROUP_SUMMARY) != 0,
             actions = actions,
             isAudioInCommunication = inComm,
+            hasCallStyleHangUp = hasCallStyleHangUp,
         )
     }
 

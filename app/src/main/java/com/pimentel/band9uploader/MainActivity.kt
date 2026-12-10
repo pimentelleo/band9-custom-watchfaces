@@ -99,6 +99,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
     private lateinit var btnTestNotif: MaterialButton
     private lateinit var swEnableMusic: MaterialSwitch
     private lateinit var swEnableCallMute: MaterialSwitch
+    private lateinit var btnTestCallMute: MaterialButton
     private lateinit var swEnableCalls: MaterialSwitch
     private lateinit var swEnableMapsNav: MaterialSwitch
     private lateinit var boxMapsNavOptions: View
@@ -369,6 +370,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         btnTestNotif = findViewById(R.id.btnTestNotif)
         swEnableMusic = findViewById(R.id.swEnableMusic)
         swEnableCallMute = findViewById(R.id.swEnableCallMute)
+        btnTestCallMute = findViewById(R.id.btnTestCallMute)
         swEnableCalls = findViewById(R.id.swEnableCalls)
         swEnableMapsNav = findViewById(R.id.swEnableMapsNav)
         boxMapsNavOptions = findViewById(R.id.boxMapsNavOptions)
@@ -537,13 +539,20 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         }
         swEnableCallMute.setOnCheckedChangeListener { _, checked ->
             prefs.callMuteEnabled = checked
-            if (checked && !Band9NotificationListener.isEnabled(this)) {
-                toast("Libere 'Acesso às notificações' na aba Config para mutar Teams/Discord pela pulseira.")
-            } else if (!checked) {
-                service?.onVoipCallStateChanged(null)
-            } else {
+            service?.refreshPermissionsDependentBridges()
+            if (checked) {
                 Band9NotificationListener.instance?.rescanActiveVoipCalls()
+            } else {
+                service?.onVoipCallStateChanged(null)
             }
+        }
+        btnTestCallMute.setOnClickListener {
+            val svc = service
+            if (svc == null) {
+                toast("Serviço ainda inicializando...")
+                return@setOnClickListener
+            }
+            toast(svc.testMicrophoneMuteCapability())
         }
         swEnableMapsNav.setOnCheckedChangeListener { _, checked ->
             prefs.mapsNavigationEnabled = checked

@@ -15,9 +15,20 @@ object VoipCallMuteParser {
     const val PKG_TEAMS = "com.microsoft.teams"
     const val PKG_DISCORD = "com.discord"
 
+    // Standard android.media.AudioManager mode constants (mirrored here for pure-JVM testability)
+    const val AUDIO_MODE_NORMAL = 0
+    const val AUDIO_MODE_RINGTONE = 1
+    const val AUDIO_MODE_IN_CALL = 2
+    const val AUDIO_MODE_IN_COMMUNICATION = 3
+    const val AUDIO_MODE_CALL_SCREENING = 4
+    const val AUDIO_MODE_CALL_REDIRECT = 5
+    const val AUDIO_MODE_COMMUNICATION_REDIRECT = 6
+
     enum class VoipApp(val displayName: String) {
         TEAMS("Teams"),
         DISCORD("Discord"),
+        GENERIC_VOIP("Chamada VoIP"),
+        CELLULAR("Ligação"),
     }
 
     enum class ActionKind {
@@ -54,6 +65,7 @@ object VoipCallMuteParser {
         val isGroupSummary: Boolean = false,
         val actions: List<RawAction> = emptyList(),
         val isAudioInCommunication: Boolean = false,
+        val hasCallStyleHangUp: Boolean = false,
     )
 
     data class ActiveCall(
@@ -154,9 +166,9 @@ object VoipCallMuteParser {
             }
         }
 
-        val hasActiveCallAction = muteIdx != null || deafenIdx != null || hasHangup
+        val hasActiveCallAction = muteIdx != null || deafenIdx != null || hasHangup || input.hasCallStyleHangUp
         // Incoming ringing call (has Answer/Accept button and no Mute/Deafen yet) -> ignore until answered
-        if (hasAnswer && muteIdx == null && deafenIdx == null) return null
+        if (hasAnswer && muteIdx == null && deafenIdx == null && !input.hasCallStyleHangUp) return null
 
         val combinedText = normalizeAscii("${input.title} ${input.text}")
         val looksLikeActiveCall = when {
@@ -204,6 +216,63 @@ object VoipCallMuteParser {
             speakerActionIndex = speakerIdx,
             actionTitles = input.actions.map { it.title.trim() }.filter { it.isNotEmpty() },
         )
+    }
+
+    fun isVoiceCallAudioMode(audioMode: Int): Boolean =
+        audioMode == AUDIO_MODE_IN_COMMUNICATION ||
+            audioMode == AUDIO_MODE_IN_CALL ||
+            audioMode == AUDIO_MODE_COMMUNICATION_REDIRECT ||
+            audioMode == AUDIO_MODE_CALL_REDIRECT
+
+    fun audioModeName(audioMode: Int): String = when (audioMode) {
+        AUDIO_MODE_NORMAL -> "NORMAL"
+        AUDIO_MODE_RINGTONE -> "RINGTONE"
+        AUDIO_MODE_IN_CALL -> "IN_CALL"
+        AUDIO_MODE_IN_COMMUNICATION -> "IN_COMMUNICATION"
+        AUDIO_MODE_CALL_SCREENING -> "CALL_SCREENING"
+        AUDIO_MODE_CALL_REDIRECT -> "CALL_REDIRECT"
+        AUDIO_MODE_COMMUNICATION_REDIRECT -> "COMMUNICATION_REDIRECT"
+        else -> "MODE($audioMode)"
+    }
+
+    /**
+     * Synthesizes an [ActiveCall] directly from Android's system [AudioManager] mode when a VoIP
+     * or phone call is active even without a recognized notification (e.g. Teams CallStyle or any
+     * VoIP app like Meet/WhatsApp/Zoom).
+     */
+    fun buildSystemAudioCall(audioMode: Int, systemMicMuted: Boolean): ActiveCall? {
+        if (!isVoiceCallAudioMode(audioMode)) return null
+        val app = if (audioMode == AUDIO_MODE_IN_CALL || audioMode == AUDIO_MODE_CALL_REDIRECT) {
+            VoipApp.CELLULAR
+        } else {
+            VoipApp.GENERIC_VOIP
+        }
+        return ActiveCall(
+            app = app,
+            packageName = "",
+            notificationKey = "",
+            callLabel = app.displayName,
+            muteState = if (systemMicMuted) MuteState.MUTED else MuteState.UNMUTED,
+            isDeafened = false,
+            muteActionIndex = null,
+            secondaryActionIndex = null,
+            secondaryActionKind = null,
+            speakerActionIndex = null,
+            actionTitles = emptyList(),
+        )
+    }
+
+    /**
+     * Unified arbitration between notification-enriched calls (Teams/Discord) and native Android
+     * AudioManager VoIP call detection (`MODE_IN_COMMUNICATION` / `MODE_IN_CALL`).
+     */
+    fun resolveActiveCall(
+        notificationCall: ActiveCall?,
+        audioMode: Int,
+        systemMicMuted: Boolean,
+    ): ActiveCall? {
+        if (notificationCall != null) return notificationCall
+        return buildSystemAudioCall(audioMode, systemMicMuted)
     }
 
     /**

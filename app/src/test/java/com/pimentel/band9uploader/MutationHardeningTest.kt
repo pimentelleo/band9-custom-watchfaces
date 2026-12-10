@@ -763,5 +763,51 @@ class MutationHardeningTest {
                 )
             )
         )
+
+        // 5. Teams Android CallStyle ongoing notification (empty actions[] but hasCallStyleHangUp=true)
+        val callStyleTeams = VoipCallMuteParser.parse(
+            VoipCallMuteParser.RawNotification(
+                packageName = "com.microsoft.teams",
+                key = "k_cs",
+                title = "Reunião semanal",
+                text = "00:12",
+                isOngoing = true,
+                isCallCategory = true,
+                actions = emptyList(),
+                hasCallStyleHangUp = true,
+            )
+        )!!
+        assertEquals(VoipCallMuteParser.VoipApp.TEAMS, callStyleTeams.app)
+        assertNull(callStyleTeams.muteActionIndex)
+
+        // 6. Native Android AudioManager VoIP & Cellular mode detection (works without any notification!)
+        assertFalse(VoipCallMuteParser.isVoiceCallAudioMode(VoipCallMuteParser.AUDIO_MODE_NORMAL))
+        assertFalse(VoipCallMuteParser.isVoiceCallAudioMode(VoipCallMuteParser.AUDIO_MODE_RINGTONE))
+        assertFalse(VoipCallMuteParser.isVoiceCallAudioMode(VoipCallMuteParser.AUDIO_MODE_CALL_SCREENING))
+        assertTrue(VoipCallMuteParser.isVoiceCallAudioMode(VoipCallMuteParser.AUDIO_MODE_IN_COMMUNICATION))
+        assertTrue(VoipCallMuteParser.isVoiceCallAudioMode(VoipCallMuteParser.AUDIO_MODE_IN_CALL))
+        assertTrue(VoipCallMuteParser.isVoiceCallAudioMode(VoipCallMuteParser.AUDIO_MODE_COMMUNICATION_REDIRECT))
+        assertTrue(VoipCallMuteParser.isVoiceCallAudioMode(VoipCallMuteParser.AUDIO_MODE_CALL_REDIRECT))
+        assertEquals("IN_COMMUNICATION", VoipCallMuteParser.audioModeName(VoipCallMuteParser.AUDIO_MODE_IN_COMMUNICATION))
+        assertEquals("IN_CALL", VoipCallMuteParser.audioModeName(VoipCallMuteParser.AUDIO_MODE_IN_CALL))
+        assertEquals("NORMAL", VoipCallMuteParser.audioModeName(VoipCallMuteParser.AUDIO_MODE_NORMAL))
+        assertEquals("MODE(99)", VoipCallMuteParser.audioModeName(99))
+
+        assertNull(VoipCallMuteParser.buildSystemAudioCall(VoipCallMuteParser.AUDIO_MODE_NORMAL, false))
+        val voipFallback = VoipCallMuteParser.resolveActiveCall(null, VoipCallMuteParser.AUDIO_MODE_IN_COMMUNICATION, systemMicMuted = true)!!
+        assertEquals(VoipCallMuteParser.VoipApp.GENERIC_VOIP, voipFallback.app)
+        assertEquals(VoipCallMuteParser.MuteState.MUTED, voipFallback.muteState)
+        assertEquals("MIC MUTADO", VoipCallMuteParser.buildWatchMediaProjection(voipFallback, true).title)
+
+        val cellularFallback = VoipCallMuteParser.resolveActiveCall(null, VoipCallMuteParser.AUDIO_MODE_IN_CALL, systemMicMuted = false)!!
+        assertEquals(VoipCallMuteParser.VoipApp.CELLULAR, cellularFallback.app)
+        assertEquals(VoipCallMuteParser.MuteState.UNMUTED, cellularFallback.muteState)
+
+        // Notification-enriched Teams/Discord call takes precedence over generic AudioManager fallback
+        assertEquals(
+            teamsLive,
+            VoipCallMuteParser.resolveActiveCall(teamsLive, VoipCallMuteParser.AUDIO_MODE_IN_COMMUNICATION, systemMicMuted = false),
+        )
+        assertNull(VoipCallMuteParser.resolveActiveCall(null, VoipCallMuteParser.AUDIO_MODE_NORMAL, systemMicMuted = false))
     }
 }

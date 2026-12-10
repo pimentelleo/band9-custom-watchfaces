@@ -595,17 +595,33 @@
                             android:id="@+id/swEnableCallMute"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="Mutar Teams / Discord pelos controles de mídia"
+                            android:text="Mutar chamadas VoIP (Teams / Discord / áudio)"
                             android:textColor="@color/text_primary" />
 
-                        <TextView
+                        <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginBottom="4dp"
-                            android:lineSpacingExtra="2dp"
-                            android:text="Em chamada ativa no celular: ▶/❚❚ muta microfone, ⏭ ensurdece/mão, ⏮ viva-voz e +/- ajusta volume da chamada."
-                            android:textColor="@color/text_secondary"
-                            android:textSize="11.5sp" />
+                            android:layout_marginBottom="6dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:lineSpacingExtra="2dp"
+                                android:text="Detecta automaticamente ligações VoIP via AudioManager + notificações: ▶/❚❚ muta mic, ⏭ ensurdece/mão, ⏮ viva-voz, +/- volume."
+                                android:textColor="@color/text_secondary"
+                                android:textSize="11.5sp" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnTestCallMute"
+                                style="@style/Widget.Band9.Button.Outlined"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="8dp"
+                                android:text="Testar Mic" />
+                        </LinearLayout>
 
                         <com.google.android.material.materialswitch.MaterialSwitch
                             android:id="@+id/swEnableCalls"
