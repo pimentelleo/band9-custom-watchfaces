@@ -11,15 +11,16 @@ import (
 )
 
 const (
-	AppVersion    = "2.14.2"
+	AppVersion    = "2.15.0"
 	DefaultPort   = 8942
 	DiscoveryPort = 8943
 )
 
 type Config struct {
-	Port       int    `json:"port"`
-	Pin        string `json:"pin"`
-	TeamsToken string `json:"teams_token,omitempty"`
+	Port                   int    `json:"port"`
+	Pin                    string `json:"pin"`
+	TeamsToken             string `json:"teams_token,omitempty"`
+	DesktopShortcutCreated bool   `json:"desktop_shortcut_created,omitempty"`
 }
 
 type ConfigStore struct {
@@ -90,6 +91,16 @@ func (cs *ConfigStore) RegeneratePin() string {
 	cs.cfg.Pin = generatePin()
 	_ = cs.saveLocked()
 	return cs.cfg.Pin
+}
+
+func (cs *ConfigStore) MarkDesktopShortcutCreated() {
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	if cs.cfg.DesktopShortcutCreated {
+		return
+	}
+	cs.cfg.DesktopShortcutCreated = true
+	_ = cs.saveLocked()
 }
 
 func (cs *ConfigStore) saveLocked() error {

@@ -3,9 +3,36 @@
 package main
 
 import (
+	"bytes"
+	"os"
 	"path/filepath"
 	"testing"
 )
+
+func TestCreateWindowsShortcutViaCOM(t *testing.T) {
+	dir := t.TempDir()
+	fakeExe := filepath.Join(dir, "band9-pc-bridge.exe")
+	if err := os.WriteFile(fakeExe, []byte("MZ"), 0o755); err != nil {
+		t.Fatalf("write fake exe: %v", err)
+	}
+	icoPath := filepath.Join(dir, "band9-pc-bridge.ico")
+	if err := WriteAppIconICO(icoPath); err != nil {
+		t.Fatalf("WriteAppIconICO: %v", err)
+	}
+	lnkPath := filepath.Join(dir, "Band 9 PC Bridge.lnk")
+	if err := CreateWindowsShortcut(lnkPath, fakeExe, dir, icoPath, "Band 9 PC Bridge test"); err != nil {
+		t.Fatalf("CreateWindowsShortcut failed: %v", err)
+	}
+	raw, err := os.ReadFile(lnkPath)
+	if err != nil {
+		t.Fatalf("read shortcut: %v", err)
+	}
+	// Standard MS-SHLLINK header: HeaderSize=0x4C + CLSID_ShellLink {00021401-0000-0000-C000-000000000046}
+	lnkMagic := []byte{0x4C, 0x00, 0x00, 0x00, 0x01, 0x14, 0x02, 0x00}
+	if !bytes.HasPrefix(raw, lnkMagic) {
+		t.Fatalf("created .lnk missing MS-SHLLINK magic header, got %x", raw[:min(16, len(raw))])
+	}
+}
 
 func TestIsSafeCleanupPath(t *testing.T) {
 	allowed := []string{

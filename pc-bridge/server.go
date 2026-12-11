@@ -40,6 +40,7 @@ type BridgeServer struct {
 	cfgStore *ConfigStore
 	audio    AudioController
 	teams    *TeamsClient
+	updater  *Updater
 	onUpdate func()
 }
 
@@ -50,6 +51,10 @@ func NewBridgeServer(cfgStore *ConfigStore, audio AudioController, teams *TeamsC
 		teams:    teams,
 		onUpdate: onUpdate,
 	}
+}
+
+func (s *BridgeServer) SetUpdater(u *Updater) {
+	s.updater = u
 }
 
 func (s *BridgeServer) BuildStatus(msg string) StatusResponse {
@@ -98,12 +103,50 @@ func (s *BridgeServer) BuildStatus(msg string) StatusResponse {
 func (s *BridgeServer) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", s.handleDashboard)
+	mux.HandleFunc("/local/update/check", s.handleLocalUpdateCheck)
+	mux.HandleFunc("/local/update/apply", s.handleLocalUpdateApply)
 	mux.HandleFunc("/api/status", s.requireAuth(s.handleStatus))
 	mux.HandleFunc("/api/mic/toggle", s.requireAuth(s.handleMicToggle))
 	mux.HandleFunc("/api/teams/hand", s.requireAuth(s.handleTeamsHand))
 	mux.HandleFunc("/api/volume", s.requireAuth(s.handleVolume))
 	mux.HandleFunc("/api/media", s.requireAuth(s.handleMedia))
 	return mux
+}
+
+func (s *BridgeServer) handleLocalUpdateCheck(w http.ResponseWriter, r *http.Request) {
+	if !isLoopbackRemote(r.RemoteAddr) || r.Header.Get("X-Band9-Local") != "1" {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if s.updater == nil {
+		writeJSON(w, http.StatusOK, UpdateState{Status: "idle", CurrentVersion: AppVersion})
+		return
+	}
+	st, _ := s.updater.CheckNow(true)
+	writeJSON(w, http.StatusOK, st)
+}
+
+func (s *BridgeServer) handleLocalUpdateApply(w http.ResponseWriter, r *http.Request) {
+	if !isLoopbackRemote(r.RemoteAddr) || r.Header.Get("X-Band9-Local") != "1" {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if s.updater == nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "updater indisponível"})
+		return
+	}
+	go func() {
+		_ = s.updater.InstallUpdate()
+	}()
+	writeJSON(w, http.StatusAccepted, map[string]string{"status": "updating"})
 }
 
 func (s *BridgeServer) requireAuth(next http.HandlerFunc) http.HandlerFunc {
@@ -269,6 +312,22 @@ func (s *BridgeServer) handleDashboard(w http.ResponseWriter, r *http.Request) {
 		micColor = "#F43F5E"
 	}
 
+	updateHtml := ""
+	if s.updater != nil {
+		ust := s.updater.State()
+		switch ust.Status {
+		case "available":
+			updateHtml = fmt.Sprintf(
+				`<div class="box" style="border-color:#5CE08C"><div class="lbl" style="color:#5CE08C;font-weight:700">NOVA VERSÃO DISPONÍVEL: v%s</div><div class="row" style="margin-top:8px"><button onclick="fetch('/local/update/apply',{method:'POST',headers:{'X-Band9-Local':'1'}}).then(()=>this.textContent='Baixando e reiniciando...')">Atualizar agora (v%s)</button></div></div>`,
+				html.EscapeString(ust.LatestVersion), html.EscapeString(ust.LatestVersion),
+			)
+		case "downloading", "installing":
+			updateHtml = `<div class="box"><div class="lbl" style="color:#E3BC67">Atualização em andamento (verificando SHA-256)...</div></div>`
+		case "error":
+			updateHtml = fmt.Sprintf(`<div class="box"><div class="lbl" style="color:#F43F5E">Atualização: %s</div></div>`, html.EscapeString(ust.LastError))
+		}
+	}
+
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_, _ = fmt.Fprintf(w, `<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -289,6 +348,7 @@ button:hover{background:#283A2F}
 </style></head><body><div class="card">
 <div class="kicker">BAND 9 COMPANION · WINDOWS BRIDGE v%s</div>
 <h1>%s</h1>
+%s
 <div class="box qr">
 %s
 <div class="lbl">Abra <b>Band 9 Companion → Recursos → Controle do PC → Escanear QR</b><br>Configura IP, PIN e MAC automaticamente (reconecta mesmo se o IP mudar!).</div>
@@ -301,13 +361,14 @@ button:hover{background:#283A2F}
 <button onclick="fetch('/api/mic/toggle?token=%s',{method:'POST'}).then(()=>location.reload())">Alternar Mute Mic</button>
 <button onclick="fetch('/api/media?action=play_pause&token=%s',{method:'POST'})">Play/Pause Mídia PC</button>
 <button onclick="navigator.clipboard.writeText('%s')">Copiar Link</button>
-<button onclick="location.reload()">Atualizar</button>
+<button onclick="fetch('/local/update/check',{method:'POST',headers:{'X-Band9-Local':'1'}}).then(()=>location.reload())">Verificar atualizações</button>
 </div>
 </div></body></html>`,
 		html.EscapeString(AppVersion),
 		micColor,
 		html.EscapeString(AppVersion),
 		html.EscapeString(st.Host),
+		updateHtml,
 		qrSvg,
 		html.EscapeString(primaryMac),
 		html.EscapeString(primaryIP), cfg.Port, html.EscapeString(cfg.Pin),

@@ -17,7 +17,17 @@ func main() {
 	enableTeamsAPI := flag.Bool("teams-api", false, "Opt-in legacy Teams local WebSocket API (disabled by default for 0.00% idle CPU)")
 	noInstall := flag.Bool("no-install", false, "Run directly from current path without installing to LocalAppData")
 	cleanupSrc := flag.String("cleanup-src", "", "Internal: delete previous downloaded installer after handoff")
+	uninstall := flag.Bool("uninstall", false, "Remove Band 9 PC Bridge, shortcuts, autostart, and user data")
+	quiet := flag.Bool("quiet", false, "Suppress confirmation dialogs during --uninstall")
 	flag.Parse()
+
+	if *uninstall {
+		if err := RunUninstall(*quiet); err != nil {
+			fmt.Fprintf(os.Stderr, "uninstall error: %v\n", err)
+			os.Exit(1)
+		}
+		return
+	}
 
 	audio := NewAudioController()
 	if *testAudio {
@@ -52,13 +62,34 @@ func main() {
 	}
 	cfg := cfgStore.Get()
 
+	// Ensure custom icon, Start Menu + Desktop shortcuts, and per-user Windows Installed Apps entry
+	if !*headless && !*noInstall {
+		EnsureUserInstallations(cfgStore, "")
+	}
+
 	teams := NewTeamsClient(cfgStore, NotifyTrayUpdated)
 	if *enableTeamsAPI {
 		teams.Start()
 		defer teams.Stop()
 	}
 
+	updater := NewUpdater(func(_ UpdateState, notifyBalloon bool, title, body string) {
+		if notifyBalloon && title != "" {
+			ShowTrayBalloon(title, body)
+		} else {
+			NotifyTrayUpdated()
+		}
+	})
+
 	bridge := NewBridgeServer(cfgStore, audio, teams, NotifyTrayUpdated)
+	bridge.SetUpdater(updater)
+
+	// One-shot startup check (4s after boot, zero continuous polling) — notifies tray if newer release exists
+	if !*headless {
+		time.AfterFunc(4*time.Second, func() {
+			_, _ = updater.CheckNow(false)
+		})
+	}
 
 	// Retry UDP + TCP bind briefly in case the replaced instance's sockets are still draining
 	var udpConn *net.UDPConn

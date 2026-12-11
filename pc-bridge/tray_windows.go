@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"runtime"
+	"sync"
 	"syscall"
 	"unsafe"
 )
@@ -48,6 +49,7 @@ const (
 	wmApp         = 0x8000
 	wmTrayIcon    = wmApp + 1
 	wmRefreshTray = wmApp + 2
+	wmShowBalloon = wmApp + 3
 	wmLButtonUp   = 0x0202
 	wmRButtonUp   = 0x0205
 
@@ -73,6 +75,8 @@ const (
 	cmdToggleStartup = 1003
 	cmdRegenPin      = 1004
 	cmdQuit          = 1005
+	cmdCheckUpdate   = 1006
+	cmdInstallUpdate = 1007
 )
 
 type wndClassExW struct {
@@ -128,10 +132,13 @@ type iconInfo struct {
 }
 
 var (
-	trayHwnd      uintptr
-	trayBridge    *BridgeServer
-	trayIconLive  uintptr
-	trayIconMuted uintptr
+	trayHwnd            uintptr
+	trayBridge          *BridgeServer
+	trayIconLive        uintptr
+	trayIconMuted       uintptr
+	balloonMu           sync.Mutex
+	pendingBalloonTitle string
+	pendingBalloonBody  string
 )
 
 func createChronoIcon(muted bool) uintptr {
@@ -220,6 +227,17 @@ func NotifyTrayUpdated() {
 	}
 }
 
+func ShowTrayBalloon(title, body string) {
+	if trayHwnd == 0 {
+		return
+	}
+	balloonMu.Lock()
+	pendingBalloonTitle = title
+	pendingBalloonBody = body
+	balloonMu.Unlock()
+	_, _, _ = procPostMessageW.Call(trayHwnd, wmShowBalloon, 0, 0)
+}
+
 func (s *BridgeServer) GetConfig() Config {
 	return s.cfgStore.Get()
 }
@@ -262,6 +280,19 @@ func showContextMenu(hwnd uintptr) {
 	}
 	addItem(startupFlags, cmdToggleStartup, "Iniciar com o Windows")
 	addItem(mfString, cmdRegenPin, "Gerar novo PIN")
+	if trayBridge.updater != nil {
+		ust := trayBridge.updater.State()
+		switch ust.Status {
+		case "available":
+			addItem(mfString, cmdInstallUpdate, fmt.Sprintf("Atualizar agora (v%s) ↑", ust.LatestVersion))
+		case "checking":
+			addItem(mfString|mfGrayed, 0, "Verificando atualizações...")
+		case "downloading", "installing":
+			addItem(mfString|mfGrayed, 0, "Baixando atualização...")
+		default:
+			addItem(mfString, cmdCheckUpdate, "Verificar atualizações")
+		}
+	}
 	addItem(mfSeparator, 0, "")
 	addItem(mfString, cmdQuit, "Sair")
 
@@ -285,6 +316,12 @@ func trayWndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 	case wmRefreshTray:
 		refreshTrayIcon(false, "", "")
 		return 0
+	case wmShowBalloon:
+		balloonMu.Lock()
+		t, b := pendingBalloonTitle, pendingBalloonBody
+		balloonMu.Unlock()
+		refreshTrayIcon(true, t, b)
+		return 0
 	case wmCommand:
 		switch uint32(wParam & 0xFFFF) {
 		case cmdOpenDashboard:
@@ -300,6 +337,18 @@ func trayWndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 		case cmdRegenPin:
 			newPin := trayBridge.cfgStore.RegeneratePin()
 			refreshTrayIcon(true, "Novo PIN gerado", fmt.Sprintf("PIN atualizado: %s", newPin))
+		case cmdCheckUpdate:
+			if trayBridge.updater != nil {
+				go func() {
+					_, _ = trayBridge.updater.CheckNow(true)
+				}()
+			}
+		case cmdInstallUpdate:
+			if trayBridge.updater != nil {
+				go func() {
+					_ = trayBridge.updater.InstallUpdate()
+				}()
+			}
 		case cmdQuit:
 			_, _, _ = procDestroyWindow.Call(hwnd)
 		}
