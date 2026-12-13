@@ -724,4 +724,51 @@ class ProtocolUnitTest {
         val storageBytes = XiaomiProto.buildSimpleQuery(2, 62)
         assertTrue(XiaomiProto.summarizePacketForProbe(storageBytes).startsWith("t=2 s=62 "))
     }
+
+    @Test
+    fun releaseLinksBuildsValidObtainiumAndPcBridgeUrls() {
+        val json = com.pimentel.band9uploader.features.ReleaseLinks.obtainiumAppConfigJson()
+        assertTrue(json.contains("\"id\":\"com.pimentel.band9uploader\""))
+        assertTrue(json.contains("\"url\":\"https://github.com/pimentelleo/band9-custom-watchfaces\""))
+        assertTrue(json.contains("\"author\":\"pimentelleo\""))
+        assertTrue(json.contains("\"name\":\"Band 9 Companion\""))
+
+        val appUri = com.pimentel.band9uploader.features.ReleaseLinks.obtainiumAppUri()
+        assertTrue(appUri.startsWith("obtainium://app/%7B"))
+        assertFalse("Obtainium URI must encode spaces as %20, not +", appUri.contains("+"))
+        assertTrue(appUri.contains("Band%209%20Companion"))
+
+        val redirectUrl = com.pimentel.band9uploader.features.ReleaseLinks.obtainiumRedirectUrl()
+        assertTrue(redirectUrl.startsWith("https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/"))
+        assertTrue(redirectUrl.endsWith(appUri))
+
+        val releasePayload = """
+            {
+              "tag_name": "v2.15.0",
+              "assets": [
+                {
+                  "name": "band9-companion-v2.15.0.apk",
+                  "browser_download_url": "https://github.com/pimentelleo/band9-custom-watchfaces/releases/download/v2.15.0/band9-companion-v2.15.0.apk"
+                },
+                {
+                  "name": "band9-pc-bridge-v2.15.0-windows-x64.exe.sha256",
+                  "browser_download_url": "https://github.com/pimentelleo/band9-custom-watchfaces/releases/download/v2.15.0/band9-pc-bridge-v2.15.0-windows-x64.exe.sha256"
+                },
+                {
+                  "name": "band9-pc-bridge-v2.15.0-windows-x64.exe",
+                  "browser_download_url": "https://github.com/pimentelleo/band9-custom-watchfaces/releases/download/v2.15.0/band9-pc-bridge-v2.15.0-windows-x64.exe"
+                }
+              ]
+            }
+        """.trimIndent()
+        assertEquals(
+            "https://github.com/pimentelleo/band9-custom-watchfaces/releases/download/v2.15.0/band9-pc-bridge-v2.15.0-windows-x64.exe",
+            com.pimentel.band9uploader.features.ReleaseLinks.extractLatestPcBridgeDownloadUrl(releasePayload),
+        )
+
+        // Reject untrusted hosts or non-HTTPS URLs
+        val untrustedPayload = """{"assets":[{"browser_download_url":"http://evil.example.com/band9-pc-bridge-v2.15.0-windows-x64.exe"}]}"""
+        assertNull(com.pimentel.band9uploader.features.ReleaseLinks.extractLatestPcBridgeDownloadUrl(untrustedPayload))
+        assertNull(com.pimentel.band9uploader.features.ReleaseLinks.extractLatestPcBridgeDownloadUrl("{}"))
+    }
 }

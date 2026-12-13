@@ -4,6 +4,21 @@ A lightweight, open-source Android companion & on-device **Watchface Studio** fo
 
 > **Unofficial community project, not affiliated with Xiaomi.** Use at your own risk.
 
+<p align="left">
+  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22com.pimentel.band9uploader%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fpimentelleo%2Fband9-custom-watchfaces%22%2C%22author%22%3A%22pimentelleo%22%2C%22name%22%3A%22Band%209%20Companion%22%7D">
+    <img src="https://img.shields.io/badge/Obtainium-Load%20App%20(1--Tap)-6A1B9A?style=for-the-badge&logo=android&logoColor=white" alt="Load in Obtainium" />
+  </a>
+  <a href="https://github.com/pimentelleo/band9-custom-watchfaces/releases/download/v2.15.0/band9-companion-v2.15.0.apk">
+    <img src="https://img.shields.io/badge/Android%20APK-v2.15.0-2E7D32?style=for-the-badge&logo=android&logoColor=white" alt="Download Android APK" />
+  </a>
+  <a href="https://github.com/pimentelleo/band9-custom-watchfaces/releases/download/v2.15.0/band9-pc-bridge-v2.15.0-windows-x64.exe">
+    <img src="https://img.shields.io/badge/PC%20Bridge%20(.exe)-Windows%20x64-0078D4?style=for-the-badge&logo=windows&logoColor=white" alt="Download Windows PC Bridge" />
+  </a>
+  <a href="https://github.com/pimentelleo/band9-custom-watchfaces/releases/latest">
+    <img src="https://img.shields.io/badge/GitHub-Latest%20Release-24292F?style=for-the-badge&logo=github&logoColor=white" alt="Latest Release" />
+  </a>
+</p>
+
 ---
 
 ## Screenshots
@@ -73,17 +88,18 @@ Every watchface below is compiled on-device with our open-source **ARMv8-M Engin
 - **Native Band 9 Active Controls & Battery-Max Sensors:** reorder/hide native Band app menu, independent Raise-to-Wake schedule, bidirectional Phone ↔ Band **Do Not Disturb (DND)** sync, Bluetooth HID **Camera Remote Shutter**, configurable **Daily Steps Goal** (synced to Band & Studio), and continuous HR / SpO2 / Stress / Standing sensor toggles with 1-tap Max Battery preset.
 - **Music Control, VoIP Call Mute (Teams / Discord) & Windows PC Bridge:**
   - Live track/artist/state/volume sync from the wrist; automatically switches to **Mic Mute controls** during active VoIP calls on the phone (`AudioManager.OnModeChangedListener` + Teams/Discord notifications).
-  - **Band 9 PC Bridge for Windows (`band9-pc-bridge-*-windows-x64.exe` on GitHub Store & Releases):** lightweight zero-dependency Windows system-tray agent over local Wi-Fi LAN (UDP discovery + PIN auth, zero cloud, zero idle phone battery drain) to mute your Windows microphone (WASAPI for Discord/Meet/Zoom), control **Microsoft Teams Local API** (mute + raise hand), adjust **Windows master volume**, and control **PC media playback** right from your Band 9 Active while staying paired to your phone.
+  - **Band 9 PC Bridge for Windows ([Download `.exe` v2.15.0](https://github.com/pimentelleo/band9-custom-watchfaces/releases/download/v2.15.0/band9-pc-bridge-v2.15.0-windows-x64.exe) · [Latest Release](https://github.com/pimentelleo/band9-custom-watchfaces/releases/latest) · GitHub Store):** lightweight zero-dependency Windows system-tray agent over local Wi-Fi LAN (UDP discovery + PIN auth, zero cloud, zero idle phone battery drain) to mute your Windows microphone (WASAPI for Discord/Meet/Zoom), control **Microsoft Teams Local API** (mute + raise hand), adjust **Windows master volume**, and control **PC media playback** right from your Band 9 Active while staying paired to your phone. Includes built-in SHA-256 verified auto-update and quick download/share links directly inside the Android app.
 - **Weather (Open-Meteo) & Calendar Sync:** current weather + 24h hourly + 6-day daily forecast (zero GPS), and 7-day Android Calendar event sync (`wear_calendar.proto`).
 - **Alarms, Time Sync, Battery, Find Phone & Settings Backup (JSON).**
 
 ---
 
-## Installation (Obtainium · GitHub Store · Direct APK)
+## Installation (Obtainium · GitHub Store · Direct APK · Windows PC Bridge)
 
-- **Obtainium:** add `https://github.com/pimentelleo/band9-custom-watchfaces` (automatically tracks signed `.apk` releases)
+- **Obtainium (1-tap quick load):** [**Load Band 9 Companion in Obtainium**](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22com.pimentel.band9uploader%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fpimentelleo%2Fband9-custom-watchfaces%22%2C%22author%22%3A%22pimentelleo%22%2C%22name%22%3A%22Band%209%20Companion%22%7D) — or add `https://github.com/pimentelleo/band9-custom-watchfaces` manually in Obtainium (automatically tracks signed `.apk` releases).
+- **Windows PC Bridge (`.exe`):** [**Download `band9-pc-bridge-v2.15.0-windows-x64.exe`**](https://github.com/pimentelleo/band9-custom-watchfaces/releases/download/v2.15.0/band9-pc-bridge-v2.15.0-windows-x64.exe) ([SHA-256](https://github.com/pimentelleo/band9-custom-watchfaces/releases/download/v2.15.0/band9-pc-bridge-v2.15.0-windows-x64.exe.sha256) · [Latest Release](https://github.com/pimentelleo/band9-custom-watchfaces/releases/latest)) — also accessible inside the Android app under **Recursos → Controle do PC Windows** and **Config → Downloads & Atualizações**.
 - **GitHub Store:** search `Band 9 Companion` or `band9-custom-watchfaces`
-- **Direct APK:** download the signed `band9-companion-v*.apk` from [Releases](https://github.com/pimentelleo/band9-custom-watchfaces/releases)
+- **Direct Android APK:** [**Download `band9-companion-v2.15.0.apk`**](https://github.com/pimentelleo/band9-custom-watchfaces/releases/download/v2.15.0/band9-companion-v2.15.0.apk) or browse [Releases](https://github.com/pimentelleo/band9-custom-watchfaces/releases/latest)
 
 **Release Signing Certificate (SHA-256):**
 ```text

@@ -51,6 +51,7 @@ import com.pimentel.band9uploader.features.AppPrefs
 import com.pimentel.band9uploader.features.ChronoDialogs
 import com.pimentel.band9uploader.features.ConfigBackup
 import com.pimentel.band9uploader.features.NotificationSchedule
+import com.pimentel.band9uploader.features.ReleaseLinks
 import com.pimentel.band9uploader.features.WeatherClient
 import com.pimentel.band9uploader.n69.N69Watchface
 import com.pimentel.band9uploader.protocol.Band9BleClient
@@ -114,6 +115,8 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
     private lateinit var chipPcModeMedia: com.google.android.material.chip.Chip
     private lateinit var etPcHost: TextInputEditText
     private lateinit var etPcPin: TextInputEditText
+    private lateinit var btnDownloadPcBridge: MaterialButton
+    private lateinit var btnSharePcBridge: MaterialButton
     private lateinit var btnScanPcQr: MaterialButton
     private lateinit var btnDiscoverPc: MaterialButton
     private lateinit var btnTestPc: MaterialButton
@@ -181,6 +184,11 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
     private lateinit var btnOpenOnboarding: MaterialButton
     private lateinit var btnExportBackup: MaterialButton
     private lateinit var btnImportBackup: MaterialButton
+    private lateinit var tvDownloadsKicker: TextView
+    private lateinit var btnOpenObtainium: MaterialButton
+    private lateinit var btnSettingsDownloadPcBridge: MaterialButton
+    private lateinit var btnSettingsSharePcBridge: MaterialButton
+    private lateinit var btnOpenGithubReleases: MaterialButton
     private lateinit var tvNotifPermStatus: TextView
     private lateinit var btnOpenNotifSettings: MaterialButton
     private lateinit var btnCallPerms: MaterialButton
@@ -417,6 +425,8 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         chipPcModeMedia = findViewById(R.id.chipPcModeMedia)
         etPcHost = findViewById(R.id.etPcHost)
         etPcPin = findViewById(R.id.etPcPin)
+        btnDownloadPcBridge = findViewById(R.id.btnDownloadPcBridge)
+        btnSharePcBridge = findViewById(R.id.btnSharePcBridge)
         btnScanPcQr = findViewById(R.id.btnScanPcQr)
         btnDiscoverPc = findViewById(R.id.btnDiscoverPc)
         btnTestPc = findViewById(R.id.btnTestPc)
@@ -481,7 +491,19 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         btnOpenOnboarding = findViewById(R.id.btnOpenOnboarding)
         btnExportBackup = findViewById(R.id.btnExportBackup)
         btnImportBackup = findViewById(R.id.btnImportBackup)
+        tvDownloadsKicker = findViewById(R.id.tvDownloadsKicker)
+        btnOpenObtainium = findViewById(R.id.btnOpenObtainium)
+        btnSettingsDownloadPcBridge = findViewById(R.id.btnSettingsDownloadPcBridge)
+        btnSettingsSharePcBridge = findViewById(R.id.btnSettingsSharePcBridge)
+        btnOpenGithubReleases = findViewById(R.id.btnOpenGithubReleases)
         tvNotifPermStatus = findViewById(R.id.tvNotifPermStatus)
+        val appVer = runCatching {
+            @Suppress("DEPRECATION")
+            packageManager.getPackageInfo(packageName, 0).versionName
+        }.getOrNull().orEmpty()
+        if (appVer.isNotBlank()) {
+            tvDownloadsKicker.text = "DOWNLOADS & ATUALIZAÇÕES · v$appVer"
+        }
         btnOpenNotifSettings = findViewById(R.id.btnOpenNotifSettings)
         btnCallPerms = findViewById(R.id.btnCallPerms)
         tvLog = findViewById(R.id.tvLog)
@@ -767,6 +789,12 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
             }
             prefs.pcBridgeMode = mode.prefValue
             com.pimentel.band9uploader.service.PcBridgeTileService.requestSync(this)
+        }
+        btnDownloadPcBridge.setOnClickListener {
+            triggerPcBridgeDownload(actionShare = false, triggerButton = btnDownloadPcBridge)
+        }
+        btnSharePcBridge.setOnClickListener {
+            triggerPcBridgeDownload(actionShare = true, triggerButton = btnSharePcBridge)
         }
         btnScanPcQr.setOnClickListener {
             scanPcQrLauncher.launch(Intent(this, QrScannerActivity::class.java))
@@ -1123,6 +1151,17 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         }
         btnImportBackup.setOnClickListener {
             importBackupLauncher.launch(arrayOf("application/json", "*/*"))
+        }
+
+        btnOpenObtainium.setOnClickListener { openInObtainium() }
+        btnSettingsDownloadPcBridge.setOnClickListener {
+            triggerPcBridgeDownload(actionShare = false, triggerButton = btnSettingsDownloadPcBridge)
+        }
+        btnSettingsSharePcBridge.setOnClickListener {
+            triggerPcBridgeDownload(actionShare = true, triggerButton = btnSettingsSharePcBridge)
+        }
+        btnOpenGithubReleases.setOnClickListener {
+            openExternalUrl(ReleaseLinks.LATEST_RELEASE_PAGE_URL)
         }
 
         btnOpenNotifSettings.setOnClickListener {
@@ -1813,6 +1852,64 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         tvProgress.text = if (success) "✓ $message" else "✗ $message"
         toast(message)
         refreshAllUi()
+    }
+
+    private fun openInObtainium() {
+        val directIntent = Intent(Intent.ACTION_VIEW, Uri.parse(ReleaseLinks.obtainiumAppUri()))
+        try {
+            startActivity(directIntent)
+        } catch (_: android.content.ActivityNotFoundException) {
+            openExternalUrl(ReleaseLinks.obtainiumRedirectUrl())
+        } catch (_: Exception) {
+            openExternalUrl(ReleaseLinks.obtainiumRedirectUrl())
+        }
+    }
+
+    private fun triggerPcBridgeDownload(actionShare: Boolean, triggerButton: MaterialButton) {
+        val origLabel = triggerButton.text
+        triggerButton.isEnabled = false
+        triggerButton.text = "Buscando..."
+        bgExecutor.execute {
+            val target = ReleaseLinks.resolveLatestPcBridgeDownloadUrl()
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                triggerButton.isEnabled = true
+                triggerButton.text = origLabel
+                if (actionShare) {
+                    val cm = getSystemService(ClipboardManager::class.java)
+                    cm?.setPrimaryClip(ClipData.newPlainText("Band 9 PC Bridge", target.url))
+                    val shareText = if (target.isDirectExe) {
+                        "Band 9 PC Bridge para Windows (.exe):\n${target.url}"
+                    } else {
+                        "Baixe o Band 9 PC Bridge (.exe) para Windows na página de Releases:\n${target.url}"
+                    }
+                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_SUBJECT, "Band 9 PC Bridge (Windows .exe)")
+                        putExtra(Intent.EXTRA_TEXT, shareText)
+                    }
+                    toast("Link copiado! Escolha como enviar para o PC.")
+                    startActivity(Intent.createChooser(shareIntent, "Enviar link do PC Bridge"))
+                } else {
+                    if (target.isDirectExe) {
+                        toast("Abrindo download do Band 9 PC Bridge (.exe)...")
+                    } else {
+                        toast("Abrindo página da versão mais recente...")
+                    }
+                    openExternalUrl(target.url)
+                }
+            }
+        }
+    }
+
+    private fun openExternalUrl(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (_: android.content.ActivityNotFoundException) {
+            val cm = getSystemService(ClipboardManager::class.java)
+            cm?.setPrimaryClip(ClipData.newPlainText("Link", url))
+            toast("Nenhum navegador encontrado. Link copiado!")
+        }
     }
 
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
