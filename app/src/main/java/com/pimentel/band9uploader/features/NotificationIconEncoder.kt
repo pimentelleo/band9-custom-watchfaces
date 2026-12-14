@@ -9,9 +9,13 @@ import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
+import android.util.DisplayMetrics
+import com.pimentel.band9uploader.protocol.XiaomiCrypto
+import com.pimentel.band9uploader.protocol.XiaomiProto
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.Locale
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
@@ -39,6 +43,90 @@ object NotificationIconEncoder {
     const val FMT_ARGB_8565_LE = 7
     const val FMT_ABGR_8565_LE = 8
 
+    // Band 9 Active (N69) firmware caps notify_icon_head package keys at 28-31 bytes (32B with NUL)
+    const val MAX_WIRE_APP_ID_LEN = 28
+    /**
+     * Default icon cache epoch starts at 2 so upgrading past the v2.15.0 two-part upload bug
+     * automatically gives every non-ROM app a clean flash slot on Band 9 Active without a factory reset.
+     */
+    const val DEFAULT_ICON_CACHE_EPOCH = 2
+
+    private val BUILT_IN_ROM_PACKAGES = setOf(
+        "phone",
+        "com.whatsapp",
+        "com.whatsapp.w4b",
+        "com.microsoft.teams",
+        "com.instagram.android",
+        "com.google.android.youtube",
+        "com.twitter.android",
+        "jp.naver.line.android",
+        "tv.twitch.android.app",
+        "com.facebook.orca",
+        "com.facebook.katana",
+        "org.telegram.messenger",
+        "org.telegram.messenger.web",
+        "com.discord",
+        "com.google.android.gm",
+        "com.microsoft.office.outlook",
+        "com.google.android.apps.messaging",
+        "com.android.mms",
+        "com.samsung.android.messaging",
+        "com.snapchat.android",
+        "com.skype.raider",
+        "com.viber.voip",
+        "com.zhiliaoapp.musically",
+        "com.ss.android.ugc.trill",
+    )
+
+    fun isBuiltInRomPackage(packageName: String): Boolean =
+        packageName in BUILT_IN_ROM_PACKAGES || packageName.startsWith("b9.nav.")
+
+    /**
+     * Maps an Android package name to a deterministic <=28-char wire `app_id` for Band 9 Active.
+     *
+     * Built-in ROM apps keep their exact package name so the watch renders its native ROM icons.
+     * Non-ROM apps incorporate [epoch] so stale/corrupted flash icon slots can be cleanly bypassed
+     * without factory-resetting the watch or invoking N69's broken unsolicited PREPARE_APP_ICON path.
+     */
+    fun wireAppId(packageName: String, epoch: Int): String {
+        val clean = packageName.trim()
+        if (clean.isEmpty() || epoch <= 1 || isBuiltInRomPackage(clean)) return clean
+        val prefix = "i$epoch."
+        val direct = prefix + clean
+        if (direct.length <= MAX_WIRE_APP_ID_LEN) return direct
+        val hash6 = String.format(Locale.ROOT, "%06x", XiaomiCrypto.crc32(clean.toByteArray(Charsets.UTF_8)) and 0xFFFFFF)
+        val head = "$prefix$hash6."
+        val tailLen = (MAX_WIRE_APP_ID_LEN - head.length).coerceAtLeast(1)
+        return head + clean.takeLast(tailLen)
+    }
+
+    /**
+     * Computes the MASS upload slice size.
+     *
+     * CRITICAL N69 firmware invariant (verified at 0x100e2010 -> 0x100f546c -> 0x100355ac):
+     * For MASS_DATA_TYPE_APP_ICON (50), Band 9 Active erases the 4KB icon flash sector and writes
+     * 2352 bytes on EVERY received slice without reassembling multi-part chunks. Sending an app icon
+     * in 2 parts overwrites the entire icon with Part 2 (330B) + 2022B of freed heap memory!
+     * Therefore app icons MUST be sent in a single contiguous slice whenever they fit inside the
+     * peer's SAR V2 max packet size (32 KB on N69).
+     */
+    fun resolveUploadChunkSize(
+        dataType: Int,
+        negotiatedChunkSize: Int,
+        payloadSize: Int,
+        peerMaxPacketSize: Int = 32_768,
+    ): Int {
+        if (dataType == XiaomiProto.MASS_DATA_TYPE_APP_ICON) {
+            val maxSlice = (peerMaxPacketSize - 16).coerceAtLeast(4096)
+            val neededForSingleSlice = payloadSize + 4
+            if (neededForSingleSlice <= maxSlice) {
+                return maxOf(negotiatedChunkSize, neededForSingleSlice)
+            }
+            return if (negotiatedChunkSize > 4) negotiatedChunkSize else maxSlice
+        }
+        return if (negotiatedChunkSize > 4) negotiatedChunkSize else 2048
+    }
+
     fun formatName(fmt: Int): String = when (fmt) {
         FMT_RGB_565_LE -> "RGB565_LE"
         FMT_RGB_565_BE -> "RGB565_BE"
@@ -52,10 +140,25 @@ object NotificationIconEncoder {
         else -> "FMT($fmt)"
     }
 
+    /**
+     * Loads the app's original high-resolution icon directly from its APK resources so OEM
+     * launcher icon packs / Material You monochrome themes never replace the real app logo.
+     */
     fun loadAppIcon(context: Context, packageName: String): Drawable? {
         if (packageName.isBlank()) return null
+        val pm = context.packageManager
+        try {
+            val appInfo = pm.getApplicationInfo(packageName, 0)
+            if (appInfo.icon != 0) {
+                val res = pm.getResourcesForApplication(appInfo)
+                val apkIcon = res.getDrawableForDensity(appInfo.icon, DisplayMetrics.DENSITY_XXXHIGH, null)
+                if (apkIcon != null) return apkIcon
+            }
+        } catch (_: Exception) {
+            // Fall back to PackageManager.getApplicationIcon below
+        }
         return try {
-            context.packageManager.getApplicationIcon(packageName)
+            pm.getApplicationIcon(packageName)
         } catch (_: Exception) {
             null
         }
@@ -148,7 +251,7 @@ object NotificationIconEncoder {
 
     private fun renderDrawable(drawable: Drawable, size: Int): Bitmap {
         val cloned = (drawable.constantState?.newDrawable() ?: drawable).mutate()
-        val ss = size * 2 // 2x supersampling for razor-sharp circle edge & logo details
+        val ss = (size * 4).coerceAtMost(256) // 4x supersampling for crisp 28x28 vector curves & circular edge
         val raw = Bitmap.createBitmap(ss, ss, Bitmap.Config.ARGB_8888)
         val shouldMask: Boolean
 

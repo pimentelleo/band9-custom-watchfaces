@@ -618,6 +618,40 @@ class MutationHardeningTest {
         )!!
         assertArrayEquals(byteArrayOf(0x11, 0x22, 0x33), rgb888)
         assertNull(com.pimentel.band9uploader.features.NotificationIconEncoder.encodePixels(dirtyZeroAlpha, 99))
+
+        // Single-slice MASS upload sizing: APP_ICON (50) MUST fit in 1 slice when <= peerMaxPacketSize
+        // (N69 firmware erases 4KB flash and writes 2352B on EVERY received slice!)
+        val enc = com.pimentel.band9uploader.features.NotificationIconEncoder
+        val iconPayloadSize = 22 + 28 * 28 * 3 + 4 // 2378 bytes
+        val iconType = com.pimentel.band9uploader.protocol.XiaomiProto.MASS_DATA_TYPE_APP_ICON
+        val faceType = com.pimentel.band9uploader.protocol.XiaomiProto.MASS_DATA_TYPE_WATCHFACE
+        val iconChunkFromZero = enc.resolveUploadChunkSize(iconType, 0, iconPayloadSize, 32_768)
+        assertEquals(iconPayloadSize + 4, iconChunkFromZero)
+        assertEquals(1, (iconPayloadSize + (iconChunkFromZero - 4) - 1) / (iconChunkFromZero - 4))
+        // Even if watch reported 2048, single-slice overrides to avoid 2-part flash overwrite
+        assertEquals(iconPayloadSize + 4, enc.resolveUploadChunkSize(iconType, 2048, iconPayloadSize, 32_768))
+        // Huge icon exceeding maxSlice falls back to negotiated/maxSlice
+        assertEquals(4096, enc.resolveUploadChunkSize(iconType, 0, 50_000, 4096))
+        assertEquals(1024, enc.resolveUploadChunkSize(iconType, 1024, 50_000, 4096))
+        // Watchfaces (16) keep negotiated chunk or 2048 default
+        assertEquals(1024, enc.resolveUploadChunkSize(faceType, 1024, 300_000, 32_768))
+        assertEquals(2048, enc.resolveUploadChunkSize(faceType, 0, 300_000, 32_768))
+
+        // Wire app_id versioning: ROM apps stay verbatim; non-ROM apps are <=28 chars & deterministic
+        assertTrue(enc.isBuiltInRomPackage("com.whatsapp"))
+        assertTrue(enc.isBuiltInRomPackage("com.microsoft.teams"))
+        assertFalse(enc.isBuiltInRomPackage("br.com.ifood.benefits"))
+        assertEquals("com.whatsapp", enc.wireAppId("com.whatsapp", 2))
+        assertEquals("br.com.ifood.benefits", enc.wireAppId("br.com.ifood.benefits", 1))
+        assertEquals("i2.br.com.ifood.benefits", enc.wireAppId("br.com.ifood.benefits", 2))
+        assertTrue(enc.wireAppId("br.com.ifood.benefits", 2).length <= enc.MAX_WIRE_APP_ID_LEN)
+        val longAdm = enc.wireAppId("com.google.android.apps.adm", 2)
+        val longMaps = enc.wireAppId("com.google.android.apps.maps", 2)
+        assertTrue(longAdm.length <= enc.MAX_WIRE_APP_ID_LEN)
+        assertTrue(longMaps.length <= enc.MAX_WIRE_APP_ID_LEN)
+        assertTrue(longAdm.startsWith("i2."))
+        assertNotEquals(longAdm, longMaps)
+        assertEquals(longAdm, enc.wireAppId("com.google.android.apps.adm", 2))
     }
 
     // =========================================================================

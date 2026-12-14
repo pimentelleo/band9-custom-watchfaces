@@ -1641,7 +1641,8 @@ object XiaomiProto {
                         val r = parseFields(respBytes)
                         val status = r.firstVarint(2, -1)
                         val resumePos = r.firstVarint(4, 0)
-                        val chunk = r.firstVarint(5, 2048).let { if (it > 4) it else 2048 }
+                        // Preserve 0 when omitted/zero (e.g. N69 APP_ICON expects a single full slice)
+                        val chunk = r.firstVarint(5, 0).coerceAtLeast(0)
                         return IncomingCommand.MassPrepareReply(status, resumePos, chunk)
                     }
                 }

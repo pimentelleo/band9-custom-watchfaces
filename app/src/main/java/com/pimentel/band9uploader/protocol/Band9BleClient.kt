@@ -155,7 +155,6 @@ class Band9BleClient(
             if (pendingUploadDataType == XiaomiProto.MASS_DATA_TYPE_APP_ICON) {
                 log("Timeout no envio do ícone de notificação — cancelando silenciosamente.")
                 clearUploadState()
-                bleHandler.postDelayed({ maybeStartNextQueuedIconRefresh() }, 250L)
             } else {
                 log("Upload travado (sem progresso há ${UPLOAD_STALL_TIMEOUT_MS / 1000}s; pendentes=${sentDataFrames.keys}) — abortando.")
                 finishUpload(false, "Tempo limite no envio da watchface (tente novamente).")
@@ -177,6 +176,7 @@ class Band9BleClient(
     private var pendingReconnectRunnable: Runnable? = null
 
     private var peerTxWin = DEFAULT_TX_WIN
+    private var peerMaxPacketSize = 32_768
 
     private var seqCounter = 0
     private var targetMac: String? = null
@@ -243,10 +243,12 @@ class Band9BleClient(
     private var unackedDataCount = 0
     private var uploadStartTimeMs = 0L
 
-    // Recent notification package names for resolving truncated APP_ICON_APPLY queries from the band
+    // Recent notification package names & wireId->packageName map for resolving APP_ICON_APPLY queries
     private val recentNotifPackages = ArrayDeque<String>()
+    private val wireIdToPackage = LinkedHashMap<String, String>()
     private var pendingIconResolvedPkg: String? = null
-    private val pendingIconRefreshQueue = ArrayDeque<String>()
+    @Volatile
+    var iconCacheEpoch: Int = com.pimentel.band9uploader.features.NotificationIconEncoder.DEFAULT_ICON_CACHE_EPOCH
     @Volatile
     private var probeLoggingUntilMs: Long = 0L
 
@@ -546,12 +548,18 @@ class Band9BleClient(
         whenMs: Long,
         key: String?,
     ) = sendIfReady("Notificação encaminhada [$appName]") {
+        val wirePkg = com.pimentel.band9uploader.features.NotificationIconEncoder.wireAppId(packageName, iconCacheEpoch)
         if (packageName.isNotBlank()) {
             recentNotifPackages.remove(packageName)
             recentNotifPackages.addLast(packageName)
             while (recentNotifPackages.size > 64) recentNotifPackages.removeFirst()
+            wireIdToPackage[wirePkg] = packageName
+            while (wireIdToPackage.size > 128) {
+                val first = wireIdToPackage.keys.firstOrNull() ?: break
+                wireIdToPackage.remove(first)
+            }
         }
-        sendEncryptedProto(XiaomiProto.buildAddNotification(uid, packageName, appName, title, text, whenMs, key))
+        sendEncryptedProto(XiaomiProto.buildAddNotification(uid, wirePkg, appName, title, text, whenMs, key))
     }
 
     fun sendFocusNotificationProbe(v2: Boolean) = sendIfReady(
@@ -602,7 +610,8 @@ class Band9BleClient(
     }
 
     fun dismissNotification(uid: Int, packageName: String, key: String?) = sendIfReady(null) {
-        sendEncryptedProto(XiaomiProto.buildRemoveNotification(uid, packageName, key))
+        val wirePkg = com.pimentel.band9uploader.features.NotificationIconEncoder.wireAppId(packageName, iconCacheEpoch)
+        sendEncryptedProto(XiaomiProto.buildRemoveNotification(uid, wirePkg, key))
     }
 
     fun sendIncomingCall(callerName: String, number: String) = sendIfReady("Chamada recebida (encaminhada).") {
@@ -904,7 +913,6 @@ class Band9BleClient(
 
     private fun handleDisconnectAndSchedule(reason: BleReconnectPolicy.DisconnectReason) {
         pendingIconResolvedPkg = null
-        pendingIconRefreshQueue.clear()
         val clearReconnect = reason == BleReconnectPolicy.DisconnectReason.USER_REQUESTED ||
             reason == BleReconnectPolicy.DisconnectReason.AUTH_REJECTED
         disconnectInternal(notifyUi = false, clearReconnect = clearReconnect)
@@ -1114,6 +1122,7 @@ class Band9BleClient(
             when (pkt) {
                 is XiaomiPacketV2.Packet.SessionConfig -> {
                     peerTxWin = (pkt.txWin ?: DEFAULT_TX_WIN).coerceIn(1, MAX_TX_WIN)
+                    peerMaxPacketSize = (pkt.maxPacketSize ?: 32_768).coerceIn(4096, 65_535)
                     log("SESSION_CONFIG OK (maxPkt=${pkt.maxPacketSize}, txWin=${pkt.txWin} -> janela=$peerTxWin). Autenticando...")
                     startAuthHandshake()
                 }
@@ -1294,8 +1303,9 @@ class Band9BleClient(
             }
 
             is XiaomiProto.IncomingCommand.WatchOpenNotification -> {
-                log("Pulseira solicitou abrir notificação no celular (uid=${cmd.uid}, pkg=${cmd.packageName}).")
-                mainHandler.post { listener.onWatchOpenNotification(cmd.uid, cmd.packageName, cmd.key) }
+                val realPkg = resolveRealPackageForWireId(cmd.packageName) ?: cmd.packageName
+                log("Pulseira solicitou abrir notificação no celular (uid=${cmd.uid}, pkg=$realPkg).")
+                mainHandler.post { listener.onWatchOpenNotification(cmd.uid, realPkg, cmd.key) }
             }
 
             is XiaomiProto.IncomingCommand.WatchAppIconQuery -> {
@@ -1332,14 +1342,11 @@ class Band9BleClient(
             is XiaomiProto.IncomingCommand.MassPrepareReply -> {
                 val bytes = pendingUploadBytes ?: return
                 val isIcon = pendingUploadDataType == XiaomiProto.MASS_DATA_TYPE_APP_ICON
-                if (!isIcon) {
-                    log("MassPrepare: ${XiaomiProto.prepareStatusName(cmd.status)}, resume=${cmd.resumePos}, slice=${cmd.chunkSize}")
-                }
+                log("MassPrepare${if (isIcon) " (ícone)" else ""}: ${XiaomiProto.prepareStatusName(cmd.status)}, resume=${cmd.resumePos}, slice=${cmd.chunkSize}")
                 if (cmd.status != 0) {
                     if (isIcon) {
                         log("Pulseira recusou upload do ícone: ${XiaomiProto.prepareStatusName(cmd.status)}")
                         clearUploadState()
-                        bleHandler.postDelayed({ maybeStartNextQueuedIconRefresh() }, 250L)
                     } else {
                         finishUpload(false, "Pulseira recusou upload: ${XiaomiProto.prepareStatusName(cmd.status)}")
                     }
@@ -1376,58 +1383,51 @@ class Band9BleClient(
     }
 
     /**
-     * Proactively requests PREPARE_APP_ICON (type=7, sub=15) for each package so cached icons on
-     * Band 9 Active (such as iFood Benefícios) are re-rendered and overwritten cleanly.
+     * Advances the non-ROM notification icon cache epoch so the Band 9 Active allocates clean new
+     * flash slots via its native APP_ICON_APPLY (7,16) flow on each app's next notification.
+     *
+     * NOTE: Band 9 Active firmware ignores `package_name` in unsolicited PREPARE_APP_ICON (7,15)
+     * and always overwrites `notify_icon_head[count - 1]`, so we must NEVER send unsolicited
+     * PREPARE_APP_ICON loops.
      */
-    fun refreshAppIcons(packages: Collection<String>) {
+    fun resetIconCacheEpoch(newEpoch: Int) {
         bleHandler.post {
-            if (!isAuthenticated) {
-                log("Conecte na Band 9 Active antes de atualizar os ícones.")
-                return@post
-            }
-            val encoder = com.pimentel.band9uploader.features.NotificationIconEncoder
-            pendingIconRefreshQueue.clear()
-            for (pkg in packages.distinct()) {
-                if (pkg.isNotBlank() && encoder.loadAppIcon(context, pkg) != null) {
-                    pendingIconRefreshQueue.addLast(pkg)
-                }
-            }
-            if (pendingIconRefreshQueue.isEmpty()) {
-                log("Nenhum app com ícone disponível para atualizar.")
-                return@post
-            }
-            log("Atualizando ícones de ${pendingIconRefreshQueue.size} app(s) na Band 9 Active...")
-            maybeStartNextQueuedIconRefresh()
+            iconCacheEpoch = newEpoch.coerceAtLeast(1)
+            pendingIconResolvedPkg = null
+            log("Cache de ícones renovado (ciclo #$iconCacheEpoch) ✓ — na próxima notificação cada app enviará o ícone limpo em bloco único.")
         }
     }
 
-    private fun maybeStartNextQueuedIconRefresh() {
-        if (!isAuthenticated || pendingUploadBytes != null || pendingIconResolvedPkg != null) return
-        val nextPkg = pendingIconRefreshQueue.pollFirst() ?: return
-        pendingIconResolvedPkg = nextPkg
-        sendEncryptedProto(XiaomiProto.buildPrepareAppIconRequest(nextPkg))
+    private fun resolveRealPackageForWireId(requestedId: String): String? {
+        if (requestedId.isBlank()) return null
+        val encoder = com.pimentel.band9uploader.features.NotificationIconEncoder
+        wireIdToPackage[requestedId]?.let { return it }
+        wireIdToPackage.entries.lastOrNull { (k, _) -> k.startsWith(requestedId) }?.value?.let { return it }
+        if (encoder.loadAppIcon(context, requestedId) != null) return requestedId
+        val ep = iconCacheEpoch
+        recentNotifPackages.lastOrNull { p ->
+            p.startsWith(requestedId) || encoder.wireAppId(p, ep).startsWith(requestedId)
+        }?.let { return it }
+        return try {
+            context.packageManager.getInstalledApplications(0).firstOrNull { info ->
+                val p = info.packageName
+                p.startsWith(requestedId) || encoder.wireAppId(p, ep).startsWith(requestedId)
+            }?.packageName
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun handleAppIconQuery(requestedPkg: String) {
         if (pendingUploadBytes != null) return
         val encoder = com.pimentel.band9uploader.features.NotificationIconEncoder
-        var fullPkg = requestedPkg
-        if (encoder.loadAppIcon(context, fullPkg) == null) {
-            val matched = recentNotifPackages.lastOrNull { it.startsWith(requestedPkg) }
-                ?: try {
-                    context.packageManager.getInstalledApplications(0)
-                        .firstOrNull { it.packageName.startsWith(requestedPkg) }?.packageName
-                } catch (_: Exception) {
-                    null
-                }
-            if (matched == null || encoder.loadAppIcon(context, matched) == null) {
-                log("Ícone solicitado pela pulseira não encontrado no Android: $requestedPkg")
-                return
-            }
-            fullPkg = matched
+        val fullPkg = resolveRealPackageForWireId(requestedPkg)
+        if (fullPkg == null || encoder.loadAppIcon(context, fullPkg) == null) {
+            log("Ícone solicitado pela pulseira não encontrado no Android: $requestedPkg")
+            return
         }
         pendingIconResolvedPkg = fullPkg
-        log("Pulseira pediu ícone de $fullPkg — preparando envio...")
+        log("Pulseira pediu ícone de $fullPkg ($requestedPkg) — preparando envio...")
         sendEncryptedProto(XiaomiProto.buildPrepareAppIconRequest(requestedPkg))
     }
 
@@ -1437,14 +1437,12 @@ class Band9BleClient(
         if (pendingUploadBytes != null) return
         if (reply.status != 0) {
             log("Pulseira recusou ícone de $fullPkg: ${XiaomiProto.prepareStatusName(reply.status)}")
-            bleHandler.postDelayed({ maybeStartNextQueuedIconRefresh() }, 250L)
             return
         }
         val encoder = com.pimentel.band9uploader.features.NotificationIconEncoder
         val iconBytes = encoder.encodeAppIcon(context, fullPkg, reply.pixelFormat, reply.size)
         if (iconBytes == null || iconBytes.isEmpty()) {
             log("Falha ao converter ícone de $fullPkg (${reply.size}px, ${encoder.formatName(reply.pixelFormat)}).")
-            bleHandler.postDelayed({ maybeStartNextQueuedIconRefresh() }, 250L)
             return
         }
         pendingUploadId = fullPkg
@@ -1479,7 +1477,13 @@ class Band9BleClient(
             .putInt(XiaomiCrypto.crc32(buf1Arr))
             .array()
 
-        val partDataSize = maxOf(64, chunkSize - 4)
+        val effectiveChunkSize = com.pimentel.band9uploader.features.NotificationIconEncoder.resolveUploadChunkSize(
+            dataType = pendingUploadDataType,
+            negotiatedChunkSize = chunkSize,
+            payloadSize = payload.size,
+            peerMaxPacketSize = peerMaxPacketSize,
+        )
+        val partDataSize = maxOf(64, effectiveChunkSize - 4)
         val totalParts = (payload.size + partDataSize - 1) / partDataSize
         val parts = ArrayList<ByteArray>(totalParts)
         for (i in 0 until totalParts) {
@@ -1570,7 +1574,6 @@ class Band9BleClient(
                 val sz = pendingUploadBytes?.size ?: 0
                 log("Ícone de notificação salvo na pulseira ✓ ($faceId, ${sz}B)")
                 clearUploadState()
-                bleHandler.postDelayed({ maybeStartNextQueuedIconRefresh() }, 250L)
             } else {
                 log("Todas as $totalPartsCount partes confirmadas! Ativando watchface ID=$faceId...")
                 sendEncryptedProto(XiaomiProto.buildWatchfaceSet(faceId))

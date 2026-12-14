@@ -110,6 +110,16 @@ class AppPrefs(context: Context) {
         get() = sp.getStringSet("notif_blocked_keywords", emptySet())?.toSet() ?: emptySet()
         set(v) = sp.edit().putStringSet("notif_blocked_keywords", v).apply()
 
+    /**
+     * Monotonic epoch for Band 9 Active non-ROM notification icon cache keys (`i<epoch>.*`).
+     * Starts at 2 so upgrading past the old two-part upload bug bypasses previously corrupted
+     * flash icon slots cleanly without requiring a factory reset on the band.
+     */
+    var iconCacheEpoch: Int
+        get() = sp.getInt("notif_icon_epoch", NotificationIconEncoder.DEFAULT_ICON_CACHE_EPOCH)
+            .coerceAtLeast(NotificationIconEncoder.DEFAULT_ICON_CACHE_EPOCH)
+        set(v) = sp.edit().putInt("notif_icon_epoch", v.coerceAtLeast(1)).apply()
+
     var weatherEnabled: Boolean
         get() = sp.getBoolean("feat_weather", false)
         set(v) = sp.edit().putBoolean("feat_weather", v).apply()

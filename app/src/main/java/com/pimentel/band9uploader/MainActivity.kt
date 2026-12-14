@@ -727,18 +727,10 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         }
 
         btnRefreshNotifIcons.setOnClickListener {
-            val svc = service ?: return@setOnClickListener
-            if (!svc.bleClient.isAuthenticated) {
-                toast("Conecte na Band 9 Active primeiro.")
-                return@setOnClickListener
-            }
-            val pkgs = prefs.allowedPackages
-            if (pkgs.isEmpty()) {
-                toast("Selecione ao menos 1 app em 'Apps permitidos' primeiro.")
-                return@setOnClickListener
-            }
-            svc.bleClient.refreshAppIcons(pkgs)
-            toast("Atualizando ícones circulares de ${pkgs.size} app(s) na pulseira...")
+            val nextEpoch = prefs.iconCacheEpoch + 1
+            prefs.iconCacheEpoch = nextEpoch
+            service?.bleClient?.resetIconCacheEpoch(nextEpoch)
+            toast("Cache de ícones renovado (ciclo #$nextEpoch) ✓ — na próxima notificação cada app reenviará o ícone limpo.")
         }
 
         btnTestNotif.setOnClickListener {

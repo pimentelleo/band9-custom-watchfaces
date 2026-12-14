@@ -117,6 +117,21 @@ class ProtocolUnitTest {
         assertEquals(0, parsedMass.status)
         assertEquals(0, parsedMass.resumePos)
         assertEquals(4096, parsedMass.chunkSize)
+
+        val iconMassResp = XiaomiProto.Writer()
+            .writeVarint(1, XiaomiProto.TYPE_MASS)
+            .writeVarint(2, XiaomiProto.MASS_PREPARE)
+            .writeMessage(24) {
+                writeMessage(2) {
+                    writeBytes(1, ByteArray(16))
+                    writeVarint(2, 0)
+                    writeVarint(4, 0)
+                }
+            }
+            .toByteArray()
+        val parsedIconMass = XiaomiProto.parseWearPacket(iconMassResp) as XiaomiProto.IncomingCommand.MassPrepareReply
+        assertEquals(0, parsedIconMass.status)
+        assertEquals(0, parsedIconMass.chunkSize)
     }
 
     @Test

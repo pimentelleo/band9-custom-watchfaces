@@ -305,6 +305,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
         createNotificationChannels()
 
         bleClient = Band9BleClient(applicationContext, this)
+        bleClient.iconCacheEpoch = prefs.iconCacheEpoch
         phoneFinder = PhoneFinder(this)
         mediaBridge = MediaBridge(
             context = this,
