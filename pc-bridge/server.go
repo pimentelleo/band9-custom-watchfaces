@@ -37,12 +37,12 @@ type StatusResponse struct {
 }
 
 type BridgeServer struct {
-	cfgStore  *ConfigStore
-	audio     AudioController
-	teams     *TeamsClient
-	updater   *Updater
-	notifyHub *NotificationHub
-	onUpdate  func()
+	cfgStore      *ConfigStore
+	audio         AudioController
+	teams         *TeamsClient
+	notifyHub     *NotificationHub
+	notifyWatcher *WindowsNotificationWatcher
+	onUpdate      func()
 }
 
 func NewBridgeServer(cfgStore *ConfigStore, audio AudioController, teams *TeamsClient, onUpdate func()) *BridgeServer {
@@ -54,12 +54,12 @@ func NewBridgeServer(cfgStore *ConfigStore, audio AudioController, teams *TeamsC
 	}
 }
 
-func (s *BridgeServer) SetUpdater(u *Updater) {
-	s.updater = u
-}
-
 func (s *BridgeServer) SetNotificationHub(h *NotificationHub) {
 	s.notifyHub = h
+}
+
+func (s *BridgeServer) SetNotificationWatcher(w *WindowsNotificationWatcher) {
+	s.notifyWatcher = w
 }
 
 func (s *BridgeServer) BuildStatus(msg string) StatusResponse {
@@ -108,9 +108,9 @@ func (s *BridgeServer) BuildStatus(msg string) StatusResponse {
 func (s *BridgeServer) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", s.handleDashboard)
-	mux.HandleFunc("/local/update/check", s.handleLocalUpdateCheck)
-	mux.HandleFunc("/local/update/apply", s.handleLocalUpdateApply)
 	mux.HandleFunc("/local/notify/apps", s.handleLocalNotifyApps)
+	mux.HandleFunc("/local/notify/request-access", s.handleLocalNotifyRequestAccess)
+	mux.HandleFunc("/local/notify/open-settings", s.handleLocalOpenNotifySettings)
 	mux.HandleFunc("/local/notify/test", s.handleLocalNotifyTest)
 	mux.HandleFunc("/api/status", s.requireAuth(s.handleStatus))
 	mux.HandleFunc("/api/events", s.requireAuth(s.handleEvents))
@@ -119,6 +119,42 @@ func (s *BridgeServer) Handler() http.Handler {
 	mux.HandleFunc("/api/volume", s.requireAuth(s.handleVolume))
 	mux.HandleFunc("/api/media", s.requireAuth(s.handleMedia))
 	return mux
+}
+
+func (s *BridgeServer) handleLocalNotifyRequestAccess(w http.ResponseWriter, r *http.Request) {
+	if !isLoopbackRemote(r.RemoteAddr) || r.Header.Get("X-Band9-Local") != "1" {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	status := GetNotificationAccessStatus()
+	var err error
+	if s.notifyWatcher != nil {
+		status, err = s.notifyWatcher.RevalidateAccess()
+	} else {
+		status, err = RequestNotificationAccess()
+	}
+	resp := map[string]any{"accessStatus": status}
+	if err != nil {
+		resp["error"] = err.Error()
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+func (s *BridgeServer) handleLocalOpenNotifySettings(w http.ResponseWriter, r *http.Request) {
+	if !isLoopbackRemote(r.RemoteAddr) || r.Header.Get("X-Band9-Local") != "1" {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	OpenWindowsNotificationSettings()
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
 func (s *BridgeServer) handleEvents(w http.ResponseWriter, r *http.Request) {
@@ -191,6 +227,8 @@ func (s *BridgeServer) handleLocalNotifyApps(w http.ResponseWriter, r *http.Requ
 			"apps":             apps,
 			"allowedApps":      s.cfgStore.GetNotifyAllowedApps(),
 			"connectedClients": clients,
+			"accessStatus":     GetNotificationAccessStatus(),
+			"packagedMsix":     IsPackagedMSIX(),
 		})
 	case http.MethodPost:
 		var body struct {
@@ -228,50 +266,15 @@ func (s *BridgeServer) handleLocalNotifyTest(w http.ResponseWriter, r *http.Requ
 		host = "Windows PC"
 	}
 	delivered := s.notifyHub.Publish(PcNotificationEvent{
+		Action:      "add",
 		ID:          time.Now().UnixMilli(),
 		AppID:       "com.github.githubapp",
 		AppName:     "GitHub / Copilot",
 		Title:       "Teste do PC (" + host + ")",
-		Body:        "Notificações do Windows → Band 9 funcionando!",
+		Body:        "Notificações oficiais do Windows → Band 9 funcionando!",
 		TimestampMs: time.Now().UnixMilli(),
 	})
 	writeJSON(w, http.StatusOK, map[string]any{"delivered": delivered})
-}
-
-func (s *BridgeServer) handleLocalUpdateCheck(w http.ResponseWriter, r *http.Request) {
-	if !isLoopbackRemote(r.RemoteAddr) || r.Header.Get("X-Band9-Local") != "1" {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
-	}
-	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-	if s.updater == nil {
-		writeJSON(w, http.StatusOK, UpdateState{Status: "idle", CurrentVersion: AppVersion})
-		return
-	}
-	st, _ := s.updater.CheckNow(true)
-	writeJSON(w, http.StatusOK, st)
-}
-
-func (s *BridgeServer) handleLocalUpdateApply(w http.ResponseWriter, r *http.Request) {
-	if !isLoopbackRemote(r.RemoteAddr) || r.Header.Get("X-Band9-Local") != "1" {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
-	}
-	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-	if s.updater == nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "updater indisponível"})
-		return
-	}
-	go func() {
-		_ = s.updater.InstallUpdate()
-	}()
-	writeJSON(w, http.StatusAccepted, map[string]string{"status": "updating"})
 }
 
 func (s *BridgeServer) requireAuth(next http.HandlerFunc) http.HandlerFunc {
@@ -437,20 +440,17 @@ func (s *BridgeServer) handleDashboard(w http.ResponseWriter, r *http.Request) {
 		micColor = "#F43F5E"
 	}
 
-	updateHtml := ""
-	if s.updater != nil {
-		ust := s.updater.State()
-		switch ust.Status {
-		case "available":
-			updateHtml = fmt.Sprintf(
-				`<div class="box" style="border-color:#5CE08C"><div class="lbl" style="color:#5CE08C;font-weight:700">NOVA VERSÃO DISPONÍVEL: v%s</div><div class="row" style="margin-top:8px"><button onclick="fetch('/local/update/apply',{method:'POST',headers:{'X-Band9-Local':'1'}}).then(()=>this.textContent='Baixando e reiniciando...')">Atualizar agora (v%s)</button></div></div>`,
-				html.EscapeString(ust.LatestVersion), html.EscapeString(ust.LatestVersion),
-			)
-		case "downloading", "installing":
-			updateHtml = `<div class="box"><div class="lbl" style="color:#E3BC67">Atualização em andamento (verificando SHA-256)...</div></div>`
-		case "error":
-			updateHtml = fmt.Sprintf(`<div class="box"><div class="lbl" style="color:#F43F5E">Atualização: %s</div></div>`, html.EscapeString(ust.LastError))
-		}
+	accessStatus := GetNotificationAccessStatus()
+	accessBanner := ""
+	switch accessStatus {
+	case "allowed":
+		accessBanner = `<div class="lbl" style="color:#5CE08C;margin-top:4px">API oficial do Windows (UserNotificationListener) ativa ✓ · remover no PC também remove da pulseira.</div>`
+	case "denied":
+		accessBanner = `<div class="box" style="border-color:#F43F5E;margin:8px 0 4px"><div class="lbl" style="color:#F43F5E;font-weight:700">Permissão de notificações negada no Windows</div><div class="row" style="margin-top:8px"><button onclick="fetch('/local/notify/open-settings',{method:'POST',headers:{'X-Band9-Local':'1'}})">Abrir Privacidade → Notificações</button><button onclick="fetch('/local/notify/request-access',{method:'POST',headers:{'X-Band9-Local':'1'}}).then(()=>location.reload())">Verificar novamente</button></div></div>`
+	case "unspecified":
+		accessBanner = `<div class="box" style="border-color:#E3BC67;margin:8px 0 4px"><div class="lbl" style="color:#E3BC67;font-weight:700">Conceda permissão para ler notificações do Windows</div><div class="row" style="margin-top:8px"><button onclick="fetch('/local/notify/request-access',{method:'POST',headers:{'X-Band9-Local':'1'}}).then(()=>location.reload())">Autorizar notificações agora</button></div></div>`
+	default:
+		accessBanner = `<div class="box" style="border-color:#E3BC67;margin:8px 0 4px"><div class="lbl" style="color:#E3BC67">Execute via pacote <b>MSIX</b> (Microsoft Store ou <code>register-local.ps1</code>) para habilitar a API oficial <code>UserNotificationListener</code> e o <code>StartupTask</code>.</div></div>`
 	}
 
 	notifyClients := 0
@@ -491,11 +491,9 @@ button:hover{background:#283A2F}
 .app-name{font-size:13px;font-weight:600;color:#F0F5F2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .app-id{font-size:11px;color:#7B8A9B;font-family:ui-monospace,Consolas,monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .app-cnt{font-size:11px;color:#A8D59D;background:#1A2520;padding:2px 7px;border-radius:999px;flex-shrink:0}
-.chk-line{display:flex;align-items:center;gap:6px;font-size:12px;color:#94A3B4;cursor:pointer}
 </style></head><body><div class="card">
-<div class="kicker">BAND 9 COMPANION · WINDOWS BRIDGE v%s</div>
+<div class="kicker">BAND 9 COMPANION · WINDOWS MSIX BRIDGE v%s</div>
 <h1>%s</h1>
-%s
 <div class="box qr">
 %s
 <div class="lbl">Abra <b>Band 9 Companion → Recursos → Controle do PC → Escanear QR</b><br>Configura IP, PIN e MAC automaticamente (reconecta mesmo se o IP mudar!).</div>
@@ -509,19 +507,20 @@ button:hover{background:#283A2F}
 <div style="font-weight:700;font-size:14px">Notificações do Windows → Band 9</div>
 <span id="notifyConnPill" class="pill-n">%s</span>
 </div>
+%s
 <div id="notifySummary" class="lbl" style="margin-top:4px">Escolha abaixo quais aplicativos do PC devem enviar notificações para a pulseira.</div>
 <input id="appSearch" class="search" type="search" placeholder="Filtrar apps (ex.: GitHub, Copilot, Outlook, Teams...)">
 <div class="row" style="margin-top:8px;justify-content:space-between">
-<label class="chk-line"><input id="showAllApps" type="checkbox"> Mostrar todos os apps do sistema</label>
+<div class="lbl">Apps aparecem automaticamente assim que notificarem no Windows.</div>
 <button id="btnTestNotify" style="padding:6px 11px;font-size:12px">Testar na pulseira</button>
 </div>
-<div id="appList" class="app-list"><div class="lbl" style="padding:10px">Carregando aplicativos do Windows...</div></div>
+<div id="appList" class="app-list"><div class="lbl" style="padding:10px">Carregando aplicativos...</div></div>
 </div>
 <div class="row">
 <button onclick="fetch('/api/mic/toggle?token=%s',{method:'POST'}).then(()=>location.reload())">Alternar Mute Mic</button>
 <button onclick="fetch('/api/media?action=play_pause&token=%s',{method:'POST'})">Play/Pause Mídia PC</button>
 <button onclick="navigator.clipboard.writeText('%s')">Copiar Link</button>
-<button onclick="fetch('/local/update/check',{method:'POST',headers:{'X-Band9-Local':'1'}}).then(()=>location.reload())">Verificar atualizações</button>
+<button onclick="location.reload()">Atualizar</button>
 </div>
 </div>
 <script>
@@ -531,7 +530,6 @@ button:hover{background:#283A2F}
   let selected = new Set();
   const listEl = document.getElementById('appList');
   const searchEl = document.getElementById('appSearch');
-  const showAllEl = document.getElementById('showAllApps');
   const sumEl = document.getElementById('notifySummary');
   const pillEl = document.getElementById('notifyConnPill');
   const testBtn = document.getElementById('btnTestNotify');
@@ -543,18 +541,9 @@ button:hover{background:#283A2F}
       : n + ' aplicativo(s) do Windows encaminhando notificações para a Band 9.';
   }
 
-  function saveSelection(){
-    const arr = Array.from(selected);
-    updateSummary();
-    fetch('/local/notify/apps', {method:'POST', headers:hdr, body:JSON.stringify({allowedApps:arr})});
-  }
-
   function render(){
     const q = (searchEl.value || '').trim().toLowerCase();
-    const showAll = showAllEl.checked || q.length > 0;
     const filtered = allApps.filter(a => {
-      const isSel = selected.has(a.id.toLowerCase());
-      if (!showAll && !a.featured && !isSel) return false;
       if (!q) return true;
       return (a.displayName || '').toLowerCase().includes(q) || (a.id || '').toLowerCase().includes(q);
     });
@@ -605,7 +594,6 @@ button:hover{background:#283A2F}
   }
 
   searchEl.addEventListener('input', render);
-  showAllEl.addEventListener('change', render);
   testBtn.addEventListener('click', () => {
     testBtn.disabled = true;
     fetch('/local/notify/test', {method:'POST', headers:hdr})
@@ -630,7 +618,7 @@ button:hover{background:#283A2F}
       render();
     })
     .catch(() => {
-      listEl.textContent = 'Não foi possível ler os aplicativos de notificação do Windows.';
+      listEl.textContent = 'Não foi possível carregar os aplicativos do Windows.';
     });
 })();
 </script>
@@ -640,7 +628,6 @@ button:hover{background:#283A2F}
 		notifyPillColor,
 		html.EscapeString(AppVersion),
 		html.EscapeString(st.Host),
-		updateHtml,
 		qrSvg,
 		html.EscapeString(primaryMac),
 		html.EscapeString(primaryIP), cfg.Port, html.EscapeString(cfg.Pin),
@@ -648,6 +635,7 @@ button:hover{background:#283A2F}
 		micBadge, st.VolumePercent,
 		html.EscapeString(teamsBadge),
 		notifyPillText,
+		accessBanner,
 		html.EscapeString(cfg.Pin),
 		html.EscapeString(cfg.Pin),
 		html.EscapeString(pairURI),

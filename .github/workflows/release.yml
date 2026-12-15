@@ -32,6 +32,10 @@ concurrency:
 jobs:
   build-and-release:
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      version_name: ${{ steps.version.outputs.version_name }}
+      should_release: ${{ steps.version.outputs.should_release }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -183,15 +187,9 @@ jobs:
           "$APKSIGNER" verify --print-certs "$OUT"
           sha256sum "$OUT" > "${OUT}.sha256"
 
-          # Cross-compile standalone Windows PC Bridge (.exe) so GitHub Store surfaces both Android (.apk) and Windows (.exe)!
-          PC_OUT="band9-pc-bridge-${TAG}-windows-x64.exe"
-          (cd pc-bridge && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w -H=windowsgui" -o "../${PC_OUT}" .)
-          sha256sum "$PC_OUT" > "${PC_OUT}.sha256"
-
+          # Verify APK signature and checksum (Windows MSIX is built in the windows-latest job below)
           echo "apk=$OUT" >> "$GITHUB_OUTPUT"
           echo "sha=${OUT}.sha256" >> "$GITHUB_OUTPUT"
-          echo "pc_exe=$PC_OUT" >> "$GITHUB_OUTPUT"
-          echo "pc_sha=${PC_OUT}.sha256" >> "$GITHUB_OUTPUT"
 
       - name: Clean up temporary keystore
         if: always()
@@ -205,8 +203,6 @@ jobs:
           TAG="${{ steps.version.outputs.tag }}"
           APK="${{ steps.asset.outputs.apk }}"
           SHA="${{ steps.asset.outputs.sha }}"
-          PC_EXE="${{ steps.asset.outputs.pc_exe }}"
-          PC_SHA="${{ steps.asset.outputs.pc_sha }}"
 
           if ! git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null 2>&1; then
             git config user.name "github-actions[bot]"
@@ -216,9 +212,51 @@ jobs:
           fi
 
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$APK" "$SHA" "$PC_EXE" "$PC_SHA" --clobber
+            gh release upload "$TAG" "$APK" "$SHA" --clobber
           else
-            gh release create "$TAG" "$APK" "$SHA" "$PC_EXE" "$PC_SHA" \
+            gh release create "$TAG" "$APK" "$SHA" \
               --title "Band 9 Companion ${TAG}" \
               --generate-notes
           fi
+
+  build-windows-msix:
+    needs: build-and-release
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+
+      - name: Run Windows PC Bridge Go tests
+        working-directory: pc-bridge
+        run: go test -v ./...
+
+      - name: Build official Windows MSIX & Developer Mode unpacked package
+        if: needs.build-and-release.outputs.should_release == 'true'
+        shell: pwsh
+        run: |
+          $ver = "${{ needs.build-and-release.outputs.version_name }}"
+          & .\pc-bridge\msix\build-msix.ps1 -Version $ver
+          $msix = "pc-bridge\dist\band9-pc-bridge-v$ver-windows-x64.msix"
+          $zip  = "pc-bridge\dist\band9-pc-bridge-v$ver-msix-unpacked.zip"
+          "$((Get-FileHash $msix -Algorithm SHA256).Hash.ToLower())  $(Split-Path -Leaf $msix)" | Set-Content -NoNewline "$msix.sha256"
+          "$((Get-FileHash $zip  -Algorithm SHA256).Hash.ToLower())  $(Split-Path -Leaf $zip)"  | Set-Content -NoNewline "$zip.sha256"
+
+      - name: Upload Windows MSIX packages to GitHub Release
+        if: needs.build-and-release.outputs.should_release == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "${{ needs.build-and-release.outputs.tag }}"
+          $ver = "${{ needs.build-and-release.outputs.version_name }}"
+          gh release upload $tag `
+            "pc-bridge\dist\band9-pc-bridge-v$ver-windows-x64.msix" `
+            "pc-bridge\dist\band9-pc-bridge-v$ver-windows-x64.msix.sha256" `
+            "pc-bridge\dist\band9-pc-bridge-v$ver-msix-unpacked.zip" `
+            "pc-bridge\dist\band9-pc-bridge-v$ver-msix-unpacked.zip.sha256" `
+            --clobber

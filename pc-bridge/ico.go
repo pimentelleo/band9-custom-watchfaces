@@ -138,6 +138,83 @@ func renderAppIconFrame(sz int) *image.NRGBA {
 	return img
 }
 
+// GenerateMSIXAssets renders all high-DPI PNG tile/logo assets required by Microsoft Store
+// MSIX AppxManifest.xml (StoreLogo, Square44x44Logo + unplated taskbar targets, Square150x150Logo,
+// and Wide310x150Logo) into outDir.
+func GenerateMSIXAssets(outDir string) error {
+	if err := os.MkdirAll(outDir, 0o755); err != nil {
+		return err
+	}
+	squareSpecs := []struct {
+		name string
+		size int
+	}{
+		{"StoreLogo.png", 50},
+		{"StoreLogo.scale-200.png", 100},
+		{"Square44x44Logo.png", 44},
+		{"Square44x44Logo.scale-200.png", 88},
+		{"Square44x44Logo.targetsize-48.png", 48},
+		{"Square44x44Logo.targetsize-48_altform-unplated.png", 48},
+		{"Square44x44Logo.targetsize-256_altform-unplated.png", 256},
+		{"Square150x150Logo.png", 150},
+		{"Square150x150Logo.scale-200.png", 300},
+	}
+	for _, spec := range squareSpecs {
+		img := renderAppIconFrame(spec.size)
+		if err := writePNGFile(filepath.Join(outDir, spec.name), img); err != nil {
+			return err
+		}
+	}
+	wideSpecs := []struct {
+		name string
+		w, h int
+	}{
+		{"Wide310x150Logo.png", 310, 150},
+		{"Wide310x150Logo.scale-200.png", 620, 300},
+	}
+	for _, spec := range wideSpecs {
+		img := renderWideTile(spec.w, spec.h)
+		if err := writePNGFile(filepath.Join(outDir, spec.name), img); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func renderWideTile(w, h int) *image.NRGBA {
+	canvas := image.NewNRGBA(image.Rect(0, 0, w, h))
+	bg := color.NRGBA{0x0A, 0x0D, 0x10, 0xFF}
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			canvas.SetNRGBA(x, y, bg)
+		}
+	}
+	emblemSz := int(math.Round(float64(h) * 0.72))
+	emblem := renderAppIconFrame(emblemSz)
+	ox := (w - emblemSz) / 2
+	oy := (h - emblemSz) / 2
+	for y := 0; y < emblemSz; y++ {
+		for x := 0; x < emblemSz; x++ {
+			c := emblem.NRGBAAt(x, y)
+			if c.A == 0 {
+				continue
+			}
+			a := float64(c.A) / 255.0
+			blended := blendNRGBA(bg, c, a)
+			canvas.SetNRGBA(ox+x, oy+y, blended)
+		}
+	}
+	return canvas
+}
+
+func writePNGFile(path string, img image.Image) error {
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		return err
+	}
+	return os.WriteFile(path, buf.Bytes(), 0o644)
+}
+
 func clamp01(v float64) float64 {
 	if v < 0 {
 		return 0

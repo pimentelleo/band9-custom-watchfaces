@@ -781,6 +781,26 @@ class ProtocolUnitTest {
             com.pimentel.band9uploader.features.ReleaseLinks.extractLatestPcBridgeDownloadUrl(releasePayload),
         )
 
+        val msixReleasePayload = """
+            {
+              "tag_name": "v2.17.0",
+              "assets": [
+                {
+                  "name": "band9-pc-bridge-v2.17.0-windows-x64.msix",
+                  "browser_download_url": "https://github.com/pimentelleo/band9-custom-watchfaces/releases/download/v2.17.0/band9-pc-bridge-v2.17.0-windows-x64.msix"
+                },
+                {
+                  "name": "band9-pc-bridge-v2.17.0-msix-unpacked.zip",
+                  "browser_download_url": "https://github.com/pimentelleo/band9-custom-watchfaces/releases/download/v2.17.0/band9-pc-bridge-v2.17.0-msix-unpacked.zip"
+                }
+              ]
+            }
+        """.trimIndent()
+        assertEquals(
+            "https://github.com/pimentelleo/band9-custom-watchfaces/releases/download/v2.17.0/band9-pc-bridge-v2.17.0-msix-unpacked.zip",
+            com.pimentel.band9uploader.features.ReleaseLinks.extractLatestPcBridgeDownloadUrl(msixReleasePayload),
+        )
+
         // Reject untrusted hosts or non-HTTPS URLs
         val untrustedPayload = """{"assets":[{"browser_download_url":"http://evil.example.com/band9-pc-bridge-v2.15.0-windows-x64.exe"}]}"""
         assertNull(com.pimentel.band9uploader.features.ReleaseLinks.extractLatestPcBridgeDownloadUrl(untrustedPayload))

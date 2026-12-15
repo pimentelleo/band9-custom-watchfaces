@@ -8,7 +8,8 @@ import (
 	"syscall"
 )
 
-func NotifyTrayUpdated() {}
+func NotifyTrayUpdated()               {}
+func OpenWindowsNotificationSettings() {}
 
 func RunTrayLoop(_ *BridgeServer) error {
 	ch := make(chan os.Signal, 1)

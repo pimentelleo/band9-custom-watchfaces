@@ -59,25 +59,29 @@ object ReleaseLinks {
     }
 
     /**
-     * Extracts the direct `.exe` download URL (`band9-pc-bridge-*-windows-x64.exe`) from a
-     * GitHub Releases API JSON payload using pure-Kotlin scanning (no Android `org.json` dependency).
+     * Extracts the direct Windows PC Bridge download URL from a GitHub Releases API JSON payload
+     * (preferring the unpacked MSIX Dev Mode zip, then Store `.msix`, then legacy `.exe`).
      */
     fun extractLatestPcBridgeDownloadUrl(releaseJson: String): String? {
         val regex = Regex(""""browser_download_url"\s*:\s*"([^"]+)"""")
+        var zipCandidate: String? = null
+        var msixCandidate: String? = null
+        var exeCandidate: String? = null
         for (match in regex.findAll(releaseJson)) {
             val candidate = match.groupValues[1]
                 .replace("\\u0026", "&")
                 .replace("\\/", "/")
                 .trim()
+            if (!isTrustedGitHubAssetUrl(candidate)) continue
             val fileName = candidate.substringAfterLast('/').substringBefore('?').lowercase(Locale.ROOT)
-            if (fileName.startsWith("band9-pc-bridge-") &&
-                fileName.endsWith("-windows-x64.exe") &&
-                isTrustedGitHubAssetUrl(candidate)
-            ) {
-                return candidate
+            if (!fileName.startsWith("band9-pc-bridge-")) continue
+            when {
+                fileName.endsWith("-msix-unpacked.zip") -> if (zipCandidate == null) zipCandidate = candidate
+                fileName.endsWith("-windows-x64.msix") -> if (msixCandidate == null) msixCandidate = candidate
+                fileName.endsWith("-windows-x64.exe") -> if (exeCandidate == null) exeCandidate = candidate
             }
         }
-        return null
+        return zipCandidate ?: msixCandidate ?: exeCandidate
     }
 
     /**

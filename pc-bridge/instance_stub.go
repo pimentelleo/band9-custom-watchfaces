@@ -2,7 +2,5 @@
 
 package main
 
-func ReplacePreviousInstance()          {}
-func CleanupPidFile()                   {}
-func SelfInstallAndRelaunch() bool      { return false }
-func CleanupDownloadedInstaller(string) {}
+func HandleSingleInstance() bool { return false }
+func CleanupPidFile()            {}

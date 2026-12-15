@@ -9,12 +9,13 @@ import (
 )
 
 type PcNotificationEvent struct {
+	Action      string `json:"action,omitempty"` // "add" (default) or "remove"
 	ID          int64  `json:"id"`
 	AppID       string `json:"appId"`
 	AppName     string `json:"appName"`
-	Title       string `json:"title"`
-	Body        string `json:"body"`
-	TimestampMs int64  `json:"timestampMs"`
+	Title       string `json:"title,omitempty"`
+	Body        string `json:"body,omitempty"`
+	TimestampMs int64  `json:"timestampMs,omitempty"`
 }
 
 type WindowsNotifyApp struct {
@@ -292,4 +293,19 @@ func windowsFiletimeToUnixMs(ft int64) int64 {
 		return 0
 	}
 	return (ft - epochDiff100ns) / 10000
+}
+
+// WellKnownDesktopApps provides starter presets so users can immediately select popular
+// Windows apps (such as GitHub / Copilot) before the first live notification arrives.
+var WellKnownDesktopApps = []SeenNotifyApp{
+	{ID: "com.github.githubapp", DisplayName: "GitHub / Copilot"},
+	{ID: "MSTeams_8wekyb3d8bbwe!MSTeams", DisplayName: "Microsoft Teams"},
+	{ID: "Microsoft.VisualStudioCode", DisplayName: "Visual Studio Code"},
+	{ID: "Microsoft.OutlookForWindows_8wekyb3d8bbwe!Microsoft.OutlookforWindows", DisplayName: "Outlook"},
+	{ID: "com.squirrel.Discord.Discord", DisplayName: "Discord"},
+	{ID: "5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App", DisplayName: "WhatsApp"},
+	{ID: "Telegram.TelegramDesktop", DisplayName: "Telegram"},
+	{ID: "com.squirrel.slack.slack", DisplayName: "Slack"},
+	{ID: "Microsoft.MicrosoftEdge.Stable_8wekyb3d8bbwe!App", DisplayName: "Microsoft Edge"},
+	{ID: "Chrome", DisplayName: "Google Chrome"},
 }

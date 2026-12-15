@@ -17,20 +17,13 @@ import (
 // Zero CGO, zero external dependencies — cross-compiles cleanly from Linux CI!
 
 var (
-	modOle32    = syscall.NewLazyDLL("ole32.dll")
-	modUser32   = syscall.NewLazyDLL("user32.dll")
-	modAdvapi32 = syscall.NewLazyDLL("advapi32.dll")
+	modOle32  = syscall.NewLazyDLL("ole32.dll")
+	modUser32 = syscall.NewLazyDLL("user32.dll")
 
 	procCoInitializeEx   = modOle32.NewProc("CoInitializeEx")
 	procCoUninitialize   = modOle32.NewProc("CoUninitialize")
 	procCoCreateInstance = modOle32.NewProc("CoCreateInstance")
 	procKeybdEvent       = modUser32.NewProc("keybd_event")
-
-	procRegOpenKeyExW    = modAdvapi32.NewProc("RegOpenKeyExW")
-	procRegQueryValueExW = modAdvapi32.NewProc("RegQueryValueExW")
-	procRegSetValueExW   = modAdvapi32.NewProc("RegSetValueExW")
-	procRegDeleteValueW  = modAdvapi32.NewProc("RegDeleteValueW")
-	procRegCloseKey      = modAdvapi32.NewProc("RegCloseKey")
 )
 
 type winGUID struct {
@@ -623,63 +616,6 @@ func setVolumeBySteps(vol *comObj, targetScalar float32) error {
 		if int32(hr) < 0 || cur == prev {
 			break
 		}
-	}
-	return nil
-}
-
-// ============================================================================
-// Windows Autostart Registry (HKCU\Software\Microsoft\Windows\CurrentVersion\Run)
-// ============================================================================
-
-const (
-	hkeyCurrentUser = uintptr(0x80000001)
-	keyQueryValue   = 0x0001
-	keySetValue     = 0x0002
-	regSz           = 1
-	runKeyPath      = `Software\Microsoft\Windows\CurrentVersion\Run`
-	runValueName    = "Band9PcBridge"
-)
-
-func IsAutostartEnabled() bool {
-	sub, _ := syscall.UTF16PtrFromString(runKeyPath)
-	val, _ := syscall.UTF16PtrFromString(runValueName)
-	var hKey uintptr
-	r, _, _ := procRegOpenKeyExW.Call(hkeyCurrentUser, uintptr(unsafe.Pointer(sub)), 0, keyQueryValue, uintptr(unsafe.Pointer(&hKey)))
-	if r != 0 {
-		return false
-	}
-	defer procRegCloseKey.Call(hKey)
-	var typ uint32
-	var sz uint32
-	r, _, _ = procRegQueryValueExW.Call(hKey, uintptr(unsafe.Pointer(val)), 0, uintptr(unsafe.Pointer(&typ)), 0, uintptr(unsafe.Pointer(&sz)))
-	return r == 0 && sz > 2
-}
-
-func SetAutostartEnabled(enable bool, exePath string) error {
-	sub, _ := syscall.UTF16PtrFromString(runKeyPath)
-	val, _ := syscall.UTF16PtrFromString(runValueName)
-	var hKey uintptr
-	r, _, _ := procRegOpenKeyExW.Call(hkeyCurrentUser, uintptr(unsafe.Pointer(sub)), 0, keySetValue, uintptr(unsafe.Pointer(&hKey)))
-	if r != 0 {
-		return fmt.Errorf("RegOpenKeyExW failed: %d", r)
-	}
-	defer procRegCloseKey.Call(hKey)
-	if !enable {
-		_, _, _ = procRegDeleteValueW.Call(hKey, uintptr(unsafe.Pointer(val)))
-		return nil
-	}
-	cmd := fmt.Sprintf("\"%s\"", exePath)
-	u16, _ := syscall.UTF16FromString(cmd)
-	r, _, _ = procRegSetValueExW.Call(
-		hKey,
-		uintptr(unsafe.Pointer(val)),
-		0,
-		regSz,
-		uintptr(unsafe.Pointer(&u16[0])),
-		uintptr(len(u16)*2),
-	)
-	if r != 0 {
-		return fmt.Errorf("RegSetValueExW failed: %d", r)
 	}
 	return nil
 }

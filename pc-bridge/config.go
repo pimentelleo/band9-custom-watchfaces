@@ -12,17 +12,23 @@ import (
 )
 
 const (
-	AppVersion    = "2.16.0"
+	AppVersion    = "2.17.0"
 	DefaultPort   = 8942
 	DiscoveryPort = 8943
 )
 
+type SeenNotifyApp struct {
+	ID          string `json:"id"`
+	DisplayName string `json:"displayName,omitempty"`
+	ToastCount  int    `json:"toastCount,omitempty"`
+}
+
 type Config struct {
-	Port                   int      `json:"port"`
-	Pin                    string   `json:"pin"`
-	TeamsToken             string   `json:"teams_token,omitempty"`
-	DesktopShortcutCreated bool     `json:"desktop_shortcut_created,omitempty"`
-	NotifyAllowedApps      []string `json:"notify_allowed_apps,omitempty"`
+	Port              int             `json:"port"`
+	Pin               string          `json:"pin"`
+	TeamsToken        string          `json:"teams_token,omitempty"`
+	NotifyAllowedApps []string        `json:"notify_allowed_apps,omitempty"`
+	SeenNotifyApps    []SeenNotifyApp `json:"seen_notify_apps,omitempty"`
 }
 
 type ConfigStore struct {
@@ -95,13 +101,53 @@ func (cs *ConfigStore) RegeneratePin() string {
 	return cs.cfg.Pin
 }
 
-func (cs *ConfigStore) MarkDesktopShortcutCreated() {
-	cs.mu.Lock()
-	defer cs.mu.Unlock()
-	if cs.cfg.DesktopShortcutCreated {
+func (cs *ConfigStore) GetSeenNotifyApps() []SeenNotifyApp {
+	cs.mu.RLock()
+	defer cs.mu.RUnlock()
+	out := make([]SeenNotifyApp, len(cs.cfg.SeenNotifyApps))
+	copy(out, cs.cfg.SeenNotifyApps)
+	return out
+}
+
+func (cs *ConfigStore) RecordSeenNotifyApp(appID, displayName string, incrementCount bool) {
+	id := strings.TrimSpace(appID)
+	if id == "" {
 		return
 	}
-	cs.cfg.DesktopShortcutCreated = true
+	disp := strings.TrimSpace(displayName)
+	low := strings.ToLower(id)
+
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	for i := range cs.cfg.SeenNotifyApps {
+		if strings.ToLower(cs.cfg.SeenNotifyApps[i].ID) == low {
+			changed := false
+			if disp != "" && cs.cfg.SeenNotifyApps[i].DisplayName != disp {
+				cs.cfg.SeenNotifyApps[i].DisplayName = disp
+				changed = true
+			}
+			if incrementCount {
+				cs.cfg.SeenNotifyApps[i].ToastCount++
+				changed = true
+			}
+			if changed {
+				_ = cs.saveLocked()
+			}
+			return
+		}
+	}
+	cnt := 0
+	if incrementCount {
+		cnt = 1
+	}
+	cs.cfg.SeenNotifyApps = append(cs.cfg.SeenNotifyApps, SeenNotifyApp{
+		ID:          id,
+		DisplayName: disp,
+		ToastCount:  cnt,
+	})
+	if len(cs.cfg.SeenNotifyApps) > 120 {
+		cs.cfg.SeenNotifyApps = cs.cfg.SeenNotifyApps[len(cs.cfg.SeenNotifyApps)-120:]
+	}
 	_ = cs.saveLocked()
 }
 

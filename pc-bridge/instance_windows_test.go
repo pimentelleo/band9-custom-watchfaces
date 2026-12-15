@@ -4,72 +4,62 @@ package main
 
 import (
 	"bytes"
+	"encoding/binary"
 	"os"
 	"path/filepath"
 	"testing"
 )
 
-func TestCreateWindowsShortcutViaCOM(t *testing.T) {
+func TestGenerateMSIXAssetsProducesAllStorePNGs(t *testing.T) {
 	dir := t.TempDir()
-	fakeExe := filepath.Join(dir, "band9-pc-bridge.exe")
-	if err := os.WriteFile(fakeExe, []byte("MZ"), 0o755); err != nil {
-		t.Fatalf("write fake exe: %v", err)
+	if err := GenerateMSIXAssets(dir); err != nil {
+		t.Fatalf("GenerateMSIXAssets failed: %v", err)
 	}
-	icoPath := filepath.Join(dir, "band9-pc-bridge.ico")
-	if err := WriteAppIconICO(icoPath); err != nil {
-		t.Fatalf("WriteAppIconICO: %v", err)
+	pngMagic := []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'}
+	required := []string{
+		"StoreLogo.png",
+		"StoreLogo.scale-200.png",
+		"Square44x44Logo.png",
+		"Square44x44Logo.scale-200.png",
+		"Square44x44Logo.targetsize-48.png",
+		"Square44x44Logo.targetsize-48_altform-unplated.png",
+		"Square44x44Logo.targetsize-256_altform-unplated.png",
+		"Square150x150Logo.png",
+		"Square150x150Logo.scale-200.png",
+		"Wide310x150Logo.png",
+		"Wide310x150Logo.scale-200.png",
 	}
-	lnkPath := filepath.Join(dir, "Band 9 PC Bridge.lnk")
-	if err := CreateWindowsShortcut(lnkPath, fakeExe, dir, icoPath, "Band 9 PC Bridge test"); err != nil {
-		t.Fatalf("CreateWindowsShortcut failed: %v", err)
+	for _, name := range required {
+		raw, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatalf("missing generated asset %s: %v", name, err)
+		}
+		if !bytes.HasPrefix(raw, pngMagic) {
+			t.Fatalf("%s is not a valid PNG", name)
+		}
 	}
-	raw, err := os.ReadFile(lnkPath)
-	if err != nil {
-		t.Fatalf("read shortcut: %v", err)
-	}
-	// Standard MS-SHLLINK header: HeaderSize=0x4C + CLSID_ShellLink {00021401-0000-0000-C000-000000000046}
-	lnkMagic := []byte{0x4C, 0x00, 0x00, 0x00, 0x01, 0x14, 0x02, 0x00}
-	if !bytes.HasPrefix(raw, lnkMagic) {
-		t.Fatalf("created .lnk missing MS-SHLLINK magic header, got %x", raw[:min(16, len(raw))])
+	ico, err := BuildAppIconICO()
+	if err != nil || len(ico) < 64 || binary.LittleEndian.Uint16(ico[2:4]) != 1 {
+		t.Fatalf("BuildAppIconICO invalid: len=%d err=%v", len(ico), err)
 	}
 }
 
-func TestIsSafeCleanupPath(t *testing.T) {
-	allowed := []string{
-		`C:\Users\alice\Downloads\band9-pc-bridge-v2.14.1-windows-x64.exe`,
-		`C:\Users\alice\AppData\Local\Temp\band9-pc-bridge-test.exe`,
-	}
-	for _, p := range allowed {
-		if !isSafeCleanupPath(p) {
-			t.Fatalf("expected %q to be allowed for cleanup", p)
-		}
-	}
-
-	blocked := []string{
-		"",
-		canonicalInstallPath(),
-		`C:\Users\alice\Downloads\other-app.exe`,
-		`C:\Users\alice\Downloads\band9-pc-bridge-v2.14.1.zip`,
-		`C:\Users\alice\projetos\band9-active-face-uploader\pc-bridge\band9-pc-bridge.exe`,
-		filepath.Join(`C:\Program Files`, "Band9", "band9-pc-bridge.exe"),
-	}
-	for _, p := range blocked {
-		if isSafeCleanupPath(p) {
-			t.Fatalf("expected %q to be blocked from cleanup", p)
-		}
-	}
-}
-
-func TestListWindowsNotifyAppsReadsLiveWpnDB(t *testing.T) {
+func TestWinRTListAppsMergesPresetsAndSeenApps(t *testing.T) {
 	cfgStore, err := LoadConfigStore(filepath.Join(t.TempDir(), "config.json"))
 	if err != nil {
 		t.Fatalf("LoadConfigStore: %v", err)
 	}
+	cfgStore.RecordSeenNotifyApp("com.example.custom", "Custom App", true)
+	cfgStore.SetNotifyAllowedApps([]string{"com.github.githubapp"})
+
 	apps, err := ListWindowsNotifyApps(cfgStore)
 	if err != nil {
-		t.Skipf("wpndatabase.db unavailable in this environment: %v", err)
+		t.Fatalf("ListWindowsNotifyApps: %v", err)
 	}
-	if len(apps) == 0 {
-		t.Fatal("expected at least one Windows notification handler from wpndatabase.db")
+	if len(apps) < len(WellKnownDesktopApps) {
+		t.Fatalf("expected presets + seen apps, got %d", len(apps))
+	}
+	if apps[0].ID != "com.github.githubapp" || !apps[0].Allowed {
+		t.Fatalf("expected allowed GitHub app sorted first, got %+v", apps[0])
 	}
 }

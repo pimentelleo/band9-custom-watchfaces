@@ -1061,11 +1061,19 @@ class MutationHardeningTest {
             """{"id":901,"appId":"com.github.githubapp","appName":"GitHub / Copilot","title":"Copilot","body":"PR #12 \u0026 checks\nok","timestampMs":1734290000123}"""
         )!!
         assertEquals(901L, parsedNotif.id)
+        assertEquals("add", parsedNotif.action)
         assertEquals("com.github.githubapp", parsedNotif.appId)
         assertEquals("GitHub / Copilot", parsedNotif.appName)
         assertEquals("Copilot", parsedNotif.title)
         assertEquals("PR #12 & checks\nok", parsedNotif.body)
         assertEquals(1734290000123L, parsedNotif.timestampMs)
+        val removedNotif = PcBridgeClient.parsePcNotificationJson(
+            """{"action":"remove","id":901,"appId":"com.github.githubapp"}"""
+        )!!
+        assertEquals("remove", removedNotif.action)
+        assertEquals(901L, removedNotif.id)
+        assertEquals("com.github.githubapp", removedNotif.appId)
+        assertNull(PcBridgeClient.parsePcNotificationJson("""{"action":"remove","id":0}"""))
         assertNull(PcBridgeClient.parsePcNotificationJson("not-json"))
         assertNull(PcBridgeClient.parsePcNotificationJson("""{"id":1,"title":"","body":""}"""))
 

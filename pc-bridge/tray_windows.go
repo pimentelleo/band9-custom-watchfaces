@@ -4,7 +4,6 @@ package main
 
 import (
 	"fmt"
-	"os"
 	"runtime"
 	"sync"
 	"syscall"
@@ -75,8 +74,6 @@ const (
 	cmdToggleStartup = 1003
 	cmdRegenPin      = 1004
 	cmdQuit          = 1005
-	cmdCheckUpdate   = 1006
-	cmdInstallUpdate = 1007
 )
 
 type wndClassExW struct {
@@ -192,6 +189,10 @@ func openURL(u string) {
 	_, _, _ = procShellExecuteW.Call(0, uintptr(unsafe.Pointer(verb)), uintptr(unsafe.Pointer(target)), 0, 0, 1)
 }
 
+func OpenWindowsNotificationSettings() {
+	openURL("ms-settings:privacy-notifications")
+}
+
 func refreshTrayIcon(showBalloon bool, balloonTitle, balloonBody string) {
 	if trayHwnd == 0 || trayBridge == nil {
 		return
@@ -284,21 +285,11 @@ func showContextMenu(hwnd uintptr) {
 	if IsAutostartEnabled() {
 		startupFlags |= mfChecked
 	}
+	if !IsPackagedMSIX() {
+		startupFlags |= mfGrayed
+	}
 	addItem(startupFlags, cmdToggleStartup, "Iniciar com o Windows")
 	addItem(mfString, cmdRegenPin, "Gerar novo PIN")
-	if trayBridge.updater != nil {
-		ust := trayBridge.updater.State()
-		switch ust.Status {
-		case "available":
-			addItem(mfString, cmdInstallUpdate, fmt.Sprintf("Atualizar agora (v%s) ↑", ust.LatestVersion))
-		case "checking":
-			addItem(mfString|mfGrayed, 0, "Verificando atualizações...")
-		case "downloading", "installing":
-			addItem(mfString|mfGrayed, 0, "Baixando atualização...")
-		default:
-			addItem(mfString, cmdCheckUpdate, "Verificar atualizações")
-		}
-	}
 	addItem(mfSeparator, 0, "")
 	addItem(mfString, cmdQuit, "Sair")
 
@@ -337,24 +328,12 @@ func trayWndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 			_, _ = trayBridge.audio.ToggleMicMuted()
 			refreshTrayIcon(false, "", "")
 		case cmdToggleStartup:
-			if exe, err := os.Executable(); err == nil {
-				_ = SetAutostartEnabled(!IsAutostartEnabled(), exe)
+			if err := SetAutostartEnabled(!IsAutostartEnabled(), ""); err != nil {
+				refreshTrayIcon(true, "Inicialização do Windows", err.Error())
 			}
 		case cmdRegenPin:
 			newPin := trayBridge.cfgStore.RegeneratePin()
 			refreshTrayIcon(true, "Novo PIN gerado", fmt.Sprintf("PIN atualizado: %s", newPin))
-		case cmdCheckUpdate:
-			if trayBridge.updater != nil {
-				go func() {
-					_, _ = trayBridge.updater.CheckNow(true)
-				}()
-			}
-		case cmdInstallUpdate:
-			if trayBridge.updater != nil {
-				go func() {
-					_ = trayBridge.updater.InstallUpdate()
-				}()
-			}
 		case cmdQuit:
 			_, _, _ = procDestroyWindow.Call(hwnd)
 		}

@@ -77,5 +77,3 @@ func (s *stubAudioController) SetMasterVolume(percent int) error {
 }
 
 func (s *stubAudioController) SendMediaKey(action string) error { return nil }
-func IsAutostartEnabled() bool                                   { return false }
-func SetAutostartEnabled(enable bool, exePath string) error      { return nil }

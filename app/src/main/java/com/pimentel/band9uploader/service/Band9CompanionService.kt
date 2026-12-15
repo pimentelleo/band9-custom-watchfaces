@@ -1440,14 +1440,19 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
 
     private fun forwardPcNotificationToWatch(notif: PcBridgeClient.PcNotification) {
         if (!bleClient.isAuthenticated || !prefs.pcBridgeEnabled || !prefs.pcNotificationsEnabled) return
+        val bandPkg = PcBridgeClient.mapPcAppToBandPackage(notif.appId)
+        val uid = 800_000 + ((notif.id and 0x7FFF_FFFFL) % 99_999L).toInt()
+        if (notif.action == "remove") {
+            recentPcNotifIds.remove(notif.id)
+            bleClient.dismissNotification(uid, bandPkg, null)
+            return
+        }
         if (prefs.dndSyncEnabled && isPhoneInDnd()) return
         if (notif.id > 0L) {
             if (recentPcNotifIds.contains(notif.id)) return
             recentPcNotifIds.addLast(notif.id)
             while (recentPcNotifIds.size > 64) recentPcNotifIds.removeFirst()
         }
-        val bandPkg = PcBridgeClient.mapPcAppToBandPackage(notif.appId)
-        val uid = 800_000 + ((notif.id and 0x7FFF_FFFFL) % 99_999L).toInt()
         val appLabel = notif.appName.ifBlank { "PC" }.take(36)
         val cleanTitle = notif.title.take(80)
         val cleanBody = notif.body.take(240)

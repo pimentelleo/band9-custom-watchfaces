@@ -15,15 +15,12 @@ func main() {
 	headless := flag.Bool("headless", false, "Run without Windows system tray icon (CLI mode)")
 	testAudio := flag.Bool("test-audio", false, "Verify Windows WASAPI mic mute + master volume and exit")
 	enableTeamsAPI := flag.Bool("teams-api", false, "Opt-in legacy Teams local WebSocket API (disabled by default for 0.00% idle CPU)")
-	noInstall := flag.Bool("no-install", false, "Run directly from current path without installing to LocalAppData")
-	cleanupSrc := flag.String("cleanup-src", "", "Internal: delete previous downloaded installer after handoff")
-	uninstall := flag.Bool("uninstall", false, "Remove Band 9 PC Bridge, shortcuts, autostart, and user data")
-	quiet := flag.Bool("quiet", false, "Suppress confirmation dialogs during --uninstall")
+	genAssets := flag.String("generate-msix-assets", "", "Generate MSIX Store PNG assets into directory and exit")
 	flag.Parse()
 
-	if *uninstall {
-		if err := RunUninstall(*quiet); err != nil {
-			fmt.Fprintf(os.Stderr, "uninstall error: %v\n", err)
+	if *genAssets != "" {
+		if err := GenerateMSIXAssets(*genAssets); err != nil {
+			fmt.Fprintf(os.Stderr, "asset generation error: %v\n", err)
 			os.Exit(1)
 		}
 		return
@@ -33,27 +30,21 @@ func main() {
 	if *testAudio {
 		vol, errV := audio.GetMasterVolume()
 		snap, errM := audio.InspectMics()
-		fmt.Printf("WASAPI MasterVolume=%d%% (err=%v) | MicMuted=%v InUse=%v App=%q Active=%d/%d (err=%v) | MACs=%v\n",
-			vol, errV, snap.Muted, snap.InUse, snap.ActiveApp, snap.ActiveMicCount, snap.TotalMicCount, errM, getLocalLanMacs())
+		fmt.Printf("MSIX=%v NotifyAccess=%s | WASAPI MasterVolume=%d%% (err=%v) | MicMuted=%v InUse=%v App=%q Active=%d/%d (err=%v) | MACs=%v\n",
+			IsPackagedMSIX(), GetNotificationAccessStatus(), vol, errV, snap.Muted, snap.InUse, snap.ActiveApp, snap.ActiveMicCount, snap.TotalMicCount, errM, getLocalLanMacs())
 		if errV != nil && errM != nil {
 			os.Exit(1)
 		}
 		return
 	}
 
-	// Self-install/update into %LOCALAPPDATA%\Band9PcBridge\band9-pc-bridge.exe when run from Downloads (GitHub Store)
-	if !*headless && !*noInstall {
-		if SelfInstallAndRelaunch() {
+	// Single-instance check: focuses existing same-path MSIX dashboard or cleanly replaces legacy instance
+	if !*headless {
+		if HandleSingleInstance() {
 			return
 		}
+		defer CleanupPidFile()
 	}
-	if *cleanupSrc != "" {
-		CleanupDownloadedInstaller(*cleanupSrc)
-	}
-
-	// Cleanly replace any older running Band 9 PC Bridge instance before binding ports / tray icon
-	ReplacePreviousInstance()
-	defer CleanupPidFile()
 
 	cfgStore, err := LoadConfigStore("")
 	if err != nil {
@@ -62,42 +53,22 @@ func main() {
 	}
 	cfg := cfgStore.Get()
 
-	// Ensure custom icon, Start Menu + Desktop shortcuts, and per-user Windows Installed Apps entry
-	if !*headless && !*noInstall {
-		EnsureUserInstallations(cfgStore, "")
-	}
-
 	teams := NewTeamsClient(cfgStore, NotifyTrayUpdated)
 	if *enableTeamsAPI {
 		teams.Start()
 		defer teams.Stop()
 	}
 
-	updater := NewUpdater(func(_ UpdateState, notifyBalloon bool, title, body string) {
-		if notifyBalloon && title != "" {
-			ShowTrayBalloon(title, body)
-		} else {
-			NotifyTrayUpdated()
-		}
-	})
-
 	notifyHub := NewNotificationHub(func(_ int) {
 		NotifyTrayUpdated()
 	})
-	notifyWatcher := NewWindowsNotificationWatcher(cfgStore, notifyHub)
+	notifyWatcher := NewWindowsNotificationWatcher(cfgStore, notifyHub, NotifyTrayUpdated)
 	notifyWatcher.Start()
 	defer notifyWatcher.Stop()
 
 	bridge := NewBridgeServer(cfgStore, audio, teams, NotifyTrayUpdated)
-	bridge.SetUpdater(updater)
 	bridge.SetNotificationHub(notifyHub)
-
-	// One-shot startup check (4s after boot, zero continuous polling) — notifies tray if newer release exists
-	if !*headless {
-		time.AfterFunc(4*time.Second, func() {
-			_, _ = updater.CheckNow(false)
-		})
-	}
+	bridge.SetNotificationWatcher(notifyWatcher)
 
 	// Retry UDP + TCP bind briefly in case the replaced instance's sockets are still draining
 	var udpConn *net.UDPConn

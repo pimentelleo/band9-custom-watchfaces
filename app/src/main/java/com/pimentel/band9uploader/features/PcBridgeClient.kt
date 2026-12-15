@@ -73,6 +73,7 @@ object PcBridgeClient {
         val title: String,
         val body: String,
         val timestampMs: Long,
+        val action: String = "add",
     )
 
     sealed class StreamExit {
@@ -482,12 +483,25 @@ object PcBridgeClient {
     internal fun parsePcNotificationJson(json: String): PcNotification? {
         val trimmed = json.trim()
         if (!trimmed.startsWith("{")) return null
+        val action = extractJsonString(trimmed, "action").lowercase(Locale.ROOT).ifBlank { "add" }
         val appId = extractJsonString(trimmed, "appId")
         val appName = extractJsonString(trimmed, "appName")
         val title = extractJsonString(trimmed, "title")
         val body = extractJsonString(trimmed, "body")
-        if (title.isBlank() && body.isBlank()) return null
         val id = extractJsonLong(trimmed, "id", 0L)
+        if (action == "remove") {
+            if (id <= 0L) return null
+            return PcNotification(
+                id = id,
+                appId = appId,
+                appName = appName.ifBlank { "Windows PC" },
+                title = "",
+                body = "",
+                timestampMs = 0L,
+                action = "remove",
+            )
+        }
+        if (title.isBlank() && body.isBlank()) return null
         val ts = extractJsonLong(trimmed, "timestampMs", 0L)
         return PcNotification(
             id = id,
@@ -496,6 +510,7 @@ object PcBridgeClient {
             title = title.ifBlank { appName.ifBlank { "Windows PC" } },
             body = body,
             timestampMs = ts,
+            action = "add",
         )
     }
 

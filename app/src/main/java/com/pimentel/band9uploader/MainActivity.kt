@@ -1878,20 +1878,20 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
                     val cm = getSystemService(ClipboardManager::class.java)
                     cm?.setPrimaryClip(ClipData.newPlainText("Band 9 PC Bridge", target.url))
                     val shareText = if (target.isDirectExe) {
-                        "Band 9 PC Bridge para Windows (.exe):\n${target.url}"
+                        "Band 9 PC Bridge para Windows (MSIX):\n${target.url}"
                     } else {
-                        "Baixe o Band 9 PC Bridge (.exe) para Windows na página de Releases:\n${target.url}"
+                        "Baixe o Band 9 PC Bridge (MSIX) para Windows na página de Releases:\n${target.url}"
                     }
                     val shareIntent = Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"
-                        putExtra(Intent.EXTRA_SUBJECT, "Band 9 PC Bridge (Windows .exe)")
+                        putExtra(Intent.EXTRA_SUBJECT, "Band 9 PC Bridge (Windows MSIX)")
                         putExtra(Intent.EXTRA_TEXT, shareText)
                     }
                     toast("Link copiado! Escolha como enviar para o PC.")
                     startActivity(Intent.createChooser(shareIntent, "Enviar link do PC Bridge"))
                 } else {
                     if (target.isDirectExe) {
-                        toast("Abrindo download do Band 9 PC Bridge (.exe)...")
+                        toast("Abrindo download do Band 9 PC Bridge (MSIX)...")
                     } else {
                         toast("Abrindo página da versão mais recente...")
                     }
