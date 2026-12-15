@@ -8,14 +8,14 @@ $dir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $manifest = Join-Path $dir "AppxManifest.xml"
 
 if (-not (Test-Path $manifest)) {
-    throw "AppxManifest.xml não encontrado em $dir"
+    throw "AppxManifest.xml nao encontrado em $dir"
 }
 
 # Check Windows Developer Mode
 $devVal = (Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock" -ErrorAction SilentlyContinue).AllowDevelopmentWithoutDevLicense
 if ($devVal -ne 1) {
-    Write-Warning "O Modo de Desenvolvedor do Windows não está ativo."
-    Write-Host "Abra Configurações → Sistema → Para desenvolvedores → ative 'Modo de desenvolvedor' e execute este script novamente." -ForegroundColor Yellow
+    Write-Warning "O Modo de Desenvolvedor do Windows nao esta ativo."
+    Write-Host "Abra Configuracoes -> Sistema -> Para desenvolvedores -> ative 'Modo de desenvolvedor' e execute este script novamente." -ForegroundColor Yellow
     Start-Process "ms-settings:developers"
     exit 1
 }
@@ -32,13 +32,13 @@ if ($existing) {
 }
 
 # Register unpacked manifest in place (keep this folder in a permanent location!)
-Add-AppxPackage -Register $manifest -DisableDevelopmentMode:$false
+Add-AppxPackage -Register $manifest
 
 $pkg = Get-AppxPackage -Name "LeonardoAraujoPimentel.Band9PCBridge"
 if (-not $pkg) {
     throw "Falha ao registrar pacote MSIX."
 }
 
-Write-Host "Band 9 PC Bridge registrado com sucesso ($($pkg.PackageFullName)) ✓" -ForegroundColor Green
+Write-Host "Band 9 PC Bridge registrado com sucesso ($($pkg.PackageFullName))" -ForegroundColor Green
 Write-Host "Iniciando Band 9 PC Bridge via Package Identity..." -ForegroundColor Cyan
 Start-Process "explorer.exe" "shell:AppsFolder\$($pkg.PackageFamilyName)!Band9PcBridge"

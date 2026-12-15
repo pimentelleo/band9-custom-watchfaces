@@ -60,7 +60,7 @@ $makeappx = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\make
     Sort-Object FullName -Descending |
     Select-Object -First 1
 if (-not $makeappx) {
-    throw "makeappx.exe not found — install Windows 10/11 SDK"
+    throw "makeappx.exe not found - install Windows 10/11 SDK"
 }
 $sdkBin = Split-Path -Parent $makeappx.FullName
 $makepri = Join-Path $sdkBin "makepri.exe"
