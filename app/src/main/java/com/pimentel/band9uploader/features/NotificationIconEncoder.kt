@@ -5,9 +5,12 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
+import android.graphics.RectF
 import android.graphics.drawable.AdaptiveIconDrawable
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.util.DisplayMetrics
 import com.pimentel.band9uploader.protocol.XiaomiCrypto
@@ -45,6 +48,9 @@ object NotificationIconEncoder {
 
     // Band 9 Active (N69) firmware caps notify_icon_head package keys at 28-31 bytes (32B with NUL)
     const val MAX_WIRE_APP_ID_LEN = 28
+    /** Virtual Band 9 Active package IDs for PC Bridge notifications (rendered as crisp 28px circular badges). */
+    const val VIRTUAL_PC_GITHUB_PKG = "b9.pc.github"
+    const val VIRTUAL_PC_WINDOWS_PKG = "b9.pc.win"
     /**
      * Default icon cache epoch starts at 2 so upgrading past the v2.15.0 two-part upload bug
      * automatically gives every non-ROM app a clean flash slot on Band 9 Active without a factory reset.
@@ -79,7 +85,7 @@ object NotificationIconEncoder {
     )
 
     fun isBuiltInRomPackage(packageName: String): Boolean =
-        packageName in BUILT_IN_ROM_PACKAGES || packageName.startsWith("b9.nav.")
+        packageName in BUILT_IN_ROM_PACKAGES || packageName.startsWith("b9.nav.") || packageName.startsWith("b9.pc.")
 
     /**
      * Maps an Android package name to a deterministic <=28-char wire `app_id` for Band 9 Active.
@@ -146,6 +152,9 @@ object NotificationIconEncoder {
      */
     fun loadAppIcon(context: Context, packageName: String): Drawable? {
         if (packageName.isBlank()) return null
+        if (packageName == VIRTUAL_PC_GITHUB_PKG || packageName == VIRTUAL_PC_WINDOWS_PKG) {
+            return BitmapDrawable(context.resources, renderVirtualPcBadge(112, isGithub = packageName == VIRTUAL_PC_GITHUB_PKG))
+        }
         val pm = context.packageManager
         try {
             val appInfo = pm.getApplicationInfo(packageName, 0)
@@ -310,6 +319,65 @@ object NotificationIconEncoder {
         paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
         c.drawBitmap(src, 0f, 0f, paint)
         return out
+    }
+
+    /**
+     * Synthesizes crisp circular badges for virtual PC notification packages (`b9.pc.github` & `b9.pc.win`)
+     * so Windows notifications display a clean GitHub/Copilot or PC emblem on Band 9 Active.
+     */
+    private fun renderVirtualPcBadge(size: Int, isGithub: Boolean): Bitmap {
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val s = size.toFloat()
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        // Outer circular badge
+        p.color = if (isGithub) Color.rgb(24, 29, 36) else Color.rgb(20, 44, 56)
+        c.drawCircle(s * 0.5f, s * 0.5f, s * 0.48f, p)
+
+        // Subtle crisp rim
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = s * 0.055f
+        p.color = if (isGithub) Color.rgb(168, 213, 157) else Color.rgb(92, 224, 140)
+        c.drawCircle(s * 0.5f, s * 0.5f, s * 0.45f, p)
+        p.style = Paint.Style.FILL
+
+        if (isGithub) {
+            // Clean white Octocat/Copilot silhouette: rounded head + ears + visor eyes
+            p.color = Color.WHITE
+            // Ears
+            val leftEar = Path().apply {
+                moveTo(s * 0.28f, s * 0.42f)
+                lineTo(s * 0.30f, s * 0.21f)
+                lineTo(s * 0.45f, s * 0.31f)
+                close()
+            }
+            val rightEar = Path().apply {
+                moveTo(s * 0.72f, s * 0.42f)
+                lineTo(s * 0.70f, s * 0.21f)
+                lineTo(s * 0.55f, s * 0.31f)
+                close()
+            }
+            c.drawPath(leftEar, p)
+            c.drawPath(rightEar, p)
+            // Head + shoulders
+            c.drawOval(RectF(s * 0.24f, s * 0.28f, s * 0.76f, s * 0.70f), p)
+            c.drawRoundRect(RectF(s * 0.34f, s * 0.64f, s * 0.66f, s * 0.86f), s * 0.12f, s * 0.12f, p)
+            // Dark visor eyes so it reads cleanly even at 28x28
+            p.color = Color.rgb(24, 29, 36)
+            c.drawCircle(s * 0.41f, s * 0.49f, s * 0.055f, p)
+            c.drawCircle(s * 0.59f, s * 0.49f, s * 0.055f, p)
+        } else {
+            // Clean white desktop monitor + stand emblem
+            p.color = Color.WHITE
+            c.drawRoundRect(RectF(s * 0.22f, s * 0.26f, s * 0.78f, s * 0.64f), s * 0.07f, s * 0.07f, p)
+            p.color = Color.rgb(20, 44, 56)
+            c.drawRoundRect(RectF(s * 0.28f, s * 0.32f, s * 0.72f, s * 0.58f), s * 0.03f, s * 0.03f, p)
+            p.color = Color.rgb(92, 224, 140)
+            c.drawRect(RectF(s * 0.44f, s * 0.64f, s * 0.56f, s * 0.74f), p)
+            c.drawRoundRect(RectF(s * 0.34f, s * 0.72f, s * 0.66f, s * 0.79f), s * 0.03f, s * 0.03f, p)
+        }
+        return bmp
     }
 
     private fun flattenOnBlack(src: Bitmap): Bitmap {

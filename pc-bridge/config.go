@@ -6,21 +6,23 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 )
 
 const (
-	AppVersion    = "2.15.1"
+	AppVersion    = "2.16.0"
 	DefaultPort   = 8942
 	DiscoveryPort = 8943
 )
 
 type Config struct {
-	Port                   int    `json:"port"`
-	Pin                    string `json:"pin"`
-	TeamsToken             string `json:"teams_token,omitempty"`
-	DesktopShortcutCreated bool   `json:"desktop_shortcut_created,omitempty"`
+	Port                   int      `json:"port"`
+	Pin                    string   `json:"pin"`
+	TeamsToken             string   `json:"teams_token,omitempty"`
+	DesktopShortcutCreated bool     `json:"desktop_shortcut_created,omitempty"`
+	NotifyAllowedApps      []string `json:"notify_allowed_apps,omitempty"`
 }
 
 type ConfigStore struct {
@@ -101,6 +103,55 @@ func (cs *ConfigStore) MarkDesktopShortcutCreated() {
 	}
 	cs.cfg.DesktopShortcutCreated = true
 	_ = cs.saveLocked()
+}
+
+func (cs *ConfigStore) GetNotifyAllowedApps() []string {
+	cs.mu.RLock()
+	defer cs.mu.RUnlock()
+	out := make([]string, len(cs.cfg.NotifyAllowedApps))
+	copy(out, cs.cfg.NotifyAllowedApps)
+	return out
+}
+
+func (cs *ConfigStore) SetNotifyAllowedApps(apps []string) []string {
+	seen := make(map[string]struct{}, len(apps))
+	clean := make([]string, 0, len(apps))
+	for _, raw := range apps {
+		id := strings.TrimSpace(raw)
+		if id == "" {
+			continue
+		}
+		key := strings.ToLower(id)
+		if _, dup := seen[key]; dup {
+			continue
+		}
+		seen[key] = struct{}{}
+		clean = append(clean, id)
+	}
+	sort.Slice(clean, func(i, j int) bool {
+		return strings.ToLower(clean[i]) < strings.ToLower(clean[j])
+	})
+
+	cs.mu.Lock()
+	cs.cfg.NotifyAllowedApps = clean
+	_ = cs.saveLocked()
+	cs.mu.Unlock()
+	return clean
+}
+
+func (cs *ConfigStore) IsNotifyAppAllowed(appID string) bool {
+	want := strings.ToLower(strings.TrimSpace(appID))
+	if want == "" {
+		return false
+	}
+	cs.mu.RLock()
+	defer cs.mu.RUnlock()
+	for _, a := range cs.cfg.NotifyAllowedApps {
+		if strings.ToLower(a) == want {
+			return true
+		}
+	}
+	return false
 }
 
 func (cs *ConfigStore) saveLocked() error {

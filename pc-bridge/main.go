@@ -81,8 +81,16 @@ func main() {
 		}
 	})
 
+	notifyHub := NewNotificationHub(func(_ int) {
+		NotifyTrayUpdated()
+	})
+	notifyWatcher := NewWindowsNotificationWatcher(cfgStore, notifyHub)
+	notifyWatcher.Start()
+	defer notifyWatcher.Stop()
+
 	bridge := NewBridgeServer(cfgStore, audio, teams, NotifyTrayUpdated)
 	bridge.SetUpdater(updater)
+	bridge.SetNotificationHub(notifyHub)
 
 	// One-shot startup check (4s after boot, zero continuous polling) — notifies tray if newer release exists
 	if !*headless {

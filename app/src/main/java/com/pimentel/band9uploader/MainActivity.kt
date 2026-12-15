@@ -108,6 +108,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
     private lateinit var btnTestMapsNav: MaterialButton
     private lateinit var btnMapsProtocolLab: MaterialButton
     private lateinit var swEnablePcBridge: MaterialSwitch
+    private lateinit var swEnablePcNotifications: MaterialSwitch
     private lateinit var boxPcBridgeOptions: View
     private lateinit var chipGroupPcMode: com.google.android.material.chip.ChipGroup
     private lateinit var chipPcModeAuto: com.google.android.material.chip.Chip
@@ -418,6 +419,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         btnTestMapsNav = findViewById(R.id.btnTestMapsNav)
         btnMapsProtocolLab = findViewById(R.id.btnMapsProtocolLab)
         swEnablePcBridge = findViewById(R.id.swEnablePcBridge)
+        swEnablePcNotifications = findViewById(R.id.swEnablePcNotifications)
         boxPcBridgeOptions = findViewById(R.id.boxPcBridgeOptions)
         chipGroupPcMode = findViewById(R.id.chipGroupPcMode)
         chipPcModeAuto = findViewById(R.id.chipPcModeAuto)
@@ -545,6 +547,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         swMapsNavScreenOff.isChecked = prefs.mapsNavOnlyScreenOff
         boxMapsNavOptions.visibility = if (prefs.mapsNavigationEnabled) View.VISIBLE else View.GONE
         swEnablePcBridge.isChecked = prefs.pcBridgeEnabled
+        swEnablePcNotifications.isChecked = prefs.pcNotificationsEnabled
         boxPcBridgeOptions.visibility = if (prefs.pcBridgeEnabled) View.VISIBLE else View.GONE
         if (etPcHost.text.isNullOrBlank()) {
             val h = prefs.pcBridgeHost
@@ -772,6 +775,10 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
             if (checked) savePcBridgeFields()
             service?.onPcBridgeToggled(checked)
             com.pimentel.band9uploader.service.PcBridgeTileService.requestSync(this)
+        }
+        swEnablePcNotifications.setOnCheckedChangeListener { _, checked ->
+            prefs.pcNotificationsEnabled = checked
+            service?.onPcNotificationsToggled(checked)
         }
         chipGroupPcMode.setOnCheckedStateChangeListener { _, checkedIds ->
             val mode = when (checkedIds.firstOrNull()) {

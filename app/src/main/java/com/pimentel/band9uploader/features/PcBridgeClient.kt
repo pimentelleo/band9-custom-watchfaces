@@ -2,7 +2,9 @@ package com.pimentel.band9uploader.features
 
 import com.pimentel.band9uploader.protocol.XiaomiProto
 import java.io.BufferedInputStream
+import java.io.BufferedReader
 import java.io.ByteArrayOutputStream
+import java.io.InputStreamReader
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
@@ -10,6 +12,7 @@ import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.SocketTimeoutException
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Pure-JVM local-LAN client for Band 9 PC Bridge (Windows tray agent).
@@ -62,6 +65,20 @@ object PcBridgeClient {
         val mac: String,
         val name: String,
     )
+
+    data class PcNotification(
+        val id: Long,
+        val appId: String,
+        val appName: String,
+        val title: String,
+        val body: String,
+        val timestampMs: Long,
+    )
+
+    sealed class StreamExit {
+        data object Closed : StreamExit()
+        data class Error(val reason: String, val unauthorized: Boolean = false) : StreamExit()
+    }
 
     data class PcStatus(
         val host: String,
@@ -354,6 +371,134 @@ object PcBridgeClient {
         }
     }
 
+    /**
+     * Maps a Windows notification handler PrimaryId to the best Band 9 Active package ID:
+     * - Teams/WhatsApp/Discord/Telegram/Outlook reuse the watch's built-in native ROM icons
+     * - GitHub/Copilot uses our crisp circular virtual badge (`b9.pc.github`)
+     * - All other Windows apps use our crisp circular Windows PC badge (`b9.pc.win`)
+     */
+    fun mapPcAppToBandPackage(appId: String): String {
+        val low = appId.trim().lowercase(Locale.ROOT)
+        return when {
+            low.contains("github") -> NotificationIconEncoder.VIRTUAL_PC_GITHUB_PKG
+            low.contains("msteams") || low.contains("microsoft.teams") -> "com.microsoft.teams"
+            low.contains("whatsapp") -> "com.whatsapp"
+            low.contains("discord") -> "com.discord"
+            low.contains("telegram") -> "org.telegram.messenger"
+            low.contains("outlook") -> "com.microsoft.office.outlook"
+            else -> NotificationIconEncoder.VIRTUAL_PC_WINDOWS_PKG
+        }
+    }
+
+    /**
+     * Opens a blocking local-LAN Server-Sent Events stream (`GET /api/events`) against the
+     * Windows PC Bridge. Enforces the same RFC1918 LAN guard and `X-Band9-Token` PIN auth.
+     * Callers close [activeSocketRef] to cancel cleanly from another thread with zero wait.
+     */
+    fun streamNotifications(
+        rawHost: String,
+        port: Int,
+        pin: String,
+        activeSocketRef: AtomicReference<Socket?>,
+        connectTimeoutMs: Int = 2_000,
+        readTimeoutMs: Int = 105_000,
+        onConnected: () -> Unit = {},
+        onNotification: (PcNotification) -> Unit,
+    ): StreamExit {
+        val (host, resolvedPort) = parseHostAndPort(rawHost, port)
+        if (!isPrivateLanHost(host)) {
+            return StreamExit.Error("IP inválido: apenas rede local privada (192.168.x.x / 10.x.x.x) é permitida.")
+        }
+        val cleanPin = normalizePin(pin)
+        if (cleanPin.length < 6) {
+            return StreamExit.Error("PIN inválido.", unauthorized = true)
+        }
+
+        val socket = Socket()
+        activeSocketRef.set(socket)
+        return try {
+            socket.connect(InetSocketAddress(host, resolvedPort), connectTimeoutMs)
+            socket.soTimeout = readTimeoutMs
+            val req = buildString {
+                append("GET /api/events HTTP/1.1\r\n")
+                append("Host: ").append(host).append(':').append(resolvedPort).append("\r\n")
+                append("X-Band9-Token: ").append(cleanPin).append("\r\n")
+                append("Accept: text/event-stream\r\n")
+                append("Cache-Control: no-cache\r\n")
+                append("Connection: keep-alive\r\n\r\n")
+            }
+            socket.getOutputStream().write(req.toByteArray(Charsets.US_ASCII))
+            socket.getOutputStream().flush()
+
+            val reader = BufferedReader(InputStreamReader(socket.getInputStream(), Charsets.UTF_8))
+            val statusLine = reader.readLine()
+                ?: return StreamExit.Error("Conexão encerrada pelo PC.")
+            val code = statusLine.split(' ').getOrNull(1)?.toIntOrNull() ?: 0
+            if (code == 401) {
+                return StreamExit.Error("PIN recusado pelo PC.", unauthorized = true)
+            }
+            if (code !in 200..299) {
+                return StreamExit.Error("Erro HTTP $code ao abrir stream de notificações.")
+            }
+
+            // Skip HTTP response headers until blank line
+            while (true) {
+                val hdr = reader.readLine() ?: return StreamExit.Error("Cabeçalho HTTP incompleto.")
+                if (hdr.isEmpty()) break
+            }
+            onConnected()
+
+            val dataBuf = StringBuilder()
+            while (true) {
+                val line = reader.readLine() ?: break
+                when {
+                    line.startsWith(":") -> {
+                        // Heartbeat comment (: ping / : connected)
+                    }
+                    line.startsWith("data:") -> {
+                        if (dataBuf.isNotEmpty()) dataBuf.append('\n')
+                        dataBuf.append(line.substring(5).trimStart())
+                    }
+                    line.isEmpty() -> {
+                        if (dataBuf.isNotEmpty()) {
+                            parsePcNotificationJson(dataBuf.toString())?.let(onNotification)
+                            dataBuf.setLength(0)
+                        }
+                    }
+                }
+            }
+            StreamExit.Closed
+        } catch (e: Exception) {
+            StreamExit.Error(e.message ?: "stream encerrado")
+        } finally {
+            activeSocketRef.compareAndSet(socket, null)
+            try {
+                socket.close()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    internal fun parsePcNotificationJson(json: String): PcNotification? {
+        val trimmed = json.trim()
+        if (!trimmed.startsWith("{")) return null
+        val appId = extractJsonString(trimmed, "appId")
+        val appName = extractJsonString(trimmed, "appName")
+        val title = extractJsonString(trimmed, "title")
+        val body = extractJsonString(trimmed, "body")
+        if (title.isBlank() && body.isBlank()) return null
+        val id = extractJsonLong(trimmed, "id", 0L)
+        val ts = extractJsonLong(trimmed, "timestampMs", 0L)
+        return PcNotification(
+            id = id,
+            appId = appId,
+            appName = appName.ifBlank { "Windows PC" },
+            title = title.ifBlank { appName.ifBlank { "Windows PC" } },
+            body = body,
+            timestampMs = ts,
+        )
+    }
+
     internal fun parseHttpStatusResponse(rawBytes: ByteArray): Result<PcStatus> {
         val text = String(rawBytes, Charsets.UTF_8)
         val sep = text.indexOf("\r\n\r\n")
@@ -422,9 +567,43 @@ object PcBridgeClient {
 
     private fun extractJsonString(json: String, key: String): String {
         val m = Regex(""""$key"\s*:\s*"((?:[^"\\]|\\.)*)"""").find(json) ?: return ""
-        return m.groupValues[1]
-            .replace("\\\"", "\"")
-            .replace("\\\\", "\\")
+        return unescapeJsonString(m.groupValues[1])
+    }
+
+    internal fun unescapeJsonString(raw: String): String {
+        if (!raw.contains('\\')) return raw
+        val out = StringBuilder(raw.length)
+        var i = 0
+        while (i < raw.length) {
+            val c = raw[i]
+            if (c == '\\' && i + 1 < raw.length) {
+                when (val next = raw[i + 1]) {
+                    '"' -> { out.append('"'); i += 2 }
+                    '\\' -> { out.append('\\'); i += 2 }
+                    '/' -> { out.append('/'); i += 2 }
+                    'n' -> { out.append('\n'); i += 2 }
+                    'r' -> { out.append('\r'); i += 2 }
+                    't' -> { out.append('\t'); i += 2 }
+                    'b' -> { out.append('\b'); i += 2 }
+                    'u' -> {
+                        if (i + 5 < raw.length) {
+                            val code = raw.substring(i + 2, i + 6).toIntOrNull(16)
+                            if (code != null) {
+                                out.append(code.toChar())
+                                i += 6
+                                continue
+                            }
+                        }
+                        out.append(next); i += 2
+                    }
+                    else -> { out.append(next); i += 2 }
+                }
+            } else {
+                out.append(c)
+                i++
+            }
+        }
+        return out.toString()
     }
 
     private fun extractJsonBool(json: String, key: String, default: Boolean): Boolean {
@@ -435,6 +614,11 @@ object PcBridgeClient {
     private fun extractJsonInt(json: String, key: String, default: Int): Int {
         val m = Regex(""""$key"\s*:\s*(-?\d+)""").find(json) ?: return default
         return m.groupValues[1].toIntOrNull() ?: default
+    }
+
+    private fun extractJsonLong(json: String, key: String, default: Long): Long {
+        val m = Regex(""""$key"\s*:\s*(-?\d+)""").find(json) ?: return default
+        return m.groupValues[1].toLongOrNull() ?: default
     }
 
     private fun extractJsonStringArray(json: String, key: String): List<String> {

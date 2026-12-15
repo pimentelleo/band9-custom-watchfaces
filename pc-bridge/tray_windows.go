@@ -267,8 +267,14 @@ func showContextMenu(hwnd uintptr) {
 		micLbl = fmt.Sprintf("Mic em uso: %s (%d/%d)", st.ActiveApp, st.ActiveMicCount, st.TotalMicCount)
 	}
 	addItem(mfString|mfGrayed, 0, micLbl)
+	allowedCnt := len(cfg.NotifyAllowedApps)
+	notifState := "aguardando celular"
+	if trayBridge.notifyHub != nil && trayBridge.notifyHub.ClientCount() > 0 {
+		notifState = "celular conectado ✓"
+	}
+	addItem(mfString|mfGrayed, 0, fmt.Sprintf("Notificações PC: %d app(s) · %s", allowedCnt, notifState))
 	addItem(mfSeparator, 0, "")
-	addItem(mfString, cmdOpenDashboard, "Abrir painel local (IP e PIN)")
+	addItem(mfString, cmdOpenDashboard, "Abrir painel local (QR, PIN e Apps)")
 	if st.EffectiveMuted {
 		addItem(mfString, cmdToggleMute, "Ativar Microfone (Desmutar)")
 	} else {

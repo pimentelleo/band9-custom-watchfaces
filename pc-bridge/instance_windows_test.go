@@ -59,3 +59,17 @@ func TestIsSafeCleanupPath(t *testing.T) {
 		}
 	}
 }
+
+func TestListWindowsNotifyAppsReadsLiveWpnDB(t *testing.T) {
+	cfgStore, err := LoadConfigStore(filepath.Join(t.TempDir(), "config.json"))
+	if err != nil {
+		t.Fatalf("LoadConfigStore: %v", err)
+	}
+	apps, err := ListWindowsNotifyApps(cfgStore)
+	if err != nil {
+		t.Skipf("wpndatabase.db unavailable in this environment: %v", err)
+	}
+	if len(apps) == 0 {
+		t.Fatal("expected at least one Windows notification handler from wpndatabase.db")
+	}
+}

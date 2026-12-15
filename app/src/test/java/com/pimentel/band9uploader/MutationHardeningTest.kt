@@ -1038,6 +1038,95 @@ class MutationHardeningTest {
         // 6. QR Pairing URI parsing & MAC normalization (boundaries: 0/9/a/f/A/F, aliases, ports, short PIN)
         assertEquals("09:AF:AF:00:11:99", PcBridgeClient.normalizeMac("09-af-AF-00-11-99"))
         assertEquals("", PcBridgeClient.normalizeMac("not-a-mac"))
+
+        // 7. PC -> Band Windows notifications JSON parsing, unescaping, icon routing & loopback SSE stream
+        assertEquals("a & b <c>\n\"ok\"\\/", PcBridgeClient.unescapeJsonString("""a \u0026 b \u003cc\u003e\n\"ok\"\\\/"""))
+        assertEquals(
+            com.pimentel.band9uploader.features.NotificationIconEncoder.VIRTUAL_PC_GITHUB_PKG,
+            PcBridgeClient.mapPcAppToBandPackage("com.github.githubapp"),
+        )
+        assertEquals("com.microsoft.teams", PcBridgeClient.mapPcAppToBandPackage("MSTeams_8wekyb3d8bbwe!MSTeams"))
+        assertEquals("com.whatsapp", PcBridgeClient.mapPcAppToBandPackage("WhatsApp"))
+        assertEquals("com.discord", PcBridgeClient.mapPcAppToBandPackage("com.squirrel.Discord.Discord"))
+        assertEquals("org.telegram.messenger", PcBridgeClient.mapPcAppToBandPackage("Telegram.Desktop"))
+        assertEquals("com.microsoft.office.outlook", PcBridgeClient.mapPcAppToBandPackage("Microsoft.OutlookForWindows"))
+        assertEquals(
+            com.pimentel.band9uploader.features.NotificationIconEncoder.VIRTUAL_PC_WINDOWS_PKG,
+            PcBridgeClient.mapPcAppToBandPackage("Microsoft.VisualStudioCode"),
+        )
+        assertTrue(com.pimentel.band9uploader.features.NotificationIconEncoder.isBuiltInRomPackage("b9.pc.github"))
+        assertEquals("b9.pc.github", com.pimentel.band9uploader.features.NotificationIconEncoder.wireAppId("b9.pc.github", 3))
+
+        val parsedNotif = PcBridgeClient.parsePcNotificationJson(
+            """{"id":901,"appId":"com.github.githubapp","appName":"GitHub / Copilot","title":"Copilot","body":"PR #12 \u0026 checks\nok","timestampMs":1734290000123}"""
+        )!!
+        assertEquals(901L, parsedNotif.id)
+        assertEquals("com.github.githubapp", parsedNotif.appId)
+        assertEquals("GitHub / Copilot", parsedNotif.appName)
+        assertEquals("Copilot", parsedNotif.title)
+        assertEquals("PR #12 & checks\nok", parsedNotif.body)
+        assertEquals(1734290000123L, parsedNotif.timestampMs)
+        assertNull(PcBridgeClient.parsePcNotificationJson("not-json"))
+        assertNull(PcBridgeClient.parsePcNotificationJson("""{"id":1,"title":"","body":""}"""))
+
+        // Rejects public host & short PIN on SSE stream
+        val sockRef = java.util.concurrent.atomic.AtomicReference<java.net.Socket?>(null)
+        val pubSse = PcBridgeClient.streamNotifications("8.8.8.8", 8942, "ABCD-1234", sockRef) {} as PcBridgeClient.StreamExit.Error
+        assertFalse(pubSse.unauthorized)
+        val shortPinSse = PcBridgeClient.streamNotifications("127.0.0.1", 8942, "123", sockRef) {} as PcBridgeClient.StreamExit.Error
+        assertTrue(shortPinSse.unauthorized)
+
+        // Loopback SSE round-trip (200 OK with heartbeat + notification event, plus 401 rejection)
+        val sseSrv = java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1"))
+        val ssePort = sseSrv.localPort
+        val sseWorker = Thread {
+            sseSrv.use { s ->
+                s.accept().use { c ->
+                    val r = c.getInputStream().bufferedReader()
+                    while (true) {
+                        val ln = r.readLine() ?: break
+                        if (ln.isEmpty()) break
+                    }
+                    val resp = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n" +
+                        ": connected\n\n" +
+                        ": ping\n\n" +
+                        "event: notification\n" +
+                        """data: {"id":77,"appId":"com.github.githubapp","appName":"GitHub / Copilot","title":"Copilot","body":"Ready!","timestampMs":1700000000000}""" + "\n\n"
+                    c.getOutputStream().write(resp.toByteArray(Charsets.UTF_8))
+                    c.getOutputStream().flush()
+                }
+                s.accept().use { c ->
+                    val r = c.getInputStream().bufferedReader()
+                    while (true) {
+                        val ln = r.readLine() ?: break
+                        if (ln.isEmpty()) break
+                    }
+                    c.getOutputStream().write("HTTP/1.1 401 Unauthorized\r\n\r\n".toByteArray(Charsets.UTF_8))
+                    c.getOutputStream().flush()
+                }
+            }
+        }
+        sseWorker.start()
+        var connectedHit = false
+        val received = mutableListOf<PcBridgeClient.PcNotification>()
+        val exit1 = PcBridgeClient.streamNotifications(
+            "127.0.0.1", ssePort, "AB12-CD34", sockRef,
+            connectTimeoutMs = 2_000, readTimeoutMs = 2_000,
+            onConnected = { connectedHit = true },
+            onNotification = { received.add(it) },
+        )
+        val exit2 = PcBridgeClient.streamNotifications(
+            "127.0.0.1", ssePort, "WRONGPIN", sockRef,
+            connectTimeoutMs = 2_000, readTimeoutMs = 2_000,
+            onNotification = {},
+        ) as PcBridgeClient.StreamExit.Error
+        sseWorker.join(2_000)
+        assertTrue(connectedHit)
+        assertEquals(PcBridgeClient.StreamExit.Closed, exit1)
+        assertEquals(1, received.size)
+        assertEquals(77L, received[0].id)
+        assertEquals("Ready!", received[0].body)
+        assertTrue(exit2.unauthorized)
         assertEquals("", PcBridgeClient.normalizeMac("0123456789AB0"))
         val paired = PcBridgeClient.parsePairingUri("band9pc://pair?h=192.168.100.11&p=8942&k=4F8K92QX&m=845C317949FB&n=DESKTOP-LEO")!!
         assertEquals("192.168.100.11", paired.host)

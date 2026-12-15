@@ -33,11 +33,14 @@ import com.pimentel.band9uploader.features.VoipCallMuteParser
 import com.pimentel.band9uploader.features.WeatherClient
 import com.pimentel.band9uploader.protocol.Band9BleClient
 import com.pimentel.band9uploader.protocol.XiaomiProto
+import java.net.Socket
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Ultra-low-power ForegroundService (connectedDevice) that owns the single BLE connection
@@ -176,9 +179,26 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
     var lastPcStatus: PcBridgeClient.PcStatus? = null
         private set
     @Volatile
+    var pcNotificationStreamConnected: Boolean = false
+        private set
+    @Volatile
     private var lastPcStatusAtMs: Long = 0L
     @Volatile
     private var lastMacRediscoverMs: Long = 0L
+    private val pcNotifStreamActive = AtomicBoolean(false)
+    private val pcNotifSocketRef = AtomicReference<Socket?>(null)
+    @Volatile
+    private var pcNotifThread: Thread? = null
+    private val recentPcNotifIds = ArrayDeque<Long>()
+    private var wifiCallbackRegistered = false
+    private val wifiNetworkCallback = object : android.net.ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: android.net.Network) {
+            mainHandler.post { reconcilePcNotificationStream() }
+        }
+        override fun onLost(network: android.net.Network) {
+            mainHandler.post { reconcilePcNotificationStream() }
+        }
+    }
     var cachedWeather: XiaomiProto.WeatherSnapshot? = null
         private set
 
@@ -493,6 +513,8 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
         calendarSyncManager.stop()
         stopAudioModeMonitor()
         stopDndObserver()
+        stopPcNotificationStream()
+        unregisterWifiMonitor()
         if (receiversRegistered) {
             try {
                 unregisterReceiver(systemReceiver)
@@ -1044,6 +1066,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
                 syncCalendarNow(force = false)
             }
             CalendarSyncManager.rescheduleDailySlots(this, prefs)
+            reconcilePcNotificationStream()
             notifyUiState()
         } else if (state == Band9BleClient.State.DISCONNECTED || state == Band9BleClient.State.WAITING_RECONNECT) {
             // Unregister OS listeners while disconnected so the phone sleeps with zero overhead,
@@ -1053,6 +1076,8 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
             calendarSyncManager.stop()
             stopAudioModeMonitor()
             stopDndObserver()
+            stopPcNotificationStream()
+            unregisterWifiMonitor()
             if (state == Band9BleClient.State.DISCONNECTED && detail.contains("Auth Key", ignoreCase = true)) {
                 prefs.wantConnected = false
             }
@@ -1247,6 +1272,8 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
             if (!enabled) {
                 lastPcStatus = null
                 lastPcStatusAtMs = 0L
+                stopPcNotificationStream()
+                unregisterWifiMonitor()
                 onLog("Controle do PC desativado — controles de mídia restaurados no celular.")
                 if (bleClient.isAuthenticated) {
                     if (prefs.callMuteEnabled && resolveLiveVoipCallNow() != null) {
@@ -1258,6 +1285,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
                 notifyUiState()
             } else {
                 onLog("Controle do PC ativado (${PcBridgeClient.Mode.fromPref(prefs.pcBridgeMode).label}).")
+                reconcilePcNotificationStream()
                 if (bleClient.isAuthenticated && isPcBridgeConfigured()) {
                     handlePcBridgeInfoRequest { }
                 }
@@ -1265,6 +1293,174 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
             }
             PcBridgeTileService.requestSync(this)
         }
+    }
+
+    /** Called by MainActivity when toggling Windows PC -> Band notification mirroring. */
+    fun onPcNotificationsToggled(enabled: Boolean) {
+        mainHandler.post {
+            if (enabled) {
+                onLog("Notificações do PC → pulseira ativadas (configure os apps no painel http://127.0.0.1:8942).")
+            } else {
+                onLog("Notificações do PC → pulseira desativadas.")
+            }
+            reconcilePcNotificationStream()
+            notifyUiState()
+        }
+    }
+
+    private fun registerWifiMonitorIfNeeded() {
+        if (wifiCallbackRegistered) return
+        val cm = getSystemService(android.net.ConnectivityManager::class.java) ?: return
+        try {
+            val req = android.net.NetworkRequest.Builder()
+                .addTransportType(android.net.NetworkCapabilities.TRANSPORT_WIFI)
+                .build()
+            cm.registerNetworkCallback(req, wifiNetworkCallback)
+            wifiCallbackRegistered = true
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun unregisterWifiMonitor() {
+        if (!wifiCallbackRegistered) return
+        wifiCallbackRegistered = false
+        try {
+            getSystemService(android.net.ConnectivityManager::class.java)?.unregisterNetworkCallback(wifiNetworkCallback)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun reconcilePcNotificationStream() {
+        val wantFeature = bleClient.isAuthenticated &&
+            prefs.pcBridgeEnabled &&
+            prefs.pcNotificationsEnabled &&
+            prefs.pcBridgeHost.isNotBlank() &&
+            PcBridgeClient.normalizePin(prefs.pcBridgePin).length >= 6
+
+        if (!wantFeature) {
+            stopPcNotificationStream()
+            unregisterWifiMonitor()
+            return
+        }
+        registerWifiMonitorIfNeeded()
+        if (!isOnWifiNetwork()) {
+            stopPcNotificationStream()
+            return
+        }
+        if (pcNotifStreamActive.get()) return
+        startPcNotificationStream()
+    }
+
+    private fun startPcNotificationStream() {
+        if (!pcNotifStreamActive.compareAndSet(false, true)) return
+        val worker = Thread({
+            var backoffMs = 5_000L
+            while (pcNotifStreamActive.get() && bleClient.isAuthenticated && prefs.pcBridgeEnabled && prefs.pcNotificationsEnabled) {
+                if (!isOnWifiNetwork()) break
+                var host = prefs.pcBridgeHost
+                var port = prefs.pcBridgePort
+                val pin = prefs.pcBridgePin
+                if (host.isBlank() || PcBridgeClient.normalizePin(pin).length < 6) break
+
+                var wasConnected = false
+                val exit = PcBridgeClient.streamNotifications(
+                    rawHost = host,
+                    port = port,
+                    pin = pin,
+                    activeSocketRef = pcNotifSocketRef,
+                    onConnected = {
+                        wasConnected = true
+                        backoffMs = 5_000L
+                        pcNotificationStreamConnected = true
+                        mainHandler.post {
+                            onLog("Notificações do PC conectadas ($host:$port) ✓")
+                            notifyUiState()
+                        }
+                    },
+                    onNotification = { notif ->
+                        mainHandler.post { forwardPcNotificationToWatch(notif) }
+                    },
+                )
+
+                val hadConn = pcNotificationStreamConnected
+                pcNotificationStreamConnected = false
+                if (hadConn) mainHandler.post { notifyUiState() }
+
+                if (!pcNotifStreamActive.get()) break
+                if (exit is PcBridgeClient.StreamExit.Error && exit.unauthorized) {
+                    mainHandler.post { onLog("Notificações do PC: PIN recusado pelo PC.") }
+                    break
+                }
+
+                // If connection never succeeded, try stateless MAC rediscovery once before backing off
+                if (!wasConnected && prefs.pcBridgeMac.isNotBlank() && isOnWifiNetwork()) {
+                    val now = System.currentTimeMillis()
+                    if (now - lastMacRediscoverMs >= 15_000L) {
+                        lastMacRediscoverMs = now
+                        val found = PcBridgeClient.rediscoverByMac(prefs.pcBridgeMac, timeoutMs = 550)
+                        if (found != null && (found.ip != host || found.port != port)) {
+                            prefs.pcBridgeHost = found.ip
+                            prefs.pcBridgePort = found.port
+                            if (found.host.isNotBlank()) prefs.pcBridgeName = found.host
+                            mainHandler.post { onLog("PC ${found.host} mudou de IP → ${found.ip}:${found.port} ✓") }
+                            continue
+                        }
+                    }
+                }
+
+                try {
+                    Thread.sleep(backoffMs)
+                } catch (_: InterruptedException) {
+                    break
+                }
+                backoffMs = minOf(backoffMs * 2L, 120_000L)
+            }
+            pcNotifStreamActive.set(false)
+            pcNotificationStreamConnected = false
+            mainHandler.post { notifyUiState() }
+        }, "Band9PcNotifySSE")
+        worker.isDaemon = true
+        pcNotifThread = worker
+        worker.start()
+    }
+
+    private fun stopPcNotificationStream() {
+        pcNotifStreamActive.set(false)
+        pcNotificationStreamConnected = false
+        try {
+            pcNotifSocketRef.getAndSet(null)?.close()
+        } catch (_: Exception) {
+        }
+        try {
+            pcNotifThread?.interrupt()
+        } catch (_: Exception) {
+        }
+        pcNotifThread = null
+    }
+
+    private fun forwardPcNotificationToWatch(notif: PcBridgeClient.PcNotification) {
+        if (!bleClient.isAuthenticated || !prefs.pcBridgeEnabled || !prefs.pcNotificationsEnabled) return
+        if (prefs.dndSyncEnabled && isPhoneInDnd()) return
+        if (notif.id > 0L) {
+            if (recentPcNotifIds.contains(notif.id)) return
+            recentPcNotifIds.addLast(notif.id)
+            while (recentPcNotifIds.size > 64) recentPcNotifIds.removeFirst()
+        }
+        val bandPkg = PcBridgeClient.mapPcAppToBandPackage(notif.appId)
+        val uid = 800_000 + ((notif.id and 0x7FFF_FFFFL) % 99_999L).toInt()
+        val appLabel = notif.appName.ifBlank { "PC" }.take(36)
+        val cleanTitle = notif.title.take(80)
+        val cleanBody = notif.body.take(240)
+        val ts = if (notif.timestampMs > 0L) notif.timestampMs else System.currentTimeMillis()
+        bleClient.sendNotification(
+            uid = uid,
+            packageName = bandPkg,
+            appName = appLabel,
+            title = cleanTitle,
+            text = cleanBody,
+            whenMs = ts,
+            key = null,
+        )
     }
 
     private fun learnPcIdentity(status: PcBridgeClient.PcStatus) {
@@ -1356,6 +1552,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
             if (res is PcBridgeClient.Result.Ok) {
                 val mode = PcBridgeClient.Mode.fromPref(prefs.pcBridgeMode)
                 pushPcStatusToWatch(res.value, mode)
+                mainHandler.post { reconcilePcNotificationStream() }
                 onLog("PC Bridge (${res.value.host}) OK ✓ · ${if (res.value.effectiveMuted) "MIC MUTADO" else "MIC ATIVO"} · Vol ${res.value.volumePercent}%")
             } else if (res is PcBridgeClient.Result.Error) {
                 onLog("PC Bridge: ${res.reason}")

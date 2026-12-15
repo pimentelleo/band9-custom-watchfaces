@@ -78,6 +78,10 @@ class AppPrefs(context: Context) {
         get() = sp.getBoolean("feat_pc_bridge", false)
         set(v) = sp.edit().putBoolean("feat_pc_bridge", v).apply()
 
+    var pcNotificationsEnabled: Boolean
+        get() = sp.getBoolean("feat_pc_notifications", true)
+        set(v) = sp.edit().putBoolean("feat_pc_notifications", v).apply()
+
     var pcBridgeHost: String
         get() = sp.getString("pc_bridge_host", "") ?: ""
         set(v) = sp.edit().putString("pc_bridge_host", v.trim()).apply()
