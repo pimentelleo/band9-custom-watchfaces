@@ -51,8 +51,13 @@ try {
 if ($LASTEXITCODE -ne 0) { throw "asset generation failed" }
 
 # 3. Copy & stamp AppxManifest.xml (Version MUST be Major.Minor.Build.0 for Microsoft Store)
+# Match whitespace-preceded Version="..." on <Identity> only (never MinVersion / MaxVersionTested!)
 $manifestRaw = Get-Content (Join-Path $msixDir "AppxManifest.xml") -Raw -Encoding UTF8
-$manifestStamped = [regex]::Replace($manifestRaw, 'Version="[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+"', "Version=`"$msixVersion`"", 1)
+$verRegex = [regex]::new('(?<=\s)Version="[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+"')
+$manifestStamped = $verRegex.Replace($manifestRaw, "Version=`"$msixVersion`"", 1)
+if ($manifestStamped -notmatch 'MinVersion="10\.0\.(17763|1[89]\d{3}|2\d{4})\.0"') {
+    throw "AppxManifest.xml TargetDeviceFamily MinVersion validation failed"
+}
 [System.IO.File]::WriteAllText((Join-Path $stageDir "AppxManifest.xml"), $manifestStamped, [System.Text.UTF8Encoding]::new($false))
 
 # 4. Locate Windows SDK tools (makepri.exe + makeappx.exe)
