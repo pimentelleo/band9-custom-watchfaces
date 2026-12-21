@@ -42,7 +42,7 @@ SPRITE_SPECS = [
     ("tp_btn_prev", 72, 40),
     ("tp_btn_next", 72, 40),
     *[(f"tp_batt_{b}", 24, 14) for b in range(3)],
-    ("tp_pin_bg", 172, 320),
+    ("tp_cover_bg", 172, 320),
     *[(f"tp_key_{d}", 54, 69) for d in range(10)],
     ("tp_key_del", 54, 69),
     ("tp_key_ok", 54, 69),
@@ -51,10 +51,9 @@ SPRITE_SPECS = [
     ("tp_pin_msg_wait", 156, 16),
     ("tp_btn_lock", 36, 19),
     *[(f"tp_pdig_{d}", 14, 22) for d in range(10)],
-    ("tp_cover_bg", 172, 320),
     ("tp_btn_unlock", 152, 64),
 ]
-assert len(SPRITE_SPECS) == 74
+assert len(SPRITE_SPECS) == 73
 
 MAGIC_WFT9 = 0x39544657
 MAGIC_IDT9 = 0x39544449
@@ -388,10 +387,17 @@ def simulate_totp_bin(
             cur = o["parent"]
         return True
 
+    def flush_rebuild_timers():
+        for tid, (cb, period) in list(state["live_timers"].items()):
+            if period < 100:
+                call(cb, tid)
+
     def tick_at(unix_utc: int, year_mode: str = "full"):
         state["rtc"] = make_rtc_from_utc(unix_utc, utc_off, year_mode)
-        for tid, (cb, _) in list(state["live_timers"].items()):
-            call(cb, tid)
+        for tid, (cb, period) in list(state["live_timers"].items()):
+            if period >= 100:
+                call(cb, tid)
+        flush_rebuild_timers()
 
     def active_screen_mode() -> str:
         cover_vis = False
@@ -399,15 +405,21 @@ def simulate_totp_bin(
         totp_vis = False
         for oid, o in state["objs"].items():
             idx = dsc_addr_to_idx.get(o["src"], -1)
-            if idx == 72 and is_obj_effectively_visible(oid):
-                cover_vis = True
             if idx == 45 and is_obj_effectively_visible(oid):
+                cover_vis = True
+            if idx == 47 and is_obj_effectively_visible(oid):  # tp_key_1 (no tp_pin_bg!)
                 pin_vis = True
             if idx == 0 and is_obj_effectively_visible(oid):
                 totp_vis = True
         active = [nm for nm, v in (("cover", cover_vis), ("keypad", pin_vis), ("totp", totp_vis)) if v]
-        assert len(active) == 1, f"Expected exactly 1 active layer, got {active}"
+        assert len(active) == 1, f"Expected exactly 1 active screen, got {active}"
         return active[0]
+
+    def count_screen_footprint() -> tuple[int, int, int]:
+        n_objs = len(state["objs"])
+        n_cbs = sum(len(o["cbs"]) for o in state["objs"].values())
+        n_full_bg = sum(1 for o in state["objs"].values() if dsc_addr_to_idx.get(o["src"], -1) in (0, 45))
+        return n_objs, n_cbs, n_full_bg
 
     def read_pin_ui() -> tuple[int, str, int, str]:
         dots = 0
@@ -462,7 +474,7 @@ def simulate_totp_bin(
                 acc_idx = idx - 32
         return "".join(cd), is_warn, "".join(nd), "".join(rd), acc_idx
 
-    def tap_button_at(x_pos, y_pos, long_press=False, max_insns=2_000_000):
+    def tap_button_at(x_pos, y_pos, long_press=False, max_insns=2_000_000, press_only=False):
         target = None
         for oid, o in state["objs"].items():
             if o["pos"] == (x_pos, y_pos) and o["cbs"] and is_obj_effectively_visible(oid):
@@ -475,17 +487,19 @@ def simulate_totp_bin(
                 state["evt_code"] = 1
                 _, ins = call(cb, 0xCAFE, max_insns=max_insns)
                 total_insns += ins
-        if long_press:
+        if not press_only:
+            if long_press:
+                for cb, flt in target["cbs"]:
+                    if flt == 5:
+                        state["evt_code"] = 5
+                        _, ins = call(cb, 0xCAFE, max_insns=max_insns)
+                        total_insns += ins
             for cb, flt in target["cbs"]:
-                if flt == 5:
-                    state["evt_code"] = 5
+                if flt == 7:
+                    state["evt_code"] = 7
                     _, ins = call(cb, 0xCAFE, max_insns=max_insns)
                     total_insns += ins
-        for cb, flt in target["cbs"]:
-            if flt == 7:
-                state["evt_code"] = 7
-                _, ins = call(cb, 0xCAFE, max_insns=max_insns)
-                total_insns += ins
+        flush_rebuild_timers()
         return total_insns
 
     def enter_pin_and_ok(pin_str: str, now_utc: int) -> int:
@@ -494,8 +508,9 @@ def simulate_totp_bin(
             tap_button_at(*UNLOCK_CTA_COORD)
             assert active_screen_mode() == "keypad"
         for ch in pin_str:
-            tap_button_at(*KEY_COORDS[ch])
-        return tap_button_at(*KEY_COORDS["OK"], max_insns=25_000_000)
+            # Verify instant LV_EVENT_PRESSED (no CLICKED needed!)
+            tap_button_at(*KEY_COORDS[ch], press_only=True)
+        return tap_button_at(*KEY_COORDS["OK"], max_insns=25_000_000, press_only=True)
 
     def assert_secrets_wiped_in_ram():
         ram = bytes(mu.mem_read(app_base, 0x00010000))
@@ -528,23 +543,28 @@ def simulate_totp_bin(
     call(on_start, app_struct)
 
     if pin_protected:
-        # 1. Locked on boot: starts on clean VAULT LOCKED cover, ZERO timers, ZERO secrets in RAM!
+        # 1. Locked on boot: lean VAULT LOCKED cover (<=15 widgets, <=5 cbs, 1 bg, 0 timers!)
         assert active_screen_mode() == "cover", "PIN-protected vault must start on VAULT LOCKED cover!"
+        n_obj_c, n_cb_c, n_bg_c = count_screen_footprint()
+        assert n_obj_c <= 15 and n_cb_c <= 5 and n_bg_c == 1, f"Cover too heavy: objs={n_obj_c} cbs={n_cb_c} bgs={n_bg_c}"
         assert len(state["live_timers"]) == 0, f"Locked vault must have 0 timers, got {state['live_timers']}"
         assert_secrets_wiped_in_ram()
 
-        # Tap [ DESBLOQUEAR ] -> opens full-screen 3x4 keypad (still 0 timers!)
+        # Tap [ DESBLOQUEAR ] -> opens full-screen 3x4 keypad (0 fullscreen bgs, <=42 objs, <=15 cbs, 0 timers!)
         tap_button_at(*UNLOCK_CTA_COORD)
         assert active_screen_mode() == "keypad"
+        n_obj_k, n_cb_k, n_bg_k = count_screen_footprint()
+        assert n_obj_k <= 42 and n_cb_k <= 15 and n_bg_k == 0, f"Keypad too heavy: objs={n_obj_k} cbs={n_cb_k} bgs={n_bg_k}"
         assert len(state["live_timers"]) == 0
         dots, echo, msg, cd = read_pin_ui()
         assert dots == 0 and echo == "" and msg == 58 and cd == ""
 
-        # Tap DEL when empty -> returns cleanly to VAULT LOCKED cover!
-        tap_button_at(*KEY_COORDS["DEL"])
+        # Tap DEL when empty (press_only!) -> returns cleanly to VAULT LOCKED cover!
+        tap_button_at(*KEY_COORDS["DEL"], press_only=True)
         assert active_screen_mode() == "cover"
         tap_button_at(*UNLOCK_CTA_COORD)
         assert active_screen_mode() == "keypad"
+        print(f"  [OK] Lean single-screen RAM budgets verified: cover=({n_obj_c} objs,{n_cb_c} cbs,{n_bg_c} bg), keypad=({n_obj_k} objs,{n_cb_k} cbs,{n_bg_k} bg)!")
 
         # 2. Test last-digit echo ("1" -> "2", auto-masks after 1s -> 0 timers!), DEL & short PIN
         tap_button_at(*KEY_COORDS["1"])

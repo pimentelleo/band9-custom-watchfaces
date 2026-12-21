@@ -25,7 +25,7 @@ object TotpAppBuilder {
 
     const val ASSET_NAME = "band9_totp_app.so"
     const val DEFAULT_FACE_ID = 78
-    const val SPRITE_COUNT = 74
+    const val SPRITE_COUNT = 73
 
     private const val MAGIC_WFT9 = 0x39544657 // "WFT9"
     private const val WFT9_VERSION = 2
@@ -59,7 +59,7 @@ object TotpAppBuilder {
         add(Spec("tp_btn_prev", 72, 40, 16))
         add(Spec("tp_btn_next", 72, 40, 16))
         for (b in 0..2) add(Spec("tp_batt_$b", 24, 14, 16))
-        add(Spec("tp_pin_bg", 172, 320, 32))
+        add(Spec("tp_cover_bg", 172, 320, 16))
         for (d in 0..9) add(Spec("tp_key_$d", 54, 69, 16))
         add(Spec("tp_key_del", 54, 69, 16))
         add(Spec("tp_key_ok", 54, 69, 16))
@@ -68,7 +68,6 @@ object TotpAppBuilder {
         add(Spec("tp_pin_msg_wait", 156, 16, 16))
         add(Spec("tp_btn_lock", 36, 19, 16))
         for (d in 0..9) add(Spec("tp_pdig_$d", 14, 22, 16))
-        add(Spec("tp_cover_bg", 172, 320, 32))
         add(Spec("tp_btn_unlock", 152, 64, 16))
     }
 
@@ -329,7 +328,6 @@ object TotpAppBuilder {
         map["tp_batt_2"] = renderBattIcon(level = 9, fillCol = COL_INK)
 
         if (pinEnabled) {
-            map["tp_pin_bg"] = renderPinBackground()
             for (d in 0..9) {
                 map["tp_key_$d"] = renderPinKey(d.toString(), keyStyle = 0)
                 map["tp_pdig_$d"] = renderPinEchoDigit(d)
@@ -417,29 +415,6 @@ object TotpAppBuilder {
         c.drawRect(8f, 232f, 10f, 256f, p)
         drawPixelText(bmp, "NEXT>", 16, 241, COL_DIM, scale = 1)
 
-        return bmp
-    }
-
-    /** Full-screen keypad background: slim 29px top PIN strip + 291px dark CRT canvas for 54x69 keys. */
-    private fun renderPinBackground(): Bitmap {
-        val bmp = Bitmap.createBitmap(172, 320, Bitmap.Config.ARGB_8888)
-        val c = Canvas(bmp)
-        c.drawColor(COL_BG)
-        val p = Paint().apply { isAntiAlias = false; style = Paint.Style.FILL }
-
-        // Subtle CRT scanlines
-        p.color = COL_SCANLINE
-        var y = 2
-        while (y < bmp.height) {
-            c.drawRect(0f, y.toFloat(), bmp.width.toFloat(), (y + 2).toFloat(), p)
-            y += 4
-        }
-
-        // Top PIN/status strip (y=0..28)
-        p.color = 0xFF041008.toInt()
-        c.drawRect(0f, 0f, 172f, 28f, p)
-        p.color = COL_BORDER_HI
-        c.drawRect(0f, 28f, 172f, 29f, p)
         return bmp
     }
 
