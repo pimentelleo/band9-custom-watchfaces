@@ -1281,9 +1281,11 @@ object XiaomiProto {
         data class FindPhone(val start: Boolean) : IncomingCommand()
         data class DisplayItemsReply(val items: List<BandAppItem>) : IncomingCommand()
         data class WristScreenReply(val config: WristScreenConfig) : IncomingCommand()
-        data class NotificationSettingReply(val config: NotificationSettingConfig) : IncomingCommand()
+        data class SystemSettingsReply(
+            val notificationSetting: NotificationSettingConfig? = null,
+            val dndSyncEnabled: Boolean? = null,
+        ) : IncomingCommand()
         data class WearStatusReply(val isWearing: Boolean, val sourceSubtype: Int) : IncomingCommand()
-        data class DndSyncStateReply(val enabled: Boolean) : IncomingCommand()
         data class WatchDndStateChanged(val dndOn: Boolean) : IncomingCommand()
         data class CameraRemoteReply(val enabled: Boolean) : IncomingCommand()
         data object WatchSilentModeRequest : IncomingCommand()
@@ -1446,20 +1448,23 @@ object XiaomiProto {
                     SYS_SYSTEM_SETTING_GET, SYS_SYSTEM_SETTING_REPORT -> {
                         val ssBytes = sys.firstBytes(35) ?: return IncomingCommand.Unknown(type, subtype, topErr)
                         val ss = parseFields(ssBytes)
-                        val notifBytes = ss.firstBytes(1)
-                        if (notifBytes != null) {
-                            val nf = parseFields(notifBytes)
-                            return IncomingCommand.NotificationSettingReply(
-                                NotificationSettingConfig(
-                                    autoScreen = nf.firstVarint(1, OPT_NO_FEATURE),
-                                    onlyLockscreen = nf.firstVarint(2, OPT_NO_FEATURE),
-                                    onlyWear = nf.firstVarint(3, OPT_NO_FEATURE),
-                                )
+                        val notifCfg = ss.firstBytes(1)?.let { nb ->
+                            val nf = parseFields(nb)
+                            NotificationSettingConfig(
+                                autoScreen = nf.firstVarint(1, OPT_NO_FEATURE),
+                                onlyLockscreen = nf.firstVarint(2, OPT_NO_FEATURE),
+                                onlyWear = nf.firstVarint(3, OPT_NO_FEATURE),
                             )
                         }
-                        val dndBytes = ss.firstBytes(2) ?: return IncomingCommand.Unknown(type, subtype, topErr)
-                        val syncOn = parseFields(dndBytes).firstVarint(1, 0) != 0
-                        return IncomingCommand.DndSyncStateReply(enabled = syncOn)
+                        val dndSync = ss.firstBytes(2)?.let { db ->
+                            parseFields(db).firstVarint(1, 0) != 0
+                        }
+                        if (notifCfg != null || dndSync != null) {
+                            return IncomingCommand.SystemSettingsReply(
+                                notificationSetting = notifCfg,
+                                dndSyncEnabled = dndSync,
+                            )
+                        }
                     }
                     SYS_GET_BASIC_STATUS -> {
                         val bsBytes = sys.firstBytes(48) ?: return IncomingCommand.Unknown(type, subtype, topErr)

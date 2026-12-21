@@ -392,14 +392,16 @@ class ProtocolUnitTest {
             .writeVarint(2, XiaomiProto.SYS_SYSTEM_SETTING_GET)
             .writeBytes(4, XiaomiProto.parseFields(dndSyncSet).first { it.number == 4 }.bytes!!)
             .toByteArray()
-        assertTrue((XiaomiProto.parseWearPacket(dndSyncResp) as XiaomiProto.IncomingCommand.DndSyncStateReply).enabled)
+        val parsedDndSys = XiaomiProto.parseWearPacket(dndSyncResp) as XiaomiProto.IncomingCommand.SystemSettingsReply
+        assertEquals(true, parsedDndSys.dndSyncEnabled)
+        assertEquals(null, parsedDndSys.notificationSetting)
 
         val dndPushOn = XiaomiProto.buildSyncPhoneDndState(dndOn = true, epochSec = 1_765_000_000L)
         assertTrue((XiaomiProto.parseWearPacket(dndPushOn) as XiaomiProto.IncomingCommand.WatchDndStateChanged).dndOn)
         val dndPushOff = XiaomiProto.buildSyncPhoneDndState(dndOn = false, epochSec = 1_765_000_000L)
         assertTrue(!(XiaomiProto.parseWearPacket(dndPushOff) as XiaomiProto.IncomingCommand.WatchDndStateChanged).dndOn)
 
-        // NotificationSetting.only_wear (SystemSetting field 1) + BasicStatus / WearStatus (sub=78, 79, 93)
+        // NotificationSetting.only_wear (SystemSetting field 1) + combined SystemSetting (both field 1 & field 2) + BasicStatus / WearStatus (sub=78, 79, 93)
         val notifGet = XiaomiProto.buildGetNotificationSetting()
         assertEquals(XiaomiProto.SYS_SYSTEM_SETTING_GET, XiaomiProto.parseFields(notifGet).first { it.number == 2 }.varint.toInt())
         val notifCfg = XiaomiProto.NotificationSettingConfig(
@@ -413,11 +415,29 @@ class ProtocolUnitTest {
             .writeVarint(2, XiaomiProto.SYS_SYSTEM_SETTING_GET)
             .writeBytes(4, XiaomiProto.parseFields(notifSet).first { it.number == 4 }.bytes!!)
             .toByteArray()
-        val parsedNotif = (XiaomiProto.parseWearPacket(notifResp) as XiaomiProto.IncomingCommand.NotificationSettingReply).config
+        val parsedNotif = (XiaomiProto.parseWearPacket(notifResp) as XiaomiProto.IncomingCommand.SystemSettingsReply).notificationSetting!!
         assertEquals(XiaomiProto.OPT_ON, parsedNotif.autoScreen)
         assertEquals(XiaomiProto.OPT_OFF, parsedNotif.onlyLockscreen)
         assertEquals(XiaomiProto.OPT_ON, parsedNotif.onlyWear)
         assertTrue(parsedNotif.isOnlyWearEnabled)
+
+        val combinedSysResp = XiaomiProto.Writer()
+            .writeVarint(1, XiaomiProto.TYPE_SYSTEM)
+            .writeVarint(2, XiaomiProto.SYS_SYSTEM_SETTING_REPORT)
+            .writeMessage(4) {
+                writeMessage(35) {
+                    writeMessage(1) {
+                        writeVarint(1, XiaomiProto.OPT_ON)
+                        writeVarint(2, XiaomiProto.OPT_OFF)
+                        writeVarint(3, XiaomiProto.OPT_OFF)
+                    }
+                    writeMessage(2) { writeBool(1, true) }
+                }
+            }
+            .toByteArray()
+        val parsedCombined = XiaomiProto.parseWearPacket(combinedSysResp) as XiaomiProto.IncomingCommand.SystemSettingsReply
+        assertEquals(XiaomiProto.OPT_OFF, parsedCombined.notificationSetting?.onlyWear)
+        assertEquals(true, parsedCombined.dndSyncEnabled)
 
         assertEquals(XiaomiProto.SYS_GET_BASIC_STATUS, XiaomiProto.parseFields(XiaomiProto.buildGetBasicStatus()).first { it.number == 2 }.varint.toInt())
         assertEquals(XiaomiProto.SYS_GET_WEAR_STATUS, XiaomiProto.parseFields(XiaomiProto.buildGetWearStatus()).first { it.number == 2 }.varint.toInt())

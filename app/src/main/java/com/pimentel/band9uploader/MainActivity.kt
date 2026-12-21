@@ -1700,6 +1700,8 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         btnRefreshBandSettings.isEnabled = ready
         btnEditBandMenu.isEnabled = ready
         btnEditBandWrist.isEnabled = ready
+        swBandDndSync.isEnabled = ready
+        swBandNotifyOnlyWear.isEnabled = ready
         swBandCameraRemote.isEnabled = ready
         btnPairCameraHid.isEnabled = ready
         btnEditBandHr.isEnabled = ready
@@ -1790,10 +1792,18 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         tvBandHrSummary.text = com.pimentel.band9uploader.features.BandSettingsDialogs.formatHrSummary(s?.heartRateConfig)
         tvBandSpo2Summary.text = com.pimentel.band9uploader.features.BandSettingsDialogs.formatSpo2Summary(s?.spo2Config)
 
+        val ns = s?.bandNotificationSetting
+        val effectiveDndSync = s?.bandReportedDndSync ?: prefs.dndSyncEnabled
+        val effectiveOnlyWear = when (ns?.onlyWear) {
+            XiaomiProto.OPT_ON -> true
+            XiaomiProto.OPT_OFF -> false
+            else -> prefs.notifyOnlyWhenWorn
+        }
+
         hydratingBandSwitches = true
         try {
-            swBandDndSync.isChecked = prefs.dndSyncEnabled
-            swBandNotifyOnlyWear.isChecked = prefs.notifyOnlyWhenWorn
+            swBandDndSync.isChecked = effectiveDndSync
+            swBandNotifyOnlyWear.isChecked = effectiveOnlyWear
             s?.cameraRemoteEnabled?.let { swBandCameraRemote.isChecked = it }
             s?.stressConfig?.let { swBandStress.isChecked = it.enabled }
             s?.standingReminderConfig?.let { swBandStanding.isChecked = it.enabled }
@@ -1801,7 +1811,6 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
             hydratingBandSwitches = false
         }
 
-        val ns = s?.bandNotificationSetting
         val wearing = s?.bandIsWearing
         val wearBadge = when (wearing) {
             true -> "No pulso"
@@ -1809,34 +1818,35 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
             null -> null
         }
         val nativeStatus = when (ns?.onlyWear) {
-            XiaomiProto.OPT_ON -> "only_wear=ATIVO na pulseira"
-            XiaomiProto.OPT_OFF -> "only_wear=DESATIVADO na pulseira"
-            XiaomiProto.OPT_NO_FEATURE -> "only_wear não reportado pela pulseira"
+            XiaomiProto.OPT_ON -> "lido da pulseira: ATIVO"
+            XiaomiProto.OPT_OFF -> "lido da pulseira: DESATIVADO"
+            XiaomiProto.OPT_NO_FEATURE -> "pulseira não reportou only_wear (usando sensor de pulso)"
             else -> null
         }
         tvBandNotifyOnlyWearHint.text = when {
-            !prefs.notifyOnlyWhenWorn -> {
+            !effectiveOnlyWear -> {
                 val extra = listOfNotNull(wearBadge, nativeStatus).joinToString(" · ")
                 if (extra.isNotEmpty()) "Desativado ($extra)."
-                else "Configura o campo nativo only_wear na pulseira e pausa o envio BLE se ela reportar estar fora do pulso."
+                else "Conecte e toque em Ler para carregar o estado configurado na pulseira."
             }
             wearing == false -> "✓ Ativo · Fora do pulso agora (envio BLE pausado${nativeStatus?.let { " · $it" }.orEmpty()})."
             else -> {
                 val extra = listOfNotNull(wearBadge, nativeStatus).joinToString(" · ")
                 if (extra.isNotEmpty()) "✓ Ativo ($extra)."
-                else "✓ Ativo · Será sincronizado com a pulseira assim que conectar."
+                else "✓ Ativo · Sincronizado com a pulseira."
             }
         }
 
         val nm = getSystemService(android.app.NotificationManager::class.java)
         val phoneDndOn = nm != null && nm.currentInterruptionFilter != android.app.NotificationManager.INTERRUPTION_FILTER_ALL
         val policyOk = nm?.isNotificationPolicyAccessGranted == true
+        val dndSourceTag = if (s?.bandReportedDndSync != null) " · lido da pulseira" else ""
         tvBandDndSyncHint.text = when {
-            !prefs.dndSyncEnabled -> "Espelha o Não Perturbe do celular na pulseira (ative 'Sincronizar com o celular' na Band)."
-            policyOk -> "✓ Bidirecional ativo · Celular agora: ${if (phoneDndOn) "Não Perturbe LIGADO" else "Normal"}."
-            else -> "Celular -> Pulseira ativo (${if (phoneDndOn) "DND LIGADO" else "Normal"}). Libere 'Permissão DND' para pulseira -> celular."
+            !effectiveDndSync -> "Desativado$dndSourceTag · Espelha o Não Perturbe entre celular e pulseira."
+            policyOk -> "✓ Bidirecional ativo$dndSourceTag · Celular agora: ${if (phoneDndOn) "Não Perturbe LIGADO" else "Normal"}."
+            else -> "Celular -> Pulseira ativo$dndSourceTag (${if (phoneDndOn) "DND LIGADO" else "Normal"}). Libere 'Permissão DND' para pulseira -> celular."
         }
-        btnGrantDndPolicy.visibility = if (prefs.dndSyncEnabled && !policyOk) View.VISIBLE else View.GONE
+        btnGrantDndPolicy.visibility = if (effectiveDndSync && !policyOk) View.VISIBLE else View.GONE
 
         val camEnabled = s?.cameraRemoteEnabled == true
         val bonded = s?.bleClient?.currentBondState() == android.bluetooth.BluetoothDevice.BOND_BONDED

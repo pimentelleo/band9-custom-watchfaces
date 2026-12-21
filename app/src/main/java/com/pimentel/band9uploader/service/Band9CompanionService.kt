@@ -1066,10 +1066,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
             if (prefs.dndSyncEnabled) {
                 val phoneDnd = isPhoneInDnd()
                 lastSyncedPhoneDnd = phoneDnd
-                bleClient.setDndSyncEnabled(true, phoneDnd)
-            }
-            if (prefs.notifyOnlyWhenWorn) {
-                bleClient.setNotifyOnlyWhenWorn(true, bandNotificationSetting)
+                bleClient.syncPhoneDndToBand(phoneDnd)
             }
             bleClient.requestWatchfaceList()
             if (prefs.callMuteEnabled) {
@@ -1142,6 +1139,9 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
 
     override fun onNotificationSettingUpdated(config: XiaomiProto.NotificationSettingConfig) {
         bandNotificationSetting = config
+        if (config.onlyWear == XiaomiProto.OPT_ON || config.onlyWear == XiaomiProto.OPT_OFF) {
+            prefs.notifyOnlyWhenWorn = (config.onlyWear == XiaomiProto.OPT_ON)
+        }
         notifyUiState()
     }
 
@@ -1152,6 +1152,17 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
 
     override fun onDndSyncSettingUpdated(enabled: Boolean) {
         bandReportedDndSync = enabled
+        prefs.dndSyncEnabled = enabled
+        if (enabled && bleClient.isAuthenticated) {
+            val phoneDnd = isPhoneInDnd()
+            startDndObserverIfNeeded()
+            if (lastSyncedPhoneDnd != phoneDnd) {
+                lastSyncedPhoneDnd = phoneDnd
+                bleClient.syncPhoneDndToBand(phoneDnd)
+            }
+        } else {
+            stopDndObserver()
+        }
         notifyUiState()
     }
 

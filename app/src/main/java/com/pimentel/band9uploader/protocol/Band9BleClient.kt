@@ -713,6 +713,9 @@ class Band9BleClient(
                     if (isAuthenticated) sendEncryptedProto(XiaomiProto.buildSyncPhoneDndState(currentPhoneDndOn))
                 }, 250L)
             }
+            bleHandler.postDelayed({
+                if (isAuthenticated) sendEncryptedProto(XiaomiProto.buildGetDndSyncSetting())
+            }, 500L)
         }
 
     fun syncPhoneDndToBand(dndOn: Boolean) =
@@ -1265,24 +1268,25 @@ class Band9BleClient(
                 mainHandler.post { listener.onWristScreenUpdated(cmd.config) }
             }
 
-            is XiaomiProto.IncomingCommand.NotificationSettingReply -> {
-                val wearLabel = when (cmd.config.onlyWear) {
-                    XiaomiProto.OPT_ON -> "APENAS NO PULSO"
-                    XiaomiProto.OPT_OFF -> "SEMPRE"
-                    else -> "NÃO SUPORTADO (0)"
+            is XiaomiProto.IncomingCommand.SystemSettingsReply -> {
+                cmd.notificationSetting?.let { cfg ->
+                    val wearLabel = when (cfg.onlyWear) {
+                        XiaomiProto.OPT_ON -> "APENAS NO PULSO"
+                        XiaomiProto.OPT_OFF -> "SEMPRE"
+                        else -> "NÃO SUPORTADO (0)"
+                    }
+                    log("Notificação nativa da pulseira: only_wear=$wearLabel (auto_screen=${cfg.autoScreen}, only_lock=${cfg.onlyLockscreen})")
+                    mainHandler.post { listener.onNotificationSettingUpdated(cfg) }
                 }
-                log("Notificação nativa da pulseira: only_wear=$wearLabel (auto_screen=${cmd.config.autoScreen}, only_lock=${cmd.config.onlyLockscreen})")
-                mainHandler.post { listener.onNotificationSettingUpdated(cmd.config) }
+                cmd.dndSyncEnabled?.let { enabled ->
+                    log("Sincronização DND reportada pela pulseira: ${if (enabled) "ATIVA" else "DESATIVADA"}")
+                    mainHandler.post { listener.onDndSyncSettingUpdated(enabled) }
+                }
             }
 
             is XiaomiProto.IncomingCommand.WearStatusReply -> {
                 log("Sensor de pulso (sub=${cmd.sourceSubtype}): ${if (cmd.isWearing) "NO PULSO" else "FORA DO PULSO"}")
                 mainHandler.post { listener.onWearStatusUpdated(cmd.isWearing) }
-            }
-
-            is XiaomiProto.IncomingCommand.DndSyncStateReply -> {
-                log("Sincronização DND reportada pela pulseira: ${if (cmd.enabled) "ATIVA" else "DESATIVADA"}")
-                mainHandler.post { listener.onDndSyncSettingUpdated(cmd.enabled) }
             }
 
             is XiaomiProto.IncomingCommand.WatchDndStateChanged -> {
@@ -1409,7 +1413,7 @@ class Band9BleClient(
             }
 
             is XiaomiProto.IncomingCommand.Unknown -> {
-                if (cmd.type == XiaomiProto.TYPE_SYSTEM && cmd.subtype in intArrayOf(7, 8, 22, 23, 24, 25, 90, 91)) {
+                if (cmd.type == XiaomiProto.TYPE_SYSTEM && cmd.subtype in intArrayOf(7, 8, 14, 15, 22, 23, 24, 25, 42, 78, 79, 90, 91, 93)) {
                     log("System reply type=${cmd.type} sub=${cmd.subtype} err=${cmd.errorCode}")
                 } else if (isDebuggable) {
                     Log.d(TAG, "Unhandled packet type=${cmd.type} subtype=${cmd.subtype} err=${cmd.errorCode}")
