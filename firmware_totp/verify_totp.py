@@ -43,24 +43,25 @@ SPRITE_SPECS = [
     ("tp_btn_next", 72, 40),
     *[(f"tp_batt_{b}", 24, 14) for b in range(3)],
     ("tp_pin_bg", 172, 320),
-    *[(f"tp_key_{d}", 48, 42) for d in range(10)],
-    ("tp_key_del", 48, 42),
-    ("tp_key_ok", 48, 42),
-    ("tp_pin_msg_prompt", 152, 16),
-    ("tp_pin_msg_err", 152, 16),
-    ("tp_pin_msg_wait", 152, 16),
-    ("tp_btn_lock", 36, 20),
+    *[(f"tp_key_{d}", 54, 55) for d in range(10)],
+    ("tp_key_del", 54, 55),
+    ("tp_key_ok", 54, 55),
+    ("tp_pin_msg_prompt", 156, 16),
+    ("tp_pin_msg_err", 156, 16),
+    ("tp_pin_msg_wait", 156, 16),
+    ("tp_btn_lock", 36, 19),
+    *[(f"tp_pdig_{d}", 14, 22) for d in range(10)],
 ]
-assert len(SPRITE_SPECS) == 62
+assert len(SPRITE_SPECS) == 72
 
 MAGIC_WFT9 = 0x39544657
 MAGIC_IDT9 = 0x39544449
 
 KEY_COORDS = {
-    "1": (10, 118), "2": (62, 118), "3": (114, 118),
-    "4": (10, 165), "5": (62, 165), "6": (114, 165),
-    "7": (10, 212), "8": (62, 212), "9": (114, 212),
-    "DEL": (10, 259), "0": (62, 259), "OK": (114, 259),
+    "1": (3, 84),  "2": (59, 84),  "3": (115, 84),
+    "4": (3, 142), "5": (59, 142), "6": (115, 142),
+    "7": (3, 200), "8": (59, 200), "9": (115, 200),
+    "DEL": (3, 258), "0": (59, 258), "OK": (115, 258),
 }
 
 
@@ -401,8 +402,9 @@ def simulate_totp_bin(
         assert pin_bg_vis != totp_bg_vis, f"Invalid layer visibility: pin={pin_bg_vis}, totp={totp_bg_vis}"
         return pin_bg_vis
 
-    def read_pin_ui() -> tuple[int, int, str]:
+    def read_pin_ui() -> tuple[int, str, int, str]:
         dots = 0
+        echo_dig = ""
         msg_idx = -1
         cd = ["", ""]
         for oid, o in state["objs"].items():
@@ -410,15 +412,17 @@ def simulate_totp_bin(
                 continue
             x, y = o["pos"]
             idx = dsc_addr_to_idx.get(o["src"], -1)
-            if y == 64 and o["src"] == 0:
+            if y == 38 and o["src"] == 0:
                 dots += 1
-            elif y == 94 and x == 10 and idx in (58, 59, 60):
+            elif y == 33 and 62 <= idx <= 71:
+                echo_dig = str(idx - 62)
+            elif y == 64 and x == 8 and idx in (58, 59, 60):
                 msg_idx = idx
-            elif y == 95 and x == 136 and 22 <= idx <= 31:
+            elif y == 65 and x == 134 and 22 <= idx <= 31:
                 cd[0] = str(idx - 22)
-            elif y == 95 and x == 147 and 22 <= idx <= 31:
+            elif y == 65 and x == 145 and 22 <= idx <= 31:
                 cd[1] = str(idx - 22)
-        return dots, msg_idx, "".join(cd)
+        return dots, echo_dig, msg_idx, "".join(cd)
 
     def read_displayed_code() -> tuple[str, bool, str, str, int]:
         code_coords = ((18, 80), (68, 80), (118, 80), (18, 142), (68, 142), (118, 142))
@@ -518,20 +522,28 @@ def simulate_totp_bin(
         assert is_locked_ui_visible(), "PIN-protected vault must start LOCKED!"
         assert len(state["live_timers"]) == 0, f"Locked vault must have 0 timers, got {state['live_timers']}"
         assert_secrets_wiped_in_ram()
-        dots, msg, cd = read_pin_ui()
-        assert dots == 0 and msg == 58 and cd == ""
+        dots, echo, msg, cd = read_pin_ui()
+        assert dots == 0 and echo == "" and msg == 58 and cd == ""
 
-        # 2. Test DEL key & short PIN (<4 digits rejected without running PBKDF2)
+        # 2. Test last-digit echo ("1" -> "2", auto-masks after 1s -> 0 timers!), DEL & short PIN
         tap_button_at(*KEY_COORDS["1"])
+        dots, echo, _, _ = read_pin_ui()
+        assert dots == 0 and echo == "1", f"Expected echo='1', got dots={dots} echo={echo}"
         tap_button_at(*KEY_COORDS["2"])
-        dots, _, _ = read_pin_ui()
-        assert dots == 2
+        dots, echo, _, _ = read_pin_ui()
+        assert dots == 1 and echo == "2", f"Expected 1 dot + echo='2', got dots={dots} echo={echo}"
+        assert len(state["live_timers"]) == 1, "1s auto-mask timer should run while digit echoed"
+        tick_at(base_ts + 1, "full")
+        dots, echo, _, _ = read_pin_ui()
+        assert dots == 2 and echo == "", f"Echo should auto-mask after 1s, got dots={dots} echo={echo}"
+        assert len(state["live_timers"]) == 0, "Timer MUST stop back to 0 once digit is masked!"
+
         tap_button_at(*KEY_COORDS["DEL"])
-        dots, _, _ = read_pin_ui()
-        assert dots == 1
+        dots, echo, _, _ = read_pin_ui()
+        assert dots == 1 and echo == ""
         tap_button_at(*KEY_COORDS["OK"])
         assert is_locked_ui_visible()
-        _, msg, _ = read_pin_ui()
+        _, _, msg, _ = read_pin_ui()
         assert msg == 59  # ERR
         tap_button_at(*KEY_COORDS["DEL"])
 
@@ -540,14 +552,14 @@ def simulate_totp_bin(
         insns_wrong = enter_pin_and_ok(wrong, base_ts)
         assert is_locked_ui_visible(), "Wrong PIN must NOT unlock vault!"
         assert_secrets_wiped_in_ram()
-        dots, msg, cd = read_pin_ui()
-        assert dots == 0 and msg == 60 and cd == "02", f"Expected 2s cooldown, got msg={msg} cd={cd}"
+        dots, echo, msg, cd = read_pin_ui()
+        assert dots == 0 and echo == "" and msg == 60 and cd == "02", f"Expected 2s cooldown, got msg={msg} cd={cd}"
         assert len(state["live_timers"]) == 1, "Cooldown should temporarily run 1s timer"
 
         # Input during cooldown must be ignored
         tap_button_at(*KEY_COORDS["5"])
-        dots, _, _ = read_pin_ui()
-        assert dots == 0, "Digits must be ignored during active cooldown"
+        dots, echo, _, _ = read_pin_ui()
+        assert dots == 0 and echo == "", "Digits must be ignored during active cooldown"
 
         # Advance 2s -> cooldown ends and timer MUST stop back to 0!
         tick_at(base_ts + 2, "full")
@@ -555,7 +567,7 @@ def simulate_totp_bin(
 
         # 4. Second wrong PIN -> progressive 4s cooldown!
         enter_pin_and_ok(wrong, base_ts + 2)
-        _, msg, cd = read_pin_ui()
+        _, _, msg, cd = read_pin_ui()
         assert msg == 60 and cd == "04", f"Expected progressive 4s cooldown, got msg={msg} cd={cd}"
         tick_at(base_ts + 6, "full")
         assert len(state["live_timers"]) == 0
@@ -598,11 +610,11 @@ def simulate_totp_bin(
             assert len(state["live_timers"]) == 0
             assert_secrets_wiped_in_ram()
 
-            # Re-unlock and test manual [LCK] header button (x=58, y=7)
+            # Re-unlock and test manual [LCK] header button (x=58, y=3)
             unlock_ts2 = unlock_ts + auto_lock_sec + 1
             enter_pin_and_ok(expected_pin, unlock_ts2)
             assert not is_locked_ui_visible()
-            tap_button_at(58, 7)
+            tap_button_at(58, 3)
             assert is_locked_ui_visible(), "Manual [LCK] tap must lock immediately!"
             assert len(state["live_timers"]) == 0
             assert_secrets_wiped_in_ram()
