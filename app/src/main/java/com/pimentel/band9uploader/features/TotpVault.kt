@@ -129,6 +129,28 @@ object TotpVault {
         return if (outIdx == out.size) out else out.copyOf(outIdx)
     }
 
+    private const val BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+
+    /** Encodes raw secret bytes into unpadded RFC 4648 uppercase Base32. */
+    fun encodeBase32(bytes: ByteArray): String {
+        require(bytes.isNotEmpty()) { "Chave secreta vazia." }
+        val sb = StringBuilder((bytes.size * 8 + 4) / 5)
+        var buffer = 0
+        var bitsLeft = 0
+        for (b in bytes) {
+            buffer = (buffer shl 8) or (b.toInt() and 0xFF)
+            bitsLeft += 8
+            while (bitsLeft >= 5) {
+                bitsLeft -= 5
+                sb.append(BASE32_ALPHABET[(buffer ushr bitsLeft) and 0x1F])
+            }
+        }
+        if (bitsLeft > 0) {
+            sb.append(BASE32_ALPHABET[(buffer shl (5 - bitsLeft)) and 0x1F])
+        }
+        return sb.toString()
+    }
+
     /**
      * Parses a standard `otpauth://totp/...` URI (pure JVM, no Android Uri dependency required).
      * Example: `otpauth://totp/GitHub:pimentelleo?secret=JBSWY3DPEHPK3PXP&issuer=GitHub`
@@ -503,6 +525,194 @@ object TotpVault {
     /** Convenience helper for Android Uri strings or pasted text. */
     fun looksLikeOtpAuthUri(text: String): Boolean =
         text.trim().startsWith("otpauth://", ignoreCase = true)
+
+    fun looksLikeOtpAuthMigrationUri(text: String): Boolean =
+        text.trim().startsWith("otpauth-migration://", ignoreCase = true)
+
+    /** Unified QR code / pasted URI parser supporting both `otpauth://totp/...` and Google Authenticator `otpauth-migration://`. */
+    fun parseQrCodePayload(rawText: String): List<Account> {
+        val trimmed = rawText.trim()
+        return when {
+            looksLikeOtpAuthMigrationUri(trimmed) -> parseGoogleAuthMigrationUri(trimmed)
+            looksLikeOtpAuthUri(trimmed) -> listOf(parseOtpAuthUri(trimmed))
+            else -> throw IllegalArgumentException(
+                "QR Code não é uma conta 2FA válida (esperado otpauth://totp/... ou exportação do Google Authenticator)."
+            )
+        }
+    }
+
+    /**
+     * Pure-JVM decoder for Google Authenticator batch export QR codes (`otpauth-migration://offline?data=...`).
+     * Extracts all compatible 6-digit TOTP (SHA-1 / SHA-256) accounts without external Protobuf dependencies.
+     */
+    fun parseGoogleAuthMigrationUri(rawUri: String): List<Account> {
+        val trimmed = rawUri.trim()
+        require(looksLikeOtpAuthMigrationUri(trimmed)) { "URI de migração inválida." }
+        val qIdx = trimmed.indexOf('?')
+        require(qIdx >= 0) { "Parâmetro 'data' ausente na URI de migração." }
+        var rawData = ""
+        for (pair in trimmed.substring(qIdx + 1).split('&')) {
+            val eq = pair.indexOf('=')
+            if (eq > 0 && pair.substring(0, eq).equals("data", ignoreCase = true)) {
+                rawData = URLDecoder.decode(pair.substring(eq + 1), "UTF-8")
+                break
+            }
+        }
+        require(rawData.isNotBlank()) { "Parâmetro 'data' ausente na URI de migração." }
+        // Normalize URL-safe Base64 and '+' converted to spaces by URLDecoder
+        val normalizedB64 = rawData.trim().replace(' ', '+').replace('-', '+').replace('_', '/')
+        val padLen = (4 - (normalizedB64.length % 4)) % 4
+        val payload = try {
+            java.util.Base64.getDecoder().decode(normalizedB64 + "=".repeat(padLen))
+        } catch (_: IllegalArgumentException) {
+            throw IllegalArgumentException("Payload Base64 de migração inválido.")
+        }
+
+        val out = mutableListOf<Account>()
+        var pos = 0
+        var idx = 0
+        while (pos < payload.size) {
+            val (tag, afterTag) = readProtoVarint(payload, pos)
+            val fieldNum = (tag ushr 3).toInt()
+            val wireType = (tag and 0x07L).toInt()
+            if (fieldNum == 1 && wireType == 2) {
+                val (lenLong, start) = readProtoVarint(payload, afterTag)
+                val len = lenLong.toInt()
+                require(len >= 0 && start + len <= payload.size) { "Payload Protobuf truncado." }
+                parseMigrationOtpEntry(payload.copyOfRange(start, start + len), idx++)?.let { out.add(it) }
+                pos = start + len
+            } else {
+                pos = skipProtoField(payload, afterTag, wireType)
+            }
+        }
+        require(out.isNotEmpty()) {
+            "Nenhuma conta TOTP de 6 dígitos (SHA-1/SHA-256) encontrada neste QR de exportação."
+        }
+        return out
+    }
+
+    private fun parseMigrationOtpEntry(buf: ByteArray, index: Int): Account? {
+        var secret = ByteArray(0)
+        var name = ""
+        var issuer = ""
+        var algorithm = 0
+        var digits = 0
+        var type = 0
+        var pos = 0
+        while (pos < buf.size) {
+            val (tag, afterTag) = readProtoVarint(buf, pos)
+            val fieldNum = (tag ushr 3).toInt()
+            val wireType = (tag and 0x07L).toInt()
+            when {
+                fieldNum == 1 && wireType == 2 -> {
+                    val (lenLong, start) = readProtoVarint(buf, afterTag)
+                    val len = lenLong.toInt()
+                    require(len >= 0 && start + len <= buf.size) { "Segredo Protobuf truncado." }
+                    secret = buf.copyOfRange(start, start + len)
+                    pos = start + len
+                }
+                fieldNum == 2 && wireType == 2 -> {
+                    val (lenLong, start) = readProtoVarint(buf, afterTag)
+                    val len = lenLong.toInt()
+                    require(len >= 0 && start + len <= buf.size) { "Nome Protobuf truncado." }
+                    name = String(buf, start, len, Charsets.UTF_8).trim()
+                    pos = start + len
+                }
+                fieldNum == 3 && wireType == 2 -> {
+                    val (lenLong, start) = readProtoVarint(buf, afterTag)
+                    val len = lenLong.toInt()
+                    require(len >= 0 && start + len <= buf.size) { "Emissor Protobuf truncado." }
+                    issuer = String(buf, start, len, Charsets.UTF_8).trim()
+                    pos = start + len
+                }
+                fieldNum == 4 && wireType == 0 -> {
+                    val (v, next) = readProtoVarint(buf, afterTag)
+                    algorithm = v.toInt()
+                    pos = next
+                }
+                fieldNum == 5 && wireType == 0 -> {
+                    val (v, next) = readProtoVarint(buf, afterTag)
+                    digits = v.toInt()
+                    pos = next
+                }
+                fieldNum == 6 && wireType == 0 -> {
+                    val (v, next) = readProtoVarint(buf, afterTag)
+                    type = v.toInt()
+                    pos = next
+                }
+                else -> pos = skipProtoField(buf, afterTag, wireType)
+            }
+        }
+        if (secret.isEmpty()) return null
+        if (type != 0 && type != 2) return null // Skip HOTP (type == 1)
+        if (digits != 0 && digits != 1) return null // Only 6-digit codes (0=unspecified, 1=SIX)
+        val algo = when (algorithm) {
+            0, 1 -> ALGO_SHA1
+            2 -> ALGO_SHA256
+            else -> return null // Skip SHA512 / MD5
+        }
+        val finalIssuer: String
+        val finalLabel: String
+        if (issuer.isEmpty()) {
+            val colon = name.indexOf(':')
+            if (colon > 0) {
+                finalIssuer = name.substring(0, colon).trim()
+                finalLabel = name.substring(colon + 1).trim()
+            } else {
+                finalIssuer = name.ifBlank { "Conta 2FA" }
+                finalLabel = ""
+            }
+        } else {
+            finalIssuer = issuer
+            val prefix = "$issuer:"
+            finalLabel = if (name.startsWith(prefix, ignoreCase = true)) {
+                name.substring(prefix.length).trim()
+            } else {
+                name
+            }
+        }
+        val b32 = encodeBase32(secret)
+        return Account(
+            id = "mig_${System.currentTimeMillis()}_${index}_${b32.hashCode().and(0xFFFF)}",
+            issuer = finalIssuer,
+            label = finalLabel,
+            secretBase32 = b32,
+            algo = algo,
+            period = 30,
+        )
+    }
+
+    private fun readProtoVarint(buf: ByteArray, start: Int): Pair<Long, Int> {
+        var result = 0L
+        var shift = 0
+        var pos = start
+        while (pos < buf.size && shift < 64) {
+            val b = buf[pos++].toInt() and 0xFF
+            result = result or ((b and 0x7F).toLong() shl shift)
+            if ((b and 0x80) == 0) return result to pos
+            shift += 7
+        }
+        throw IllegalArgumentException("Varint Protobuf inválido.")
+    }
+
+    private fun skipProtoField(buf: ByteArray, pos: Int, wireType: Int): Int = when (wireType) {
+        0 -> readProtoVarint(buf, pos).second
+        1 -> {
+            require(pos + 8 <= buf.size) { "Campo Protobuf de 64 bits truncado." }
+            pos + 8
+        }
+        2 -> {
+            val (lenLong, start) = readProtoVarint(buf, pos)
+            val len = lenLong.toInt()
+            require(len >= 0 && start + len <= buf.size) { "Campo Protobuf truncado." }
+            start + len
+        }
+        5 -> {
+            require(pos + 4 <= buf.size) { "Campo Protobuf de 32 bits truncado." }
+            pos + 4
+        }
+        else -> throw IllegalArgumentException("Tipo de campo Protobuf desconhecido: $wireType")
+    }
 
     fun extractUriFromSharedText(text: String): String? {
         val idx = text.indexOf("otpauth://", ignoreCase = true)

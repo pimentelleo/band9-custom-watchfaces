@@ -40,6 +40,7 @@ object TotpManagerDialog {
         context: Context,
         onAccountsChanged: (Int) -> Unit,
         onInstallToBand: (List<TotpVault.Account>, TotpVault.LockSettings) -> Unit,
+        onRequestQrScan: (((String) -> Unit) -> Unit)? = null,
     ) {
         val dp = context.resources.displayMetrics.density
         fun px(v: Int) = (v * dp).toInt()
@@ -96,13 +97,27 @@ object TotpManagerDialog {
         }
         root.addView(listContainer)
 
-        // Action bar: + Adicionar | Conta Demo
+        // Prominent QR scanner button (standard otpauth:// + Google Authenticator batch export)
+        val btnScanQr = MaterialButton(context).apply {
+            text = "📷 Escanear QR Code 2FA"
+            visibility = if (onRequestQrScan != null) View.VISIBLE else View.GONE
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                topMargin = px(8)
+                bottomMargin = px(4)
+            }
+        }
+        root.addView(btnScanQr)
+
+        // Secondary action bar: + Manual | Conta Demo
         val actionRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(0, px(8), 0, px(8))
+            setPadding(0, px(2), 0, px(8))
         }
         val btnAdd = MaterialButton(context, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-            text = "+ Adicionar conta"
+            text = "+ Digitar / Colar"
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                 marginEnd = px(6)
             }
@@ -249,12 +264,14 @@ object TotpManagerDialog {
             listContainer.removeAllViews()
             codeViews.clear()
             onAccountsChanged(accounts.size)
-            btnAdd.isEnabled = accounts.size < TotpVault.MAX_ACCOUNTS
+            val hasSlots = accounts.size < TotpVault.MAX_ACCOUNTS
+            btnAdd.isEnabled = hasSlots
+            btnScanQr.isEnabled = hasSlots
             updatePinUiState()
 
             if (accounts.isEmpty()) {
                 val empty = TextView(context).apply {
-                    text = "Nenhuma conta configurada ainda.\nToque em \"+ Adicionar conta\" para colar uma URI otpauth:// ou chave Base32, ou toque em \"Conta Demo\" para testar agora."
+                    text = "Nenhuma conta configurada ainda.\nToque em \"📷 Escanear QR Code 2FA\" (Google, GitHub ou exportação do Google Authenticator), digite/cole manualmente ou teste com a \"Conta Demo\"."
                     setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
                     textSize = 12.5f
                     gravity = Gravity.CENTER
@@ -330,6 +347,76 @@ object TotpManagerDialog {
             refreshLiveCodes()
         }
 
+        fun importAccountsFromQr(scannedText: String) {
+            val remaining = TotpVault.MAX_ACCOUNTS - accounts.size
+            if (remaining <= 0) {
+                Toast.makeText(context, "Limite de ${TotpVault.MAX_ACCOUNTS} contas atingido.", Toast.LENGTH_SHORT).show()
+                return
+            }
+            val parsed = runCatching { TotpVault.parseQrCodePayload(scannedText) }.getOrElse { err ->
+                Toast.makeText(context, err.message ?: "QR Code 2FA inválido.", Toast.LENGTH_LONG).show()
+                return
+            }
+            val fresh = parsed.filter { cand ->
+                accounts.none { cur ->
+                    cur.secretBase32.equals(cand.secretBase32, ignoreCase = true) &&
+                        cur.algo == cand.algo &&
+                        cur.period == cand.period
+                }
+            }
+            if (fresh.isEmpty()) {
+                Toast.makeText(context, "Conta(s) deste QR Code já estão no cofre.", Toast.LENGTH_SHORT).show()
+                return
+            }
+            if (fresh.size <= remaining) {
+                accounts.addAll(fresh)
+                TotpVault.saveAccounts(context, accounts)
+                rebuildList()
+                val msg = if (fresh.size == 1) {
+                    "${fresh[0].displayTitle()} adicionado via QR ✓"
+                } else {
+                    "${fresh.size} contas importadas via QR ✓"
+                }
+                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                return
+            }
+
+            // Large batch export (e.g. Google Authenticator): let user pick up to `remaining` slots
+            val labels = fresh.map { acc ->
+                val sub = acc.label.takeIf { it.isNotBlank() && !it.equals(acc.issuer, ignoreCase = true) }
+                if (sub != null) "${acc.displayTitle()} ($sub)" else acc.displayTitle()
+            }.toTypedArray()
+            val checked = BooleanArray(fresh.size) { it < remaining }
+            MaterialAlertDialogBuilder(context, R.style.ThemeOverlay_Band9_Dialog)
+                .setTitle("Escolha até $remaining conta(s)")
+                .setMultiChoiceItems(labels, checked) { _, which, isChecked ->
+                    checked[which] = isChecked
+                }
+                .setNegativeButton("Cancelar", null)
+                .setPositiveButton("Importar selecionadas") { _, _ ->
+                    val picked = fresh.filterIndexed { i, _ -> checked[i] }.take(remaining)
+                    if (picked.isEmpty()) {
+                        Toast.makeText(context, "Nenhuma conta selecionada.", Toast.LENGTH_SHORT).show()
+                        return@setPositiveButton
+                    }
+                    accounts.addAll(picked)
+                    TotpVault.saveAccounts(context, accounts)
+                    rebuildList()
+                    Toast.makeText(context, "${picked.size} conta(s) importada(s) via QR ✓", Toast.LENGTH_SHORT).show()
+                }
+                .show()
+        }
+
+        btnScanQr.setOnClickListener {
+            if (accounts.size >= TotpVault.MAX_ACCOUNTS) {
+                Toast.makeText(context, "Limite de ${TotpVault.MAX_ACCOUNTS} contas atingido.", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            onRequestQrScan?.invoke { scannedText ->
+                importAccountsFromQr(scannedText)
+            }
+        }
+
         btnDemo.setOnClickListener {
             if (accounts.size >= TotpVault.MAX_ACCOUNTS) {
                 Toast.makeText(context, "Limite de ${TotpVault.MAX_ACCOUNTS} contas atingido.", Toast.LENGTH_SHORT).show()
@@ -345,11 +432,17 @@ object TotpManagerDialog {
         }
 
         btnAdd.setOnClickListener {
-            showAddAccountDialog(context) { newAcc ->
-                accounts.add(newAcc)
-                TotpVault.saveAccounts(context, accounts)
-                rebuildList()
-            }
+            showAddAccountDialog(
+                context = context,
+                onAdded = { newAcc ->
+                    accounts.add(newAcc)
+                    TotpVault.saveAccounts(context, accounts)
+                    rebuildList()
+                },
+                onMigrationUriPasted = { rawUri ->
+                    importAccountsFromQr(rawUri)
+                },
+            )
         }
 
         val ticker = object : Runnable {
@@ -390,6 +483,7 @@ object TotpManagerDialog {
     private fun showAddAccountDialog(
         context: Context,
         onAdded: (TotpVault.Account) -> Unit,
+        onMigrationUriPasted: (String) -> Unit,
     ) {
         val dp = context.resources.displayMetrics.density
         fun px(v: Int) = (v * dp).toInt()
@@ -483,6 +577,11 @@ object TotpManagerDialog {
         dlg.setOnShowListener {
             dlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val uriText = etUri.text?.toString()?.trim().orEmpty()
+                if (TotpVault.looksLikeOtpAuthMigrationUri(uriText)) {
+                    dlg.dismiss()
+                    onMigrationUriPasted(uriText)
+                    return@setOnClickListener
+                }
                 if (TotpVault.looksLikeOtpAuthUri(uriText)) {
                     runCatching { TotpVault.parseOtpAuthUri(uriText) }
                         .onSuccess { parsed ->

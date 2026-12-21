@@ -286,12 +286,25 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         }
     }
 
+    private var pendingTotpQrCallback: ((String) -> Unit)? = null
+
     private val scanPcQrLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (result.resultCode == RESULT_OK) {
             val scanned = result.data?.getStringExtra(QrScannerActivity.EXTRA_SCANNED_TEXT).orEmpty()
             handlePcBridgePairingUri(scanned)
+        }
+    }
+
+    private val scanTotpQrLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val cb = pendingTotpQrCallback
+        pendingTotpQrCallback = null
+        if (result.resultCode == RESULT_OK && cb != null) {
+            val scanned = result.data?.getStringExtra(QrScannerActivity.EXTRA_SCANNED_TEXT).orEmpty()
+            if (scanned.isNotBlank()) cb(scanned)
         }
     }
 
@@ -1045,6 +1058,14 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
             com.pimentel.band9uploader.features.TotpManagerDialog.show(
                 context = this,
                 onAccountsChanged = { count -> refreshTotpCard(count) },
+                onRequestQrScan = { onScanned ->
+                    pendingTotpQrCallback = onScanned
+                    val intent = Intent(this, QrScannerActivity::class.java).putExtra(
+                        QrScannerActivity.EXTRA_PROMPT,
+                        "Aponte para o QR Code 2FA (Google, GitHub, otpauth:// ou exportação Google Authenticator)",
+                    )
+                    scanTotpQrLauncher.launch(intent)
+                },
                 onInstallToBand = { accounts, lockSettings ->
                     val svc = service
                     if (svc == null || !svc.bleClient.isAuthenticated) {

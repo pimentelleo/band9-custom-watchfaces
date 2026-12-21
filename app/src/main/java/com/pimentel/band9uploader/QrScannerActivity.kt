@@ -63,6 +63,7 @@ class QrScannerActivity : AppCompatActivity() {
     private val decodeHints = mapOf(
         DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE),
         DecodeHintType.TRY_HARDER to true,
+        DecodeHintType.ALSO_INVERTED to true,
     )
     private val finished = AtomicBoolean(false)
     private var lastDecodeMs = 0L

@@ -409,6 +409,153 @@ class MutationHardeningTest {
         assertThrowsIllegalArgument { TotpVault.encryptVaultPayload(plain544, "482917", ByteArray(4), 2, 120, 16) }
     }
 
+    @Test
+    fun totpVaultBase32AndQrMigrationParsing() {
+        // encodeBase32 RFC 4648 known vectors + all remainder lengths (1..5 mod 5) round-trip
+        assertEquals("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", TotpVault.encodeBase32("12345678901234567890".toByteArray()))
+        assertEquals("JBSWY3DPEE", TotpVault.encodeBase32("Hello!".toByteArray()))
+        for (len in listOf(1, 2, 3, 4, 5, 7, 10, 20, 32)) {
+            val raw = ByteArray(len) { ((it * 73 + 19) and 0xFF).toByte() }
+            val b32 = TotpVault.encodeBase32(raw)
+            assertTrue(TotpVault.decodeBase32(b32).contentEquals(raw))
+        }
+        assertThrowsIllegalArgument { TotpVault.encodeBase32(ByteArray(0)) }
+
+        // Unified QR payload parser: standard otpauth://totp/... + rejection of non-2FA QR
+        val single = TotpVault.parseQrCodePayload(
+            "  otpauth://totp/GitHub:pimentelleo?secret=JBSWY3DPEHPK3PXP&issuer=GitHub  "
+        )
+        assertEquals(1, single.size)
+        assertEquals("GitHub", single[0].issuer)
+        assertEquals("pimentelleo", single[0].label)
+        assertEquals("JBSWY3DPEHPK3PXP", single[0].secretBase32)
+        assertThrowsIllegalArgument { TotpVault.parseQrCodePayload("https://github.com") }
+
+        // Helpers to construct Google Authenticator MigrationPayload protobuf bytes
+        fun writeVarint(out: java.io.ByteArrayOutputStream, v: Long) {
+            var x = v
+            while (true) {
+                if ((x and 0x7FL.inv()) == 0L) {
+                    out.write(x.toInt())
+                    return
+                }
+                out.write(((x and 0x7FL) or 0x80L).toInt())
+                x = x ushr 7
+            }
+        }
+        fun writeBytesField(out: java.io.ByteArrayOutputStream, fieldNum: Int, data: ByteArray) {
+            writeVarint(out, ((fieldNum shl 3) or 2).toLong())
+            writeVarint(out, data.size.toLong())
+            out.write(data)
+        }
+        fun writeVarintField(out: java.io.ByteArrayOutputStream, fieldNum: Int, v: Long) {
+            writeVarint(out, ((fieldNum shl 3) or 0).toLong())
+            writeVarint(out, v)
+        }
+        fun buildOtpEntry(
+            secret: ByteArray,
+            name: String = "",
+            issuer: String = "",
+            algo: Int = 1,
+            digits: Int = 1,
+            type: Int = 2,
+            includeUnknownFields: Boolean = false,
+        ): ByteArray {
+            val b = java.io.ByteArrayOutputStream()
+            if (secret.isNotEmpty()) writeBytesField(b, 1, secret)
+            if (name.isNotEmpty()) writeBytesField(b, 2, name.toByteArray(Charsets.UTF_8))
+            if (issuer.isNotEmpty()) writeBytesField(b, 3, issuer.toByteArray(Charsets.UTF_8))
+            if (algo != 0) writeVarintField(b, 4, algo.toLong())
+            if (digits != 0) writeVarintField(b, 5, digits.toLong())
+            if (type != 0) writeVarintField(b, 6, type.toLong())
+            if (includeUnknownFields) {
+                writeVarintField(b, 7, 12345L) // counter (wire 0)
+                writeVarint(b, ((8 shl 3) or 1).toLong()); b.write(ByteArray(8)) // 64-bit (wire 1)
+                writeBytesField(b, 9, byteArrayOf(1, 2, 3)) // length-delimited (wire 2)
+                writeVarint(b, ((10 shl 3) or 5).toLong()); b.write(ByteArray(4)) // 32-bit (wire 5)
+            }
+            return b.toByteArray()
+        }
+
+        val migBuf = java.io.ByteArrayOutputStream()
+        // 1. GitHub SHA-1 with issuer prefix repeated in name -> must strip "GitHub:"
+        writeBytesField(migBuf, 1, buildOtpEntry("12345678901234567890".toByteArray(), "GitHub:pimentelleo", "GitHub", 1, 1, 2, includeUnknownFields = true))
+        // 2. Google SHA-256 with empty issuer and "Google:leo@gmail.com" in name -> split on ':'
+        writeBytesField(migBuf, 1, buildOtpEntry("Hello!".toByteArray(), "Google:leo@gmail.com", "", 2, 0, 0))
+        // 3. Bare name without colon, issuer empty, unspecified algo/digits/type -> defaults to SHA1/6/TOTP
+        writeBytesField(migBuf, 1, buildOtpEntry("BareKey!".toByteArray(), "WorkVPN", "", 0, 0, 0))
+        // 4. Issuer set, name without prefix -> keeps both issuer and name
+        writeBytesField(migBuf, 1, buildOtpEntry("AnotherKey".toByteArray(), "leo@work.com", "Cloudflare", 1, 1, 2))
+        // 5. Blank issuer and blank name -> falls back to "Conta 2FA"
+        writeBytesField(migBuf, 1, buildOtpEntry("Fallback12".toByteArray(), "", "", 1, 1, 2))
+        // Skipped entries: HOTP (type=1), 8-digit (digits=2), SHA-512 (algo=3), empty secret
+        writeBytesField(migBuf, 1, buildOtpEntry("HotpSecret".toByteArray(), "Hotp", "Hotp", 1, 1, 1))
+        writeBytesField(migBuf, 1, buildOtpEntry("EightDigit".toByteArray(), "Eight", "Eight", 1, 2, 2))
+        writeBytesField(migBuf, 1, buildOtpEntry("Sha512Key!".toByteArray(), "S512", "S512", 3, 1, 2))
+        writeBytesField(migBuf, 1, buildOtpEntry(ByteArray(0), "EmptySec", "EmptySec", 1, 1, 2))
+        // Top-level MigrationPayload metadata fields (version=1, batch_size=1, batch_index=0, batch_id=99)
+        writeVarintField(migBuf, 2, 1L)
+        writeVarintField(migBuf, 3, 1L)
+        writeVarintField(migBuf, 5, 99L)
+
+        // Encode with unpadded URL-safe Base64 and raw '+'->' ' simulation to verify full normalization
+        val b64 = java.util.Base64.getEncoder().withoutPadding().encodeToString(migBuf.toByteArray())
+            .replace('+', ' ')
+            .replace('/', '_')
+        val migUri = "otpauth-migration://offline?foo=bar&data=$b64"
+        assertTrue(TotpVault.looksLikeOtpAuthMigrationUri(migUri))
+        assertFalse(TotpVault.looksLikeOtpAuthMigrationUri("otpauth://totp/x?secret=JBSWY3DP"))
+
+        val imported = TotpVault.parseQrCodePayload(migUri)
+        assertEquals(5, imported.size)
+        assertEquals("GitHub", imported[0].issuer)
+        assertEquals("pimentelleo", imported[0].label)
+        assertEquals("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", imported[0].secretBase32)
+        assertEquals(TotpVault.ALGO_SHA1, imported[0].algo)
+        assertEquals("287082", TotpVault.generateCode(imported[0].decodedSecret(), 59L, 30, imported[0].algo))
+
+        assertEquals("Google", imported[1].issuer)
+        assertEquals("leo@gmail.com", imported[1].label)
+        assertEquals("JBSWY3DPEE", imported[1].secretBase32)
+        assertEquals(TotpVault.ALGO_SHA256, imported[1].algo)
+
+        assertEquals("WorkVPN", imported[2].issuer)
+        assertEquals("", imported[2].label)
+
+        assertEquals("Cloudflare", imported[3].issuer)
+        assertEquals("leo@work.com", imported[3].label)
+
+        assertEquals("Conta 2FA", imported[4].issuer)
+        assertEquals("", imported[4].label)
+
+        // Error cases for migration URI
+        assertThrowsIllegalArgument { TotpVault.parseGoogleAuthMigrationUri("https://example.com") }
+        assertThrowsIllegalArgument { TotpVault.parseGoogleAuthMigrationUri("otpauth-migration://offline") }
+        assertThrowsIllegalArgument { TotpVault.parseGoogleAuthMigrationUri("otpauth-migration://offline?foo=1") }
+        assertThrowsIllegalArgument { TotpVault.parseGoogleAuthMigrationUri("otpauth-migration://offline?data=***invalid***") }
+        // Batch containing only HOTP -> rejected cleanly
+        val hotpOnly = java.io.ByteArrayOutputStream().also {
+            writeBytesField(it, 1, buildOtpEntry("HotpOnly12".toByteArray(), "H", "H", 1, 1, 1))
+        }
+        val hotpB64 = java.util.Base64.getEncoder().encodeToString(hotpOnly.toByteArray())
+        assertThrowsIllegalArgument { TotpVault.parseGoogleAuthMigrationUri("otpauth-migration://offline?data=$hotpB64") }
+        // Truncated protobuf payload, invalid varint, unknown wire type (3), truncated 64-bit (1) & 32-bit (5)
+        for (badProto in listOf(
+            byteArrayOf(0x0A, 0x10, 0x01), // field 1 wire 2 length 16 truncated
+            byteArrayOf(0x80.toByte(), 0x80.toByte()), // unterminated varint
+            byteArrayOf(0x0B), // unknown wire type 3
+            byteArrayOf(0x11, 0x00, 0x00), // wire type 1 truncated (<8B)
+            byteArrayOf(0x15, 0x00), // wire type 5 truncated (<4B)
+            byteArrayOf(0x12, 0x05, 0x01), // skipped wire type 2 truncated
+            byteArrayOf(0x0A, 0x03, 0x0A, 0x05, 0x01), // inner secret truncated
+            byteArrayOf(0x0A, 0x03, 0x12, 0x05, 0x01), // inner name truncated
+            byteArrayOf(0x0A, 0x03, 0x1A, 0x05, 0x01), // inner issuer truncated
+        )) {
+            val badB64 = java.util.Base64.getEncoder().encodeToString(badProto)
+            assertThrowsIllegalArgument { TotpVault.parseGoogleAuthMigrationUri("otpauth-migration://offline?data=$badB64") }
+        }
+    }
+
     // =========================================================================
     // 6. NotificationSchedule, NotificationKeywords & XiaomiEmojiMapper
     // =========================================================================
