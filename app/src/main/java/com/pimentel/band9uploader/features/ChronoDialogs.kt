@@ -653,4 +653,157 @@ object ChronoDialogs {
             .setNegativeButton("Fechar", null)
             .show()
     }
+
+    /** Full step-by-step guide explaining how to extract the Band 9 Active Auth Key after pairing in Mi Fitness. */
+    fun showAuthKeyGuide(context: Context) {
+        val dp = context.resources.displayMetrics.density
+        fun px(v: Int) = (v * dp).toInt()
+        val extractorUrl = "https://github.com/PiotrMachowski/Xiaomi-cloud-tokens-extractor"
+        val logPath = "/Android/data/com.xiaomi.wearable/files/log/XiaomiFit.device.log"
+
+        fun copyText(label: String, text: String) {
+            val cm = context.getSystemService(android.content.ClipboardManager::class.java)
+            cm?.setPrimaryClip(android.content.ClipData.newPlainText(label, text))
+            android.widget.Toast.makeText(context, "$label copiado ✓", android.widget.Toast.LENGTH_SHORT).show()
+        }
+
+        val scroll = android.widget.ScrollView(context)
+        val root = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(px(18), px(12), px(18), px(8))
+        }
+        scroll.addView(root)
+
+        fun addSectionCard(
+            title: String,
+            body: String,
+            accentColor: Int = ContextCompat.getColor(context, R.color.brand_mint),
+            bgColor: Int = ContextCompat.getColor(context, R.color.bg_surface_elevated),
+            strokeColor: Int = ContextCompat.getColor(context, R.color.stroke_subtle),
+            actionRow: LinearLayout? = null,
+        ) {
+            val card = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                background = GradientDrawable().apply {
+                    setColor(bgColor)
+                    cornerRadius = px(12).toFloat()
+                    setStroke(px(1), strokeColor)
+                }
+                setPadding(px(12), px(10), px(12), px(10))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply { bottomMargin = px(10) }
+            }
+            card.addView(TextView(context).apply {
+                text = title
+                setTextColor(accentColor)
+                textSize = 13f
+                setTypeface(null, android.graphics.Typeface.BOLD)
+            })
+            card.addView(TextView(context).apply {
+                text = body
+                setTextColor(ContextCompat.getColor(context, R.color.text_primary))
+                textSize = 12f
+                setLineSpacing(px(3).toFloat(), 1f)
+                setPadding(0, px(4), 0, 0)
+            })
+            if (actionRow != null) {
+                card.addView(actionRow)
+            }
+            root.addView(card)
+        }
+
+        addSectionCard(
+            title = "Passo 0 · Pré-requisito (pulseira nova ou resetada)",
+            body = "A Band 9 Active só gera sua Auth Key durante o primeiro pareamento com a conta Xiaomi.\n\n" +
+                "• Instale o app oficial Mi Fitness (Xiaomi), faça login e pareie a pulseira normalmente.\n" +
+                "• Depois de copiar a chave por um dos métodos abaixo, você já pode desinstalar o Mi Fitness.",
+        )
+
+        addSectionCard(
+            title = "⚠ Regra de ouro — NÃO despareie no Mi Fitness!",
+            body = "Nunca toque em \"Desparear\" dentro do Mi Fitness e não faça reset de fábrica na pulseira depois de copiar a chave — isso invalida a Auth Key imediatamente.\n" +
+                "Apenas desinstale (ou force a parada) do Mi Fitness para liberar o Bluetooth para o Band 9 Companion.",
+            accentColor = ContextCompat.getColor(context, R.color.brand_brass),
+            bgColor = ContextCompat.getColor(context, R.color.brand_brass_dim),
+            strokeColor = 0xFF5A4A24.toInt(),
+        )
+
+        val pcActions = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, px(8), 0, 0)
+        }
+        pcActions.addView(MaterialButton(context, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            text = "Copiar link PC"
+            textSize = 11.5f
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = px(6)
+            }
+            setOnClickListener { copyText("Link do Extractor", extractorUrl) }
+        })
+        pcActions.addView(MaterialButton(context, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            text = "Abrir GitHub"
+            textSize = 11.5f
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            setOnClickListener {
+                try {
+                    context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(extractorUrl)))
+                } catch (_: Exception) {
+                    copyText("Link do Extractor", extractorUrl)
+                }
+            }
+        })
+        addSectionCard(
+            title = "Método 1 · Pelo PC (mais confiável · sem root)",
+            body = "1. No computador (Windows, Linux ou macOS), baixe o Xiaomi Cloud Tokens Extractor no GitHub.\n" +
+                "2. Execute o programa e faça login com a mesma conta Xiaomi usada no Mi Fitness (aceita QR Code).\n" +
+                "3. Selecione a região do servidor (ou deixe em branco para buscar em todas).\n" +
+                "4. Encontre a Xiaomi Smart Band 9 Active na lista e copie o campo TOKEN / BLE KEY (32 caracteres hex).\n" +
+                "5. Envie a chave para o celular e cole no campo Auth Key.",
+            actionRow = pcActions,
+        )
+
+        val usbActions = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, px(8), 0, 0)
+        }
+        usbActions.addView(MaterialButton(context, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            text = "Copiar caminho do log"
+            textSize = 11.5f
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            setOnClickListener { copyText("Caminho do log", logPath) }
+        })
+        addSectionCard(
+            title = "Método 2 · Cabo USB / Log do Mi Fitness (sem login em terceiros)",
+            body = "1. Conecte o celular no PC via cabo USB (Transferência de arquivos / MTP ou adb).\n" +
+                "2. Abra a pasta:\n   /Android/data/com.xiaomi.wearable/files/log/\n" +
+                "3. Abra o arquivo XiaomiFit.device.log (ou similar) e procure por encryptKey ou authKey.\n" +
+                "4. Copie a ÚLTIMA chave de 32 caracteres hex que aparecer no arquivo.\n" +
+                "Obs.: versões mais recentes do Mi Fitness podem não gravar a chave no log externo — nesse caso use o Método 1.",
+            actionRow = usbActions,
+        )
+
+        addSectionCard(
+            title = "Método 3 · Somente pelo celular (Notify ou Root)",
+            body = "• Notify for Xiaomi: abra o Menu lateral → Configurações → Auth Key, copie os 32 hex e depois pare/desinstale o Notify.\n\n" +
+                "• Celular com Root (Termux / adb root):\n" +
+                "  sqlite3 /data/data/com.xiaomi.wearable/databases/device_db \"select detail from device\"\n" +
+                "  (procure encrypt_key ou auth_key no JSON).",
+        )
+
+        addSectionCard(
+            title = "Passo final · Conectar offline para sempre",
+            body = "1. Desinstale (ou force a parada) do Mi Fitness / Notify.\n" +
+                "2. Selecione a Band 9 Active em \"1. Dispositivo\".\n" +
+                "3. Cole a chave de 32 hex em \"2. Auth Key\" (com ou sem prefixo 0x).\n" +
+                "4. Toque em \"Testar conexão\" — pronto! A partir daqui tudo roda 100% offline.",
+        )
+
+        MaterialAlertDialogBuilder(context, R.style.ThemeOverlay_Band9_Dialog)
+            .setTitle("🔑 Como obter sua Auth Key")
+            .setView(scroll)
+            .setPositiveButton("Entendi", null)
+            .show()
+    }
 }

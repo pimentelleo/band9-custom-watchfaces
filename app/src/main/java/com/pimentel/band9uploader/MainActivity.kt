@@ -182,6 +182,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
     private lateinit var btnScan: MaterialButton
     private lateinit var etAuthKey: TextInputEditText
     private lateinit var btnSaveCredentials: MaterialButton
+    private lateinit var btnAuthKeyGuide: MaterialButton
     private lateinit var swBackground: MaterialSwitch
     private lateinit var btnCompanionAssociate: MaterialButton
     private lateinit var btnOpenOnboarding: MaterialButton
@@ -505,6 +506,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         btnScan = findViewById(R.id.btnScan)
         etAuthKey = findViewById(R.id.etAuthKey)
         btnSaveCredentials = findViewById(R.id.btnSaveCredentials)
+        btnAuthKeyGuide = findViewById(R.id.btnAuthKeyGuide)
         swBackground = findViewById(R.id.swBackground)
         btnCompanionAssociate = findViewById(R.id.btnCompanionAssociate)
         btnOpenOnboarding = findViewById(R.id.btnOpenOnboarding)
@@ -1169,6 +1171,10 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
             prefs.authKey = key
             toast("Credenciais salvas ✓")
             refreshAllUi()
+        }
+
+        btnAuthKeyGuide.setOnClickListener {
+            ChronoDialogs.showAuthKeyGuide(this)
         }
 
         swBackground.setOnCheckedChangeListener { _, checked -> prefs.backgroundServiceEnabled = checked }

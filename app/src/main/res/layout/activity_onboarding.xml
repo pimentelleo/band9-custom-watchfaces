@@ -421,6 +421,32 @@
                                 android:textStyle="bold" />
                         </LinearLayout>
 
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:background="@drawable/bg_recessed_panel"
+                            android:orientation="vertical"
+                            android:padding="12dp">
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="Passo a passo rápido (só na 1ª vez):"
+                                android:textColor="@color/brand_mint"
+                                android:textSize="12sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:lineSpacingExtra="3dp"
+                                android:text="1. Pareie a pulseira normalmente no app oficial Mi Fitness.\n2. Pegue a chave de 32 caracteres (pelo PC com Xiaomi Cloud Tokens Extractor, pelo log USB ou pelo Notify).\n3. Desinstale o Mi Fitness SEM desparear a pulseira dentro dele (desparear invalida a chave!).\n4. Cole a chave abaixo e toque em Testar conexão."
+                                android:textColor="@color/text_secondary"
+                                android:textSize="11.5sp" />
+                        </LinearLayout>
+
                         <com.google.android.material.textfield.TextInputLayout
                             style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
                             android:layout_width="match_parent"
@@ -454,11 +480,11 @@
 
                             <com.google.android.material.button.MaterialButton
                                 android:id="@+id/btnObKeyHelp"
-                                style="@style/Widget.Material3.Button.TextButton"
+                                style="@style/Widget.Band9.Button.Outlined"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_marginStart="6dp"
-                                android:text="Onde achar?" />
+                                android:layout_marginStart="8dp"
+                                android:text="Ver guia completo" />
                         </LinearLayout>
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>

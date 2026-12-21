@@ -356,16 +356,7 @@ class OnboardingActivity : AppCompatActivity(), Band9CompanionService.UiObserver
         }
 
         btnObKeyHelp.setOnClickListener {
-            ChronoDialogs.showMessage(
-                context = this,
-                title = "Como obter sua Auth Key",
-                message = "1. No Notify for Xiaomi:\n" +
-                    "   Menu lateral → Configurações → Auth Key (32 caracteres hex).\n\n" +
-                    "2. Pelo PC (conta Xiaomi):\n" +
-                    "   Rode o Xiaomi-cloud-tokens-extractor (login por QR Code) e copie o BLE KEY da Band 9 Active.\n\n" +
-                    "Não despareie dentro do Mi Fitness, senão a chave muda.",
-                positiveLabel = "Entendi",
-            )
+            ChronoDialogs.showAuthKeyGuide(this)
         }
 
         btnObTestConnect.setOnClickListener {
