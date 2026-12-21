@@ -6,6 +6,8 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
 import android.text.Editable
+import android.text.InputFilter
+import android.text.InputType
 import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
@@ -37,18 +39,21 @@ object TotpManagerDialog {
     fun show(
         context: Context,
         onAccountsChanged: (Int) -> Unit,
-        onInstallToBand: (List<TotpVault.Account>) -> Unit,
+        onInstallToBand: (List<TotpVault.Account>, TotpVault.LockSettings) -> Unit,
     ) {
         val dp = context.resources.displayMetrics.density
         fun px(v: Int) = (v * dp).toInt()
 
         val accounts = TotpVault.loadAccounts(context)
+        var lockSettings = TotpVault.loadLockSettings(context)
         val mainHandler = Handler(Looper.getMainLooper())
 
+        val outerScroll = ScrollView(context)
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(px(18), px(12), px(18), px(8))
         }
+        outerScroll.addView(root)
 
         val tz = TimeZone.getDefault()
         val offMin = tz.getOffset(System.currentTimeMillis()) / 60_000
@@ -57,7 +62,7 @@ object TotpManagerDialog {
         val tzLabel = String.format(Locale.ROOT, "UTC%s%02d:%02d (%s)", sign, absMin / 60, absMin % 60, tz.id)
 
         val tvMeta = TextView(context).apply {
-            text = "Fuso: $tzLabel · Criptografado via Android Keystore.\nPara contas críticas, ative o PIN de bloqueio na pulseira."
+            text = "Fuso: $tzLabel · Visual Terminal CRT Verde (Layout 2×).\nCofre local protegido via Android Keystore."
             setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
             textSize = 11.5f
             setLineSpacing(px(2).toFloat(), 1f)
@@ -86,19 +91,15 @@ object TotpManagerDialog {
         countdownRow.addView(tvCountdown)
         root.addView(countdownRow)
 
-        val scroll = ScrollView(context).apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(260))
-        }
         val listContainer = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
         }
-        scroll.addView(listContainer)
-        root.addView(scroll)
+        root.addView(listContainer)
 
         // Action bar: + Adicionar | Conta Demo
         val actionRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(0, px(10), 0, px(4))
+            setPadding(0, px(8), 0, px(8))
         }
         val btnAdd = MaterialButton(context, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
             text = "+ Adicionar conta"
@@ -114,8 +115,114 @@ object TotpManagerDialog {
         actionRow.addView(btnDemo)
         root.addView(actionRow)
 
+        // Vault PIN & Auto-lock timeout card
+        val lockCardBg = GradientDrawable().apply {
+            setColor(ContextCompat.getColor(context, R.color.bg_surface_elevated))
+            cornerRadius = px(12).toFloat()
+            setStroke(px(1), ContextCompat.getColor(context, R.color.stroke_subtle))
+        }
+        val lockCard = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            background = lockCardBg
+            setPadding(px(12), px(10), px(12), px(10))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = px(4) }
+        }
+        val tvLockTitle = TextView(context).apply {
+            text = "🔒 Cofre com PIN na Pulseira"
+            setTextColor(ContextCompat.getColor(context, R.color.text_primary))
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        val tilPin = TextInputLayout(context).apply {
+            hint = "PIN (4 a 8 dígitos · vazio = desativado)"
+            boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
+            endIconMode = TextInputLayout.END_ICON_PASSWORD_TOGGLE
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = px(8) }
+        }
+        val etPin = TextInputEditText(tilPin.context).apply {
+            setSingleLine(true)
+            textSize = 14f
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            filters = arrayOf(InputFilter.LengthFilter(TotpVault.PIN_MAX_LEN))
+            setText(lockSettings.pin)
+        }
+        tilPin.addView(etPin)
+
+        val tvAutoLockLabel = TextView(context).apply {
+            text = "Bloquear novamente após:"
+            setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
+            textSize = 11.5f
+            setPadding(0, px(8), 0, px(4))
+        }
+        val autoLockChips = ChipGroup(context).apply {
+            isSingleSelection = true
+            isSelectionRequired = true
+        }
+        val chipBySec = LinkedHashMap<Int, Chip>()
+        for ((sec, label) in TotpVault.AUTO_LOCK_PRESETS) {
+            val chip = Chip(context).apply {
+                id = View.generateViewId()
+                text = label
+                isCheckable = true
+                isChecked = (lockSettings.autoLockSec == sec)
+            }
+            chipBySec[sec] = chip
+            autoLockChips.addView(chip)
+        }
+        if (chipBySec.values.none { it.isChecked }) {
+            chipBySec[TotpVault.DEFAULT_AUTO_LOCK_SEC]?.isChecked = true
+        }
+
+        lockCard.addView(tvLockTitle)
+        lockCard.addView(tilPin)
+        lockCard.addView(tvAutoLockLabel)
+        lockCard.addView(autoLockChips)
+        root.addView(lockCard)
+
         val codeViews = mutableListOf<Pair<TotpVault.Account, TextView>>()
         var dialogRef: androidx.appcompat.app.AlertDialog? = null
+
+        fun currentSelectedAutoLockSec(): Int =
+            chipBySec.entries.firstOrNull { it.value.isChecked }?.key ?: TotpVault.DEFAULT_AUTO_LOCK_SEC
+
+        fun updatePinUiState() {
+            val pinText = etPin.text?.toString().orEmpty()
+            val valid = TotpVault.isValidPin(pinText)
+            val enabled = pinText.isNotEmpty() && valid
+            tilPin.error = if (valid) null else "Use de ${TotpVault.PIN_MIN_LEN} a ${TotpVault.PIN_MAX_LEN} dígitos (ou deixe vazio)"
+            tilPin.helperText = when {
+                !valid -> null
+                enabled -> "Seeds cifradas via PBKDF2-HMAC-SHA256 · 0% bateria bloqueado"
+                else -> "Sem PIN: watchface abre direto nos códigos"
+            }
+            tvAutoLockLabel.alpha = if (enabled) 1f else 0.45f
+            for (c in chipBySec.values) {
+                c.isEnabled = enabled
+                c.alpha = if (enabled) 1f else 0.45f
+            }
+            dialogRef?.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)?.isEnabled =
+                accounts.isNotEmpty() && valid
+            if (valid) {
+                lockSettings = TotpVault.LockSettings(
+                    pin = pinText,
+                    autoLockSec = currentSelectedAutoLockSec(),
+                )
+                TotpVault.saveLockSettings(context, lockSettings)
+            }
+        }
+
+        etPin.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: Editable?) = updatePinUiState()
+        })
+        autoLockChips.setOnCheckedStateChangeListener { _, _ -> updatePinUiState() }
 
         fun refreshLiveCodes() {
             val nowSec = System.currentTimeMillis() / 1000L
@@ -142,8 +249,8 @@ object TotpManagerDialog {
             listContainer.removeAllViews()
             codeViews.clear()
             onAccountsChanged(accounts.size)
-            dialogRef?.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)?.isEnabled = accounts.isNotEmpty()
             btnAdd.isEnabled = accounts.size < TotpVault.MAX_ACCOUNTS
+            updatePinUiState()
 
             if (accounts.isEmpty()) {
                 val empty = TextView(context).apply {
@@ -151,7 +258,7 @@ object TotpManagerDialog {
                     setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
                     textSize = 12.5f
                     gravity = Gravity.CENTER
-                    setPadding(px(12), px(36), px(12), px(36))
+                    setPadding(px(12), px(20), px(12), px(20))
                 }
                 listContainer.addView(empty)
                 return
@@ -254,11 +361,17 @@ object TotpManagerDialog {
 
         val dialog = MaterialAlertDialogBuilder(context, R.style.ThemeOverlay_Band9_Dialog)
             .setTitle("🔐 Autenticador 2FA (TOTP)")
-            .setView(root)
+            .setView(outerScroll)
             .setNegativeButton("Fechar", null)
             .setPositiveButton("Instalar na Band 9 (ID 78)") { _, _ ->
-                if (accounts.isNotEmpty()) {
-                    onInstallToBand(accounts.toList())
+                val pinText = etPin.text?.toString().orEmpty()
+                if (accounts.isNotEmpty() && TotpVault.isValidPin(pinText)) {
+                    val finalLock = TotpVault.LockSettings(
+                        pin = pinText,
+                        autoLockSec = currentSelectedAutoLockSec(),
+                    )
+                    TotpVault.saveLockSettings(context, finalLock)
+                    onInstallToBand(accounts.toList(), finalLock)
                 }
             }
             .create()

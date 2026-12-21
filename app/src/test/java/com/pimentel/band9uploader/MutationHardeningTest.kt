@@ -16,6 +16,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -361,6 +362,51 @@ class MutationHardeningTest {
         )
         assertNull(TotpVault.extractUriFromSharedText("sem uri aqui"))
         assertEquals("287082", TotpVault.generateCode(TotpVault.createDemoAccount().decodedSecret(), 59L, 30, 0))
+
+        // PIN validation & auto-lock normalization boundaries
+        assertTrue(TotpVault.isValidPin(""))
+        assertFalse(TotpVault.isValidPin("123"))
+        assertTrue(TotpVault.isValidPin("1234"))
+        assertTrue(TotpVault.isValidPin("12345678"))
+        assertFalse(TotpVault.isValidPin("123456789"))
+        assertFalse(TotpVault.isValidPin("12a4"))
+        assertEquals(0, TotpVault.normalizeAutoLockSec(-5))
+        assertEquals(0, TotpVault.normalizeAutoLockSec(0))
+        assertEquals(60, TotpVault.normalizeAutoLockSec(60))
+        assertEquals(3600, TotpVault.normalizeAutoLockSec(9999))
+        assertEquals(16, TotpVault.generateRandomSalt16().size)
+
+        // PBKDF2-HMAC-SHA256 + Encrypt-then-MAC roundtrip, tamper & wrong-PIN rejection
+        val salt = ByteArray(16) { (it * 13 + 7).toByte() }
+        val dk1 = TotpVault.pbkdf2HmacSha256("482917".toByteArray(Charsets.US_ASCII), salt, 8)
+        val dk2 = TotpVault.pbkdf2HmacSha256("482918".toByteArray(Charsets.US_ASCII), salt, 8)
+        assertEquals(32, dk1.size)
+        assertFalse(dk1.contentEquals(dk2))
+        assertThrowsIllegalArgument { TotpVault.pbkdf2HmacSha256(ByteArray(0), salt, 8) }
+        assertThrowsIllegalArgument { TotpVault.pbkdf2HmacSha256("1234".toByteArray(), ByteArray(8), 8) }
+
+        val plain544 = ByteArray(TotpVault.VAULT_PAYLOAD_BYTES) { ((it * 31 + 5) and 0xFF).toByte() }
+        val enc = TotpVault.encryptVaultPayload(plain544, "482917", salt, accountCount = 2, autoLockSec = 120, kdfIterations = 16)
+        assertEquals(TotpVault.VAULT_PAYLOAD_BYTES, enc.ciphertext.size)
+        assertEquals(16, enc.authTag16.size)
+        assertFalse(plain544.contentEquals(enc.ciphertext))
+        val dec = TotpVault.decryptVaultPayload(enc.ciphertext, enc.authTag16, "482917", salt, accountCount = 2, autoLockSec = 120, kdfIterations = 16)
+        assertNotNull(dec)
+        assertTrue(plain544.contentEquals(dec!!))
+        // Wrong PIN, tampered ciphertext, tampered tag, tampered AAD (count/autoLock/iters) must all fail!
+        assertNull(TotpVault.decryptVaultPayload(enc.ciphertext, enc.authTag16, "482918", salt, 2, 120, 16))
+        val badCt = enc.ciphertext.copyOf().also { it[0] = (it[0].toInt() xor 1).toByte() }
+        assertNull(TotpVault.decryptVaultPayload(badCt, enc.authTag16, "482917", salt, 2, 120, 16))
+        val badTag = enc.authTag16.copyOf().also { it[15] = (it[15].toInt() xor 1).toByte() }
+        assertNull(TotpVault.decryptVaultPayload(enc.ciphertext, badTag, "482917", salt, 2, 120, 16))
+        assertNull(TotpVault.decryptVaultPayload(enc.ciphertext, enc.authTag16, "482917", salt, 3, 120, 16))
+        assertNull(TotpVault.decryptVaultPayload(enc.ciphertext, enc.authTag16, "482917", salt, 2, 60, 16))
+        assertNull(TotpVault.decryptVaultPayload(enc.ciphertext, enc.authTag16, "482917", salt, 2, 120, 32))
+        assertNull(TotpVault.decryptVaultPayload(ByteArray(10), enc.authTag16, "482917", salt, 2, 120, 16))
+        assertNull(TotpVault.decryptVaultPayload(enc.ciphertext, enc.authTag16, "", salt, 2, 120, 16))
+        assertThrowsIllegalArgument { TotpVault.encryptVaultPayload(ByteArray(10), "482917", salt, 2, 120, 16) }
+        assertThrowsIllegalArgument { TotpVault.encryptVaultPayload(plain544, "12", salt, 2, 120, 16) }
+        assertThrowsIllegalArgument { TotpVault.encryptVaultPayload(plain544, "482917", ByteArray(4), 2, 120, 16) }
     }
 
     // =========================================================================

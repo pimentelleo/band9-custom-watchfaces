@@ -14,34 +14,59 @@ import java.util.Locale
 import java.util.TimeZone
 
 /**
- * Pure-Kotlin packager for the Band 9 Active Offline 2FA (TOTP) ARMv8-M mini-app
+ * Pure-Kotlin packager for the Band 9 Active Offline 2FA (TOTP) ARMv8-M mini-app v2
  * (`assets/band9_totp_app.so`, compiled from `firmware_totp/band9_totp.c`).
  *
- * Uses ONLY the 42 hardware-verified Band 9 Active RTOS/LVGL symbols (0 PLT, 0 JUMP_SLOT)
- * and packages into a standard N69 `.bin` container at carousel slot ID 78 (coexists cleanly
- * alongside Pomodoro on ID 79).
+ * Visual identity: Terminal Hacker CRT Verde P1 (#39FF88) with Layout B stacked 2x giant 5x9 digits,
+ * interactive 3x4 terminal PIN keypad, manual [LCK] header action, and a leak-free VAULT LOCKED
+ * carousel thumbnail (124x222) whenever PIN encryption is active.
  */
 object TotpAppBuilder {
 
     const val ASSET_NAME = "band9_totp_app.so"
     const val DEFAULT_FACE_ID = 78
-    const val SPRITE_COUNT = 45
+    const val SPRITE_COUNT = 62
 
     private const val MAGIC_WFT9 = 0x39544657 // "WFT9"
+    private const val WFT9_VERSION = 2
+    private const val WFT9_SIZE = 0x288
     private const val MAGIC_IDT9 = 0x39544449 // "IDT9"
+
+    // Terminal Hacker CRT Verde P1 palette
+    private const val COL_BG = 0xFF030A05.toInt()
+    private const val COL_SCANLINE = 0xFF020603.toInt()
+    private const val COL_PANEL = 0xFF06160C.toInt()
+    private const val COL_BORDER = 0xFF166135.toInt()
+    private const val COL_BORDER_HI = 0xFF28A85C.toInt()
+    private const val COL_INK = 0xFF39FF88.toInt()
+    private const val COL_CORE = 0xFFD8FFE8.toInt()
+    private const val COL_GLOW = 0xFF0B4222.toInt()
+    private const val COL_DIM = 0xFF1D7A45.toInt()
+    private const val COL_SLOT_OFF = 0xFF0E2618.toInt()
+    private const val COL_WARN_INK = 0xFFFF4766.toInt()
+    private const val COL_WARN_CORE = 0xFFFFE0E6.toInt()
+    private const val COL_WARN_GLOW = 0xFF4C0519.toInt()
 
     data class Spec(val name: String, val w: Int, val h: Int, val maxColors: Int)
 
     val SPRITE_SPECS: List<Spec> = buildList {
-        add(Spec("tp_bg", 172, 320, 64))
-        add(Spec("tp_preview", 124, 222, 128))
-        for (d in 0..9) add(Spec("tp_big_$d", 24, 54, 32))
-        for (d in 0..9) add(Spec("tp_warn_$d", 24, 54, 32))
+        add(Spec("tp_bg", 172, 320, 32))
+        add(Spec("tp_preview", 124, 222, 64))
+        for (d in 0..9) add(Spec("tp_big_$d", 36, 52, 16))
+        for (d in 0..9) add(Spec("tp_warn_$d", 36, 52, 16))
         for (d in 0..9) add(Spec("tp_sm_$d", 10, 14, 16))
-        for (i in 0 until TotpVault.MAX_ACCOUNTS) add(Spec("tp_acc_$i", 156, 44, 48))
-        add(Spec("tp_btn_prev", 70, 48, 32))
-        add(Spec("tp_btn_next", 70, 48, 32))
+        for (i in 0 until TotpVault.MAX_ACCOUNTS) add(Spec("tp_acc_$i", 156, 30, 32))
+        add(Spec("tp_btn_prev", 72, 40, 16))
+        add(Spec("tp_btn_next", 72, 40, 16))
         for (b in 0..2) add(Spec("tp_batt_$b", 24, 14, 16))
+        add(Spec("tp_pin_bg", 172, 320, 32))
+        for (d in 0..9) add(Spec("tp_key_$d", 48, 42, 16))
+        add(Spec("tp_key_del", 48, 42, 16))
+        add(Spec("tp_key_ok", 48, 42, 16))
+        add(Spec("tp_pin_msg_prompt", 152, 16, 16))
+        add(Spec("tp_pin_msg_err", 152, 16, 16))
+        add(Spec("tp_pin_msg_wait", 152, 16, 16))
+        add(Spec("tp_btn_lock", 36, 20, 16))
     }
 
     data class PackedAccount(
@@ -52,45 +77,65 @@ object TotpAppBuilder {
 
     private val FONT_5X7 = mapOf(
         'A' to listOf("01110", "10001", "10001", "11111", "10001", "10001", "10001"),
+        'B' to listOf("11110", "10001", "10001", "11110", "10001", "10001", "11110"),
+        'C' to listOf("01111", "10000", "10000", "10000", "10000", "10000", "01111"),
+        'D' to listOf("11110", "10001", "10001", "10001", "10001", "10001", "11110"),
+        'E' to listOf("11111", "10000", "10000", "11110", "10000", "10000", "11111"),
+        'F' to listOf("11111", "10000", "10000", "11110", "10000", "10000", "10000"),
+        'G' to listOf("01111", "10000", "10000", "10111", "10001", "10001", "01110"),
+        'H' to listOf("10001", "10001", "10001", "11111", "10001", "10001", "10001"),
+        'I' to listOf("11111", "00100", "00100", "00100", "00100", "00100", "11111"),
+        'K' to listOf("10001", "10010", "10100", "11000", "10100", "10010", "10001"),
+        'L' to listOf("10000", "10000", "10000", "10000", "10000", "10000", "11111"),
+        'M' to listOf("10001", "11011", "10101", "10101", "10001", "10001", "10001"),
         'N' to listOf("10001", "11001", "10101", "10011", "10001", "10001", "10001"),
         'O' to listOf("01110", "10001", "10001", "10001", "10001", "10001", "01110"),
         'P' to listOf("11110", "10001", "10001", "11110", "10000", "10000", "10000"),
         'R' to listOf("11110", "10001", "10001", "11110", "10100", "10010", "10001"),
         'S' to listOf("01111", "10000", "10000", "01110", "00001", "00001", "11110"),
         'T' to listOf("11111", "00100", "00100", "00100", "00100", "00100", "00100"),
+        'U' to listOf("10001", "10001", "10001", "10001", "10001", "10001", "01110"),
+        'V' to listOf("10001", "10001", "10001", "10001", "10001", "01010", "00100"),
+        'W' to listOf("10001", "10001", "10001", "10101", "10101", "11011", "10001"),
         'X' to listOf("10001", "10001", "01010", "00100", "01010", "10001", "10001"),
+        'Y' to listOf("10001", "10001", "01010", "00100", "00100", "00100", "00100"),
+        '0' to listOf("01110", "10001", "10011", "10101", "11001", "10001", "01110"),
+        '1' to listOf("00100", "01100", "00100", "00100", "00100", "00100", "01110"),
+        '2' to listOf("01110", "10001", "00001", "00110", "01000", "10000", "11111"),
+        '4' to listOf("00010", "00110", "01010", "10010", "11111", "00010", "00010"),
+        '8' to listOf("01110", "10001", "10001", "01110", "10001", "10001", "01110"),
         '<' to listOf("00010", "00100", "01000", "10000", "01000", "00100", "00010"),
         '>' to listOf("01000", "00100", "00010", "00001", "00010", "00100", "01000"),
+        '[' to listOf("01110", "01000", "01000", "01000", "01000", "01000", "01110"),
+        ']' to listOf("01110", "00010", "00010", "00010", "00010", "00010", "01110"),
+        '(' to listOf("00010", "00100", "01000", "01000", "01000", "00100", "00010"),
+        ')' to listOf("01000", "00100", "00010", "00010", "00010", "00100", "01000"),
         '%' to listOf("11001", "11010", "00010", "00100", "01000", "01011", "10011"),
         ':' to listOf("00", "00", "11", "00", "11", "00", "00"),
+        '-' to listOf("0000", "0000", "0000", "1111", "0000", "0000", "0000"),
+        '_' to listOf("00000", "00000", "00000", "00000", "00000", "00000", "11111"),
+        '*' to listOf("00000", "10101", "01110", "11111", "01110", "10101", "00000"),
         ' ' to listOf("000", "000", "000", "000", "000", "000", "000"),
     )
 
-    private val FALLBACK_ACCENTS = intArrayOf(
-        0xFF2DD4BF.toInt(), // teal
-        0xFF60A5FA.toInt(), // sky blue
-        0xFFA78BFA.toInt(), // violet
-        0xFFFBBF24.toInt(), // amber
-        0xFF34D399.toInt(), // emerald
-        0xFFF472B6.toInt(), // rose
-        0xFF38BDF8.toInt(), // cyan
-        0xFFFB923C.toInt(), // orange
-    )
-
-    /** Builds a complete N69 `.bin` for the user's configured TOTP accounts on Android. */
+    /** Builds a complete N69 `.bin` for the user's configured TOTP accounts & PIN lock settings. */
     fun buildBinary(
         context: Context,
         accounts: List<TotpVault.Account>,
+        lockSettings: TotpVault.LockSettings = TotpVault.LockSettings(),
         faceId: Int = DEFAULT_FACE_ID,
         timeZone: TimeZone = TimeZone.getDefault(),
         nowMs: Long = System.currentTimeMillis(),
     ): ByteArray {
         require(accounts.isNotEmpty()) { "Adicione ao menos 1 conta 2FA antes de instalar." }
+        require(TotpVault.isValidPin(lockSettings.pin)) {
+            "PIN deve ter entre ${TotpVault.PIN_MIN_LEN} e ${TotpVault.PIN_MAX_LEN} dígitos."
+        }
         val activeAccounts = accounts.take(TotpVault.MAX_ACCOUNTS)
         val template = context.assets.open(ASSET_NAME).use { it.readBytes() }
-        val bitmaps = renderAllBitmaps(activeAccounts, nowMs)
+        val bitmaps = renderAllBitmaps(activeAccounts, lockSettings.isPinEnabled, nowMs)
 
-        // Encode sprites; unused account banner slots (i >= activeAccounts.size) become tiny 2x2 blobs!
+        // Unused account banner slots and (when unlocked) unused PIN sprites become tiny 2x2 blobs!
         val placeholderBlob = N69ElfFace.encodeIndexedCf25(IntArray(4), maxColors = 2, padTo = 2)
         val encoded = SPRITE_SPECS.map { spec ->
             val bmp = bitmaps[spec.name]
@@ -123,6 +168,7 @@ object TotpAppBuilder {
             utcOffsetSec = utcOffsetSec,
             fallbackYear = fallbackYear,
             faceId = faceId,
+            lockSettings = lockSettings,
         )
     }
 
@@ -135,6 +181,8 @@ object TotpAppBuilder {
         fallbackYear: Int = 2026,
         faceId: Int = DEFAULT_FACE_ID,
         title: String = "2FA Auth",
+        lockSettings: TotpVault.LockSettings = TotpVault.LockSettings(),
+        explicitSalt16: ByteArray? = null,
     ): ByteArray {
         require(sprites.size == SPRITE_COUNT) {
             "Esperados $SPRITE_COUNT sprites no 2FA, recebidos ${sprites.size}."
@@ -142,14 +190,17 @@ object TotpAppBuilder {
         require(accounts.isNotEmpty() && accounts.size <= TotpVault.MAX_ACCOUNTS) {
             "Número de contas 2FA deve estar entre 1 e ${TotpVault.MAX_ACCOUNTS}."
         }
+        require(TotpVault.isValidPin(lockSettings.pin)) {
+            "PIN deve ter entre ${TotpVault.PIN_MIN_LEN} e ${TotpVault.PIN_MAX_LEN} dígitos."
+        }
         val safeFaceId = faceId.coerceIn(10, 99)
         val out = template.copyOf()
         val bb = ByteBuffer.wrap(out).order(ByteOrder.LITTLE_ENDIAN)
 
-        // 1. Patch WFT9 v1 config block (0x260 bytes)
-        val cfgOff = findAlignedU32Pair(out, MAGIC_WFT9, 1)
-        require(cfgOff >= 0 && cfgOff + 0x260 <= out.size) {
-            "Bloco WFT9 v1 não encontrado em $ASSET_NAME."
+        // 1. Patch WFT9 v2 config block (0x288 bytes)
+        val cfgOff = findAlignedU32Pair(out, MAGIC_WFT9, WFT9_VERSION)
+        require(cfgOff >= 0 && cfgOff + WFT9_SIZE <= out.size) {
+            "Bloco WFT9 v$WFT9_VERSION não encontrado em $ASSET_NAME."
         }
         val amsBytes = String.format(Locale.ROOT, "dial_%02d", safeFaceId).toByteArray(Charsets.US_ASCII)
         out.fill(0, cfgOff + 0x08, cfgOff + 0x18)
@@ -159,27 +210,53 @@ object TotpAppBuilder {
         out.fill(0, cfgOff + 0x18, cfgOff + 0x38)
         System.arraycopy(titleBytes, 0, out, cfgOff + 0x18, titleBytes.size)
 
+        val pinEnabled = lockSettings.isPinEnabled
+        val safeAutoLock = if (pinEnabled) TotpVault.normalizeAutoLockSec(lockSettings.autoLockSec) else 0
+        val safeKdfIters = if (pinEnabled) lockSettings.kdfIterations.coerceIn(1, 16384) else 0
+
         bb.putInt(cfgOff + 0x38, utcOffsetSec)
         bb.putShort(cfgOff + 0x3C, fallbackYear.coerceIn(2020, 2099).toShort())
         out[cfgOff + 0x3E] = accounts.size.toByte()
-        out[cfgOff + 0x3F] = 0
+        out[cfgOff + 0x3F] = (if (pinEnabled) 1 else 0).toByte()
+        bb.putShort(cfgOff + 0x40, safeAutoLock.toShort())
+        bb.putShort(cfgOff + 0x42, safeKdfIters.toShort())
+        out.fill(0, cfgOff + 0x44, cfgOff + 0x48)
 
-        // Zero all 8 account slots first, then write active accounts
-        out.fill(0, cfgOff + 0x40, cfgOff + 0x260)
+        // Assemble canonical 544B accounts payload
+        val payload = ByteArray(TotpVault.VAULT_PAYLOAD_BYTES)
         for (i in accounts.indices) {
             val acc = accounts[i]
             require(acc.secret.isNotEmpty() && acc.secret.size <= 64) {
                 "Tamanho de segredo inválido na conta #$i: ${acc.secret.size}B"
             }
-            val base = cfgOff + 0x40 + i * 68
-            System.arraycopy(acc.secret, 0, out, base, acc.secret.size)
-            out[base + 64] = acc.secret.size.toByte()
-            out[base + 65] = (if (acc.algo == TotpVault.ALGO_SHA256) 1 else 0).toByte()
-            out[base + 66] = (if (acc.period == 60) 60 else 30).toByte()
-            out[base + 67] = 6
+            val base = i * 68
+            System.arraycopy(acc.secret, 0, payload, base, acc.secret.size)
+            payload[base + 64] = acc.secret.size.toByte()
+            payload[base + 65] = (if (acc.algo == TotpVault.ALGO_SHA256) 1 else 0).toByte()
+            payload[base + 66] = (if (acc.period == 60) 60 else 30).toByte()
+            payload[base + 67] = 6
         }
 
-        // 2. Patch IDT9 45-entry LVGL descriptor table
+        if (pinEnabled) {
+            val salt = explicitSalt16 ?: TotpVault.generateRandomSalt16()
+            require(salt.size == 16) { "Salt deve ter 16 bytes." }
+            val enc = TotpVault.encryptVaultPayload(
+                plaintext544 = payload,
+                pin = lockSettings.pin,
+                salt16 = salt,
+                accountCount = accounts.size,
+                autoLockSec = safeAutoLock,
+                kdfIterations = safeKdfIters,
+            )
+            System.arraycopy(salt, 0, out, cfgOff + 0x48, 16)
+            System.arraycopy(enc.authTag16, 0, out, cfgOff + 0x58, 16)
+            System.arraycopy(enc.ciphertext, 0, out, cfgOff + 0x68, TotpVault.VAULT_PAYLOAD_BYTES)
+        } else {
+            out.fill(0, cfgOff + 0x48, cfgOff + 0x68)
+            System.arraycopy(payload, 0, out, cfgOff + 0x68, TotpVault.VAULT_PAYLOAD_BYTES)
+        }
+
+        // 2. Patch IDT9 62-entry LVGL descriptor table
         val idbOff = findAlignedU32Pair(out, MAGIC_IDT9, SPRITE_COUNT)
         require(idbOff >= 0 && idbOff + 8 + SPRITE_COUNT * 12 <= out.size) {
             "Tabela IDT9 ($SPRITE_COUNT sprites) não encontrada em $ASSET_NAME."
@@ -196,37 +273,45 @@ object TotpAppBuilder {
         return N69CleanRoomBuilder.buildN69Container(out, resSo, safeFaceId)
     }
 
-    private fun renderAllBitmaps(accounts: List<TotpVault.Account>, nowMs: Long): Map<String, Bitmap> {
+    // =========================================================================
+    // Terminal Hacker CRT Verde P1 Sprite Renderers (172x320)
+    // =========================================================================
+
+    private fun renderAllBitmaps(
+        accounts: List<TotpVault.Account>,
+        pinEnabled: Boolean,
+        nowMs: Long,
+    ): Map<String, Bitmap> {
         val map = LinkedHashMap<String, Bitmap>()
-        val bg = renderBackground()
+        val bg = renderUnlockedBackground()
         map["tp_bg"] = bg
 
         for (d in 0..9) {
             map["tp_big_$d"] = DigitRenderers.renderTimeDigit(
-                style = WatchfaceThemes.DigitStyle.BAUHAUS_SANS,
+                style = WatchfaceThemes.DigitStyle.CRT_MONO,
                 digit = d,
-                ink = 0xFFE6FFFA.toInt(),
-                inkCore = 0xFFFFFFFF.toInt(),
-                shadow = 0xFF042F2E.toInt(),
+                ink = COL_INK,
+                inkCore = COL_CORE,
+                shadow = COL_GLOW,
                 ghostAll = false,
-                width = 24,
-                height = 54,
+                width = 36,
+                height = 52,
             )
             map["tp_warn_$d"] = DigitRenderers.renderTimeDigit(
-                style = WatchfaceThemes.DigitStyle.BAUHAUS_SANS,
+                style = WatchfaceThemes.DigitStyle.CRT_MONO,
                 digit = d,
-                ink = 0xFFFDA4AF.toInt(),
-                inkCore = 0xFFFFE4E6.toInt(),
-                shadow = 0xFF4C0519.toInt(),
+                ink = COL_WARN_INK,
+                inkCore = COL_WARN_CORE,
+                shadow = COL_WARN_GLOW,
                 ghostAll = false,
-                width = 24,
-                height = 54,
+                width = 36,
+                height = 52,
             )
             map["tp_sm_$d"] = DigitRenderers.renderDateDigit(
-                style = WatchfaceThemes.DigitStyle.BAUHAUS_SANS,
+                style = WatchfaceThemes.DigitStyle.CRT_MONO,
                 digit = d,
-                ink = 0xFFCBD5E1.toInt(),
-                shadow = null,
+                ink = COL_INK,
+                shadow = COL_GLOW,
             )
         }
 
@@ -234,152 +319,310 @@ object TotpAppBuilder {
             map["tp_acc_$i"] = renderAccountBanner(accounts[i], i, accounts.size)
         }
 
-        map["tp_btn_prev"] = renderNavButton("< ANT", fill = 0xFF141E2B.toInt(), stroke = 0xFF2D425A.toInt())
-        map["tp_btn_next"] = renderNavButton("PROX >", fill = 0xFF132927.toInt(), stroke = 0xFF2DD4BF.toInt())
-        map["tp_batt_0"] = renderBattIcon(level = 2, fillCol = 0xFFEF4444.toInt())
-        map["tp_batt_1"] = renderBattIcon(level = 5, fillCol = 0xFFF59E0B.toInt())
-        map["tp_batt_2"] = renderBattIcon(level = 9, fillCol = 0xFF34D399.toInt())
+        map["tp_btn_prev"] = renderCrtNavButton("[ < ]")
+        map["tp_btn_next"] = renderCrtNavButton("[ > ]")
+        map["tp_batt_0"] = renderBattIcon(level = 2, fillCol = COL_WARN_INK)
+        map["tp_batt_1"] = renderBattIcon(level = 5, fillCol = 0xFFFFB000.toInt())
+        map["tp_batt_2"] = renderBattIcon(level = 9, fillCol = COL_INK)
 
-        // Compose carousel thumbnail (172x320 -> 124x222) showing first real account + sample code
-        val fullPreview = bg.copy(Bitmap.Config.ARGB_8888, true)
-        val c = Canvas(fullPreview)
-        val clkXs = intArrayOf(14, 24, 40, 50)
-        "1205".forEachIndexed { idx, ch -> c.drawBitmap(map["tp_sm_$ch"]!!, clkXs[idx].toFloat(), 12f, null) }
-        c.drawBitmap(map["tp_sm_8"]!!, 102f, 12f, null)
-        c.drawBitmap(map["tp_sm_8"]!!, 112f, 12f, null)
-        c.drawBitmap(map["tp_batt_2"]!!, 134f, 12f, null)
-        map["tp_acc_0"]?.let { c.drawBitmap(it, 8f, 42f, null) }
-
-        val dotP = Paint().apply { color = 0xFF38DBDA.toInt(); style = Paint.Style.FILL }
-        c.drawRoundRect(RectF(83f, 93f, 89f, 99f), 3f, 3f, dotP)
-
-        val sampleCode = runCatching {
-            TotpVault.generateCode(accounts[0].normalizedSecretForHmac(), nowMs / 1000L, accounts[0].period, accounts[0].algo)
-        }.getOrDefault("482917")
-        val codeXs = intArrayOf(8, 34, 60, 88, 114, 140)
-        sampleCode.forEachIndexed { idx, ch ->
-            c.drawBitmap(map["tp_big_$ch"]!!, codeXs[idx].toFloat(), 120f, null)
+        if (pinEnabled) {
+            map["tp_pin_bg"] = renderPinBackground()
+            for (d in 0..9) {
+                map["tp_key_$d"] = renderPinKey(d.toString(), highlight = false)
+            }
+            map["tp_key_del"] = renderPinKey("DEL", highlight = false, small = true)
+            map["tp_key_ok"] = renderPinKey("OK", highlight = true, small = true)
+            map["tp_pin_msg_prompt"] = renderPinMsgBanner("DIGITE PIN (4-8)", COL_DIM)
+            map["tp_pin_msg_err"] = renderPinMsgBanner("ERR: PIN INVALIDO", COL_WARN_INK)
+            map["tp_pin_msg_wait"] = renderPinMsgBanner("AGUARDE:", COL_WARN_INK, alignLeft = true)
+            map["tp_btn_lock"] = renderLockHeaderButton()
+            map["tp_preview"] = renderLockedCarouselPreview()
+        } else {
+            map["tp_preview"] = renderUnlockedCarouselPreview(bg, map, accounts[0], nowMs)
         }
-        val barP = Paint().apply { color = 0xFF2DD49A.toInt(); style = Paint.Style.FILL }
-        for (i in 0 until 9) {
-            c.drawRoundRect(RectF((10 + i * 10).toFloat(), 199f, (17 + i * 10).toFloat(), 209f), 2f, 2f, barP)
-        }
-        c.drawBitmap(map["tp_sm_2"]!!, 134f, 197f, null)
-        c.drawBitmap(map["tp_sm_4"]!!, 145f, 197f, null)
-        val nextXs = intArrayOf(62, 73, 84, 102, 113, 124)
-        "731042".forEachIndexed { idx, ch -> c.drawBitmap(map["tp_sm_$ch"]!!, nextXs[idx].toFloat(), 223f, null) }
-        c.drawBitmap(map["tp_btn_prev"]!!, 12f, 254f, null)
-        c.drawBitmap(map["tp_btn_next"]!!, 90f, 254f, null)
 
-        map["tp_preview"] = Bitmap.createScaledBitmap(fullPreview, 124, 222, true)
-        fullPreview.recycle()
         return map
     }
 
-    private fun renderBackground(): Bitmap {
-        val bmp = Bitmap.createBitmap(172, 320, Bitmap.Config.ARGB_8888)
+    private fun drawCrtBaseWithHeader(bmp: Bitmap, showLockedLabel: Boolean) {
         val c = Canvas(bmp)
-        c.drawColor(0xFF0A0D12.toInt())
-
+        c.drawColor(COL_BG)
         val p = Paint().apply { isAntiAlias = false; style = Paint.Style.FILL }
-        // Header strip
-        p.color = 0xFF101620.toInt()
-        c.drawRect(0f, 0f, 172f, 34f, p)
-        p.color = 0xFF1E293B.toInt()
-        c.drawRect(0f, 34f, 172f, 35f, p)
 
-        // Clock colon + '%'
-        p.color = 0xFF94A3B8.toInt()
-        c.drawRect(36f, 15f, 38f, 17f, p)
-        c.drawRect(36f, 21f, 38f, 23f, p)
-        drawPixelText(bmp, "%", 124, 15, 0xFF94A3B8.toInt(), scale = 1)
-
-        // Recessed 6-digit vault code stage (x=4..168, y=108..186)
-        p.color = 0xFF0E1621.toInt()
-        c.drawRoundRect(RectF(4f, 108f, 168f, 186f), 12f, 12f, p)
-        p.style = Paint.Style.STROKE; p.strokeWidth = 1.5f; p.color = 0xFF1F3647.toInt()
-        c.drawRoundRect(RectF(4.5f, 108.5f, 167.5f, 185.5f), 11f, 11f, p)
-
-        // Subtle center divider dot between XXX and XXX
-        p.style = Paint.Style.FILL; p.color = 0xFF334155.toInt()
-        c.drawRect(85f, 145f, 87f, 149f, p)
-
-        // 12 unlit countdown bar slots (x=10..126, y=199, 7x10 pitch 10)
-        p.color = 0xFF1A2433.toInt()
-        for (i in 0 until 12) {
-            c.drawRoundRect(RectF((10 + i * 10).toFloat(), 199f, (17 + i * 10).toFloat(), 209f), 2f, 2f, p)
+        // Subtle CRT horizontal scanlines every 4px
+        p.color = COL_SCANLINE
+        var y = 2
+        while (y < bmp.height) {
+            c.drawRect(0f, y.toFloat(), bmp.width.toFloat(), (y + 2).toFloat(), p)
+            y += 4
         }
-        // 'S' unit right after 2-digit remaining seconds
-        drawPixelText(bmp, "S", 158, 201, 0xFF64748B.toInt(), scale = 1)
 
-        // Subtle next-code strip ("PROX" + separator line)
-        p.color = 0xFF131B26.toInt()
-        c.drawRoundRect(RectF(8f, 218f, 164f, 242f), 8f, 8f, p)
-        drawPixelText(bmp, "PROX:", 15, 226, 0xFF64748B.toInt(), scale = 1)
+        // Top header bar + phosphor bottom rule
+        p.color = 0xFF05120A.toInt()
+        c.drawRect(0f, 0f, 172f, 30f, p)
+        p.color = COL_BORDER
+        c.drawRect(8f, 30f, 164f, 31f, p)
+
+        // Clock colon (between x=22..32 and x=36..46 at y=10..24) + '%' (x=128)
+        p.color = COL_INK
+        c.drawRect(33f, 13f, 35f, 15f, p)
+        c.drawRect(33f, 19f, 35f, 21f, p)
+        drawPixelText(bmp, "%", 128, 13, COL_DIM, scale = 1)
+
+        if (showLockedLabel) {
+            drawPixelText(bmp, "LOCK", 64, 13, COL_DIM, scale = 1)
+        }
+    }
+
+    private fun renderUnlockedBackground(): Bitmap {
+        val bmp = Bitmap.createBitmap(172, 320, Bitmap.Config.ARGB_8888)
+        drawCrtBaseWithHeader(bmp, showLockedLabel = false)
+        val c = Canvas(bmp)
+        val p = Paint().apply { isAntiAlias = false; style = Paint.Style.FILL }
+
+        // Bordered CRT code frame (x=6..166, y=70..202) for stacked 2x giant digits
+        p.color = COL_PANEL
+        c.drawRoundRect(RectF(6f, 70f, 166f, 202f), 5f, 5f, p)
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = 1f
+        p.color = COL_BORDER
+        c.drawRoundRect(RectF(6.5f, 70.5f, 165.5f, 201.5f), 5f, 5f, p)
+
+        // Embedded frame tag "TOTP 2X" cutting top border
+        p.style = Paint.Style.FILL
+        p.color = COL_BG
+        c.drawRect(14f, 66f, 64f, 75f, p)
+        drawPixelText(bmp, "TOTP 2X", 17, 67, COL_DIM, scale = 1)
+
+        // ASCII progress bar brackets '[' and ']' + 12 dim slots (x=14 + i*10, y=212, 7x9)
+        drawPixelText(bmp, "[", 6, 213, COL_DIM, scale = 1)
+        p.color = COL_SLOT_OFF
+        for (i in 0 until 12) {
+            val bx = 14 + i * 10
+            c.drawRect(bx.toFloat(), 212f, (bx + 7).toFloat(), 221f, p)
+        }
+        drawPixelText(bmp, "]", 131, 213, COL_DIM, scale = 1)
+        drawPixelText(bmp, "S", 160, 214, COL_DIM, scale = 1)
+
+        // NEXT> strip (x=8..164, y=232..256) with left phosphor accent bar
+        p.color = COL_PANEL
+        c.drawRect(8f, 232f, 164f, 256f, p)
+        p.color = COL_INK
+        c.drawRect(8f, 232f, 10f, 256f, p)
+        drawPixelText(bmp, "NEXT>", 16, 241, COL_DIM, scale = 1)
+
+        return bmp
+    }
+
+    private fun renderPinBackground(): Bitmap {
+        val bmp = Bitmap.createBitmap(172, 320, Bitmap.Config.ARGB_8888)
+        drawCrtBaseWithHeader(bmp, showLockedLabel = true)
+        val c = Canvas(bmp)
+        val p = Paint().apply { isAntiAlias = false; style = Paint.Style.FILL }
+
+        // Terminal decrypt prompt
+        drawPixelText(bmp, "> DECRYPT", 10, 38, COL_DIM, scale = 1)
+        drawPixelText(bmp, "PBKDF2", 126, 38, COL_DIM, scale = 1)
+
+        // Masked PIN input box (x=10..162, y=52..86)
+        p.color = COL_PANEL
+        c.drawRoundRect(RectF(10f, 52f, 162f, 86f), 4f, 4f, p)
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = 1f
+        p.color = COL_BORDER_HI
+        c.drawRoundRect(RectF(10.5f, 52.5f, 161.5f, 85.5f), 4f, 4f, p)
         return bmp
     }
 
     private fun renderAccountBanner(account: TotpVault.Account, idx: Int, total: Int): Bitmap {
-        val bmp = Bitmap.createBitmap(156, 44, Bitmap.Config.ARGB_8888)
+        val bmp = Bitmap.createBitmap(156, 30, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
-        val accent = brandAccentColor(account.displayTitle(), idx)
+        c.drawColor(COL_BG)
 
-        val pBg = Paint().apply { isAntiAlias = true; style = Paint.Style.FILL; color = 0xFF131B27.toInt() }
-        c.drawRoundRect(RectF(0f, 0f, 156f, 44f), 10f, 10f, pBg)
-
-        // Left colored brand accent bar
-        val pBar = Paint().apply { isAntiAlias = true; style = Paint.Style.FILL; color = accent }
-        c.drawRoundRect(RectF(4f, 6f, 9f, 38f), 3f, 3f, pBar)
-
-        val pStroke = Paint().apply { isAntiAlias = true; style = Paint.Style.STROKE; strokeWidth = 1.5f; color = 0xFF263549.toInt() }
-        c.drawRoundRect(RectF(0.75f, 0.75f, 155.25f, 43.25f), 10f, 10f, pStroke)
-
-        val titlePaint = Paint().apply {
+        val namePaint = Paint().apply {
             isAntiAlias = true
-            color = 0xFFF8FAFC.toInt()
-            textSize = 15f
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            color = COL_INK
+            textSize = 14f
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
         }
-        val subPaint = Paint().apply {
+        val tagPaint = Paint().apply {
             isAntiAlias = true
-            color = 0xFF94A3B8.toInt()
-            textSize = 11f
-            typeface = Typeface.SANS_SERIF
-        }
-        val badgePaint = Paint().apply {
-            isAntiAlias = true
-            color = accent
-            textSize = 10f
+            color = COL_DIM
+            textSize = 10.5f
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             textAlign = Paint.Align.RIGHT
         }
 
-        val pageTag = "${idx + 1}/$total"
-        val title = ellipsize(account.displayTitle(), titlePaint, 114f)
-        val sub = ellipsize(account.displaySubtitle(), subPaint, 136f)
-        c.drawText(title, 15f, 20f, titlePaint)
-        c.drawText(pageTag, 149f, 18f, badgePaint)
-        c.drawText(sub, 15f, 35f, subPaint)
+        val pageTag = "[${idx + 1}/$total]"
+        val rawLabel = "$ " + account.displayTitle().lowercase(Locale.ROOT)
+        val label = ellipsize(rawLabel, namePaint, 114f)
+        c.drawText(label, 2f, 20f, namePaint)
+        c.drawText(pageTag, 154f, 19f, tagPaint)
+
+        // Crisp terminal block cursor right after account name
+        val curX = (2f + namePaint.measureText(label) + 3f).coerceAtMost(118f)
+        val p = Paint().apply { isAntiAlias = false; style = Paint.Style.FILL; color = COL_INK }
+        c.drawRect(curX, 9f, curX + 5f, 21f, p)
         return bmp
     }
 
-    private fun brandAccentColor(name: String, idx: Int): Int {
-        val low = name.lowercase(Locale.ROOT)
-        return when {
-            "github" in low -> 0xFFA78BFA.toInt()
-            "google" in low || "gmail" in low -> 0xFF60A5FA.toInt()
-            "microsoft" in low || "azure" in low || "outlook" in low -> 0xFF38BDF8.toInt()
-            "nubank" in low -> 0xFFC084FC.toInt()
-            "discord" in low -> 0xFF818CF8.toInt()
-            "aws" in low || "amazon" in low -> 0xFFFB923C.toInt()
-            "cloudflare" in low -> 0xFFF97316.toInt()
-            "mercad" in low -> 0xFFFACC15.toInt()
-            "steam" in low -> 0xFF38BDF8.toInt()
-            "bitwarden" in low -> 0xFF3B82F6.toInt()
-            "proton" in low -> 0xFF8B5CF6.toInt()
-            "binance" in low -> 0xFFFBBF24.toInt()
-            else -> FALLBACK_ACCENTS[idx % FALLBACK_ACCENTS.size]
+    private fun renderCrtNavButton(label: String): Bitmap {
+        val bmp = Bitmap.createBitmap(72, 40, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val p = Paint().apply { isAntiAlias = false; style = Paint.Style.FILL; color = COL_PANEL }
+        c.drawRoundRect(RectF(0f, 0f, 72f, 40f), 4f, 4f, p)
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = 1.5f
+        p.color = COL_BORDER_HI
+        c.drawRoundRect(RectF(1f, 1f, 71f, 39f), 4f, 4f, p)
+
+        val tp = Paint().apply {
+            isAntiAlias = true
+            color = COL_INK
+            textSize = 14f
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            textAlign = Paint.Align.CENTER
         }
+        val fm = tp.fontMetrics
+        val baseline = 20f - (fm.ascent + fm.descent) / 2f
+        c.drawText(label, 36f, baseline, tp)
+        return bmp
+    }
+
+    private fun renderPinKey(label: String, highlight: Boolean, small: Boolean = false): Bitmap {
+        val bmp = Bitmap.createBitmap(48, 42, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val p = Paint().apply {
+            isAntiAlias = false
+            style = Paint.Style.FILL
+            color = if (highlight) 0xFF0C2A17.toInt() else COL_PANEL
+        }
+        c.drawRoundRect(RectF(0f, 0f, 48f, 42f), 4f, 4f, p)
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = if (highlight) 1.5f else 1f
+        p.color = if (highlight) COL_INK else COL_BORDER_HI
+        c.drawRoundRect(RectF(0.75f, 0.75f, 47.25f, 41.25f), 4f, 4f, p)
+
+        val tp = Paint().apply {
+            isAntiAlias = true
+            color = if (highlight) COL_CORE else COL_INK
+            textSize = if (small) 13f else 19f
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            textAlign = Paint.Align.CENTER
+        }
+        val fm = tp.fontMetrics
+        val baseline = 21f - (fm.ascent + fm.descent) / 2f
+        c.drawText(label, 24f, baseline, tp)
+        return bmp
+    }
+
+    private fun renderPinMsgBanner(text: String, color: Int, alignLeft: Boolean = false): Bitmap {
+        val bmp = Bitmap.createBitmap(152, 16, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(COL_BG)
+        val tw = textWidth(text, 1)
+        val x = if (alignLeft) 4 else ((152 - tw) / 2).coerceAtLeast(2)
+        drawPixelText(bmp, text, x, 4, color, scale = 1)
+        return bmp
+    }
+
+    private fun renderLockHeaderButton(): Bitmap {
+        val bmp = Bitmap.createBitmap(36, 20, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val p = Paint().apply { isAntiAlias = false; style = Paint.Style.FILL; color = COL_PANEL }
+        c.drawRoundRect(RectF(0f, 0f, 36f, 20f), 3f, 3f, p)
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = 1f
+        p.color = COL_BORDER_HI
+        c.drawRoundRect(RectF(0.5f, 0.5f, 35.5f, 19.5f), 3f, 3f, p)
+        val tw = textWidth("LCK", 1)
+        drawPixelText(bmp, "LCK", (36 - tw) / 2, 6, COL_INK, scale = 1)
+        return bmp
+    }
+
+    /** Leak-free 124x222 carousel thumbnail shown whenever PIN protection is active (zero accounts/codes!). */
+    private fun renderLockedCarouselPreview(): Bitmap {
+        val full = Bitmap.createBitmap(172, 320, Bitmap.Config.ARGB_8888)
+        drawCrtBaseWithHeader(full, showLockedLabel = true)
+        val c = Canvas(full)
+        val p = Paint().apply { isAntiAlias = false; style = Paint.Style.FILL }
+
+        drawPixelText(full, "> 2FA_VAULT", 14, 48, COL_DIM, scale = 1)
+
+        // Centered terminal lock frame
+        p.color = COL_PANEL
+        c.drawRoundRect(RectF(14f, 76f, 158f, 244f), 6f, 6f, p)
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = 1.5f
+        p.color = COL_BORDER_HI
+        c.drawRoundRect(RectF(14.5f, 76.5f, 157.5f, 243.5f), 6f, 6f, p)
+
+        // Crisp geometric padlock icon
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = 4f
+        p.color = COL_INK
+        c.drawArc(RectF(68f, 96f, 104f, 134f), 180f, 180f, false, p)
+        c.drawLine(68f, 114f, 68f, 126f, p)
+        c.drawLine(104f, 114f, 104f, 126f, p)
+        p.style = Paint.Style.FILL
+        p.color = 0xFF0A2414.toInt()
+        c.drawRoundRect(RectF(56f, 126f, 116f, 166f), 5f, 5f, p)
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = 3f
+        p.color = COL_INK
+        c.drawRoundRect(RectF(56f, 126f, 116f, 166f), 5f, 5f, p)
+        p.style = Paint.Style.FILL
+        c.drawCircle(86f, 145f, 5f, p)
+
+        val t1 = "VAULT LOCKED"
+        drawPixelText(full, t1, (172 - textWidth(t1, 1)) / 2, 182, COL_INK, scale = 1)
+        val t2 = "*** ***"
+        drawPixelText(full, t2, (172 - textWidth(t2, 2)) / 2, 204, COL_CORE, scale = 2)
+        val t3 = "[ TAP TO AUTH ]"
+        drawPixelText(full, t3, (172 - textWidth(t3, 1)) / 2, 274, COL_DIM, scale = 1)
+
+        val thumb = Bitmap.createScaledBitmap(full, 124, 222, true)
+        full.recycle()
+        return thumb
+    }
+
+    private fun renderUnlockedCarouselPreview(
+        bg: Bitmap,
+        map: Map<String, Bitmap>,
+        firstAccount: TotpVault.Account,
+        nowMs: Long,
+    ): Bitmap {
+        val full = bg.copy(Bitmap.Config.ARGB_8888, true)
+        val c = Canvas(full)
+        val clkXs = intArrayOf(12, 22, 36, 46)
+        "0938".forEachIndexed { idx, ch -> c.drawBitmap(map["tp_sm_$ch"]!!, clkXs[idx].toFloat(), 10f, null) }
+        c.drawBitmap(map["tp_sm_8"]!!, 106f, 10f, null)
+        c.drawBitmap(map["tp_sm_8"]!!, 116f, 10f, null)
+        c.drawBitmap(map["tp_batt_2"]!!, 138f, 10f, null)
+        map["tp_acc_0"]?.let { c.drawBitmap(it, 8f, 35f, null) }
+
+        val sampleCode = runCatching {
+            TotpVault.generateCode(firstAccount.normalizedSecretForHmac(), nowMs / 1000L, firstAccount.period, firstAccount.algo)
+        }.getOrDefault("482917")
+        val codeXs = intArrayOf(18, 68, 118, 18, 68, 118)
+        val codeYs = intArrayOf(80, 80, 80, 142, 142, 142)
+        sampleCode.forEachIndexed { idx, ch ->
+            c.drawBitmap(map["tp_big_$ch"]!!, codeXs[idx].toFloat(), codeYs[idx].toFloat(), null)
+        }
+        val barP = Paint().apply { color = COL_INK; style = Paint.Style.FILL }
+        for (i in 0 until 9) {
+            c.drawRect((14 + i * 10).toFloat(), 212f, (21 + i * 10).toFloat(), 221f, barP)
+        }
+        c.drawBitmap(map["tp_sm_2"]!!, 137f, 210f, null)
+        c.drawBitmap(map["tp_sm_4"]!!, 148f, 210f, null)
+        val nextXs = intArrayOf(64, 75, 86, 104, 115, 126)
+        "731042".forEachIndexed { idx, ch -> c.drawBitmap(map["tp_sm_$ch"]!!, nextXs[idx].toFloat(), 237f, null) }
+        c.drawBitmap(map["tp_btn_prev"]!!, 10f, 266f, null)
+        c.drawBitmap(map["tp_btn_next"]!!, 90f, 266f, null)
+
+        val thumb = Bitmap.createScaledBitmap(full, 124, 222, true)
+        full.recycle()
+        return thumb
     }
 
     private fun ellipsize(text: String, paint: Paint, maxWidth: Float): String {
@@ -391,30 +634,10 @@ object TotpAppBuilder {
         return text.substring(0, end) + "…"
     }
 
-    private fun renderNavButton(label: String, fill: Int, stroke: Int): Bitmap {
-        val bmp = Bitmap.createBitmap(70, 48, Bitmap.Config.ARGB_8888)
-        val c = Canvas(bmp)
-        val p = Paint().apply { isAntiAlias = true; style = Paint.Style.FILL; color = fill }
-        c.drawRoundRect(RectF(0f, 0f, 70f, 48f), 12f, 12f, p)
-        p.style = Paint.Style.STROKE; p.strokeWidth = 1.5f; p.color = stroke
-        c.drawRoundRect(RectF(1f, 1f, 69f, 47f), 11f, 11f, p)
-        val tp = Paint().apply {
-            isAntiAlias = true
-            color = 0xFFF1F5F9.toInt()
-            textSize = 14f
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-            textAlign = Paint.Align.CENTER
-        }
-        val fm = tp.fontMetrics
-        val baseline = 24f - (fm.ascent + fm.descent) / 2f
-        c.drawText(label, 35f, baseline, tp)
-        return bmp
-    }
-
     private fun renderBattIcon(level: Int, fillCol: Int): Bitmap {
         val bmp = Bitmap.createBitmap(24, 14, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
-        val p = Paint().apply { isAntiAlias = false; style = Paint.Style.STROKE; strokeWidth = 1.5f; color = 0xFF94A3B8.toInt() }
+        val p = Paint().apply { isAntiAlias = false; style = Paint.Style.STROKE; strokeWidth = 1.5f; color = COL_DIM }
         c.drawRect(1f, 2f, 20f, 12f, p)
         p.style = Paint.Style.FILL
         c.drawRect(21f, 5f, 23f, 9f, p)

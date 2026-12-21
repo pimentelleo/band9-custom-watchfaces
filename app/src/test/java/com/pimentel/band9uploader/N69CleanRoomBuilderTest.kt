@@ -379,6 +379,38 @@ class N69CleanRoomBuilderTest {
         System.getenv("BAND9_DUMP_TOTP_BIN")?.takeIf { it.isNotBlank() }?.let { dumpPath ->
             File(dumpPath).writeBytes(bin)
         }
+
+        // 4. Build PIN-encrypted N69 .bin via TotpAppBuilder and verify zero plaintext secrets leak!
+        val pinLock = com.pimentel.band9uploader.features.TotpVault.LockSettings(
+            pin = "482917",
+            autoLockSec = 60,
+            kdfIterations = 2048,
+        )
+        val salt16 = ByteArray(16) { (0x10 + it).toByte() }
+        val encBin = com.pimentel.band9uploader.n69.TotpAppBuilder.buildFromEncodedSprites(
+            template = tpl,
+            sprites = sprites,
+            accounts = listOf(
+                com.pimentel.band9uploader.n69.TotpAppBuilder.PackedAccount(sha1Secret, algo = 0, period = 30),
+                com.pimentel.band9uploader.n69.TotpAppBuilder.PackedAccount(sha256Secret, algo = 1, period = 30),
+            ),
+            utcOffsetSec = -10800,
+            fallbackYear = 2026,
+            faceId = 78,
+            lockSettings = pinLock,
+            explicitSalt16 = salt16,
+        )
+        val encStr = String(encBin, Charsets.ISO_8859_1)
+        assertFalse("Plaintext TOTP secret must NEVER appear in PIN-encrypted .bin", encStr.contains("1234567890"))
+        val encBb = ByteBuffer.wrap(encBin).order(ByteOrder.LITTLE_ENDIAN)
+        val encAppSo = encBin.copyOfRange(encBb.getInt(0x104), encBb.getInt(0x104) + encBb.getInt(0x108))
+        val encResSo = encBin.copyOfRange(encBb.getInt(0x150), encBb.getInt(0x150) + encBb.getInt(0x154))
+        verifyElf32Abi(encAppSo, expectedPhdrCount = 3)
+        verifyElf32Abi(encResSo, expectedPhdrCount = 3)
+        verifyResourceSysVHash(encResSo, sprites)
+        System.getenv("BAND9_DUMP_TOTP_PIN_BIN")?.takeIf { it.isNotBlank() }?.let { dumpPath ->
+            File(dumpPath).writeBytes(encBin)
+        }
     }
 
     /** Encodes a tiny valid GIF89a with uncompressed-style LZW (clear code + literal symbols + EOI) for deterministic JVM testing. */

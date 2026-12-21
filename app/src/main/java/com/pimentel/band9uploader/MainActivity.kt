@@ -1045,14 +1045,15 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
             com.pimentel.band9uploader.features.TotpManagerDialog.show(
                 context = this,
                 onAccountsChanged = { count -> refreshTotpCard(count) },
-                onInstallToBand = { accounts ->
+                onInstallToBand = { accounts, lockSettings ->
                     val svc = service
                     if (svc == null || !svc.bleClient.isAuthenticated) {
                         toast("Conecte na Band 9 Active primeiro.")
                         return@show
                     }
                     btnManageTotp.isEnabled = false
-                    tvProgress.text = "Sincronizando relógio RTC e compilando 2FA (${accounts.size} conta(s))..."
+                    val pinTag = if (lockSettings.isPinEnabled) " · PIN PBKDF2" else ""
+                    tvProgress.text = "Sincronizando RTC e compilando 2FA CRT (${accounts.size} conta(s)$pinTag)..."
                     progressUpload.progress = 5
                     // Sync exact phone time & timezone to Band RTC first so TOTP windows align to the second!
                     svc.bleClient.syncTime()
@@ -1061,10 +1062,11 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
                             val bin = com.pimentel.band9uploader.n69.TotpAppBuilder.buildBinary(
                                 context = applicationContext,
                                 accounts = accounts,
+                                lockSettings = lockSettings,
                             )
                             val fid = com.pimentel.band9uploader.n69.TotpAppBuilder.DEFAULT_FACE_ID.toString()
                             runOnUiThread {
-                                tvProgress.text = "2FA pronto (${bin.size / 1024} KB, ID=$fid). Enviando via BLE..."
+                                tvProgress.text = "2FA CRT pronto (${bin.size / 1024} KB, ID=$fid$pinTag). Enviando via BLE..."
                                 svc.bleClient.startWatchfaceUpload(fid, bin)
                                 btnManageTotp.isEnabled = true
                             }

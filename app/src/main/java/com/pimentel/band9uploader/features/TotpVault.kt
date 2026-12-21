@@ -11,6 +11,7 @@ import java.net.URLDecoder
 import java.nio.ByteBuffer
 import java.security.KeyStore
 import java.security.MessageDigest
+import java.security.SecureRandom
 import java.util.Locale
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -20,7 +21,8 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
 /**
- * RFC 6238 TOTP engine + Base32 / otpauth:// parser + Android Keystore AES-256-GCM local vault.
+ * RFC 6238 TOTP engine + Base32 / otpauth:// parser + Android Keystore AES-256-GCM local vault
+ * + PBKDF2-HMAC-SHA256 / Encrypt-then-MAC Band 9 Active flash encryption.
  *
  * Security notes:
  * - Stored in a dedicated private SharedPreferences file (`band9_totp_vault_enc`) encrypted with
@@ -32,10 +34,33 @@ object TotpVault {
     const val MAX_ACCOUNTS = 8
     const val ALGO_SHA1 = 0
     const val ALGO_SHA256 = 1
+    const val PIN_MIN_LEN = 4
+    const val PIN_MAX_LEN = 8
+    const val DEFAULT_AUTO_LOCK_SEC = 60
+    const val DEFAULT_KDF_ITERATIONS = 2048
+    const val VAULT_PAYLOAD_BYTES = MAX_ACCOUNTS * 68 // 544B = 17 * 32B
+
+    val AUTO_LOCK_PRESETS: List<Pair<Int, String>> = listOf(
+        0 to "Ao apagar tela",
+        30 to "30 seg",
+        60 to "1 min",
+        120 to "2 min",
+        300 to "5 min",
+        600 to "10 min",
+    )
 
     private const val PREFS_NAME = "band9_totp_vault_enc"
     private const val KEY_PAYLOAD = "vault_gcm_v1"
+    private const val KEY_LOCK_SETTINGS = "vault_lock_gcm_v1"
     private const val KEYSTORE_ALIAS = "band9_totp_vault_v1"
+
+    data class LockSettings(
+        val pin: String = "",
+        val autoLockSec: Int = DEFAULT_AUTO_LOCK_SEC,
+        val kdfIterations: Int = DEFAULT_KDF_ITERATIONS,
+    ) {
+        val isPinEnabled: Boolean get() = pin.isNotEmpty()
+    }
 
     data class Account(
         val id: String,
@@ -212,8 +237,175 @@ object TotpVault {
         if (code6.length == 6) "${code6.substring(0, 3)} ${code6.substring(3)}" else code6
 
     // =========================================================================
+    // Band 9 Active Flash Vault Encryption (PBKDF2-HMAC-SHA256 + Encrypt-then-MAC)
+    // Matches firmware_totp/band9_totp.c bit-for-bit!
+    // =========================================================================
+
+    fun isValidPin(pin: String): Boolean =
+        pin.isEmpty() || (pin.length in PIN_MIN_LEN..PIN_MAX_LEN && pin.all { it in '0'..'9' })
+
+    fun normalizeAutoLockSec(sec: Int): Int = when {
+        sec <= 0 -> 0
+        sec > 3600 -> 3600
+        else -> sec
+    }
+
+    fun generateRandomSalt16(): ByteArray = ByteArray(16).also { SecureRandom().nextBytes(it) }
+
+    internal fun hmacSha256(key: ByteArray, vararg chunks: ByteArray): ByteArray {
+        val mac = Mac.getInstance("HmacSHA256")
+        mac.init(SecretKeySpec(key, "HmacSHA256"))
+        for (c in chunks) mac.update(c)
+        return mac.doFinal()
+    }
+
+    /** RFC 2898 PBKDF2-HMAC-SHA256 (dkLen = 32 bytes -> block index 1 only). */
+    fun pbkdf2HmacSha256(password: ByteArray, salt16: ByteArray, iterations: Int): ByteArray {
+        require(password.isNotEmpty()) { "PIN vazio." }
+        require(salt16.size == 16) { "Salt deve ter 16 bytes." }
+        val iters = iterations.coerceIn(1, 16384)
+        val mac = Mac.getInstance("HmacSHA256")
+        mac.init(SecretKeySpec(password, "HmacSHA256"))
+
+        val initBlock = ByteArray(20)
+        System.arraycopy(salt16, 0, initBlock, 0, 16)
+        initBlock[19] = 1
+        var u = mac.doFinal(initBlock)
+        val t = u.copyOf()
+        for (i in 1 until iters) {
+            u = mac.doFinal(u)
+            for (j in 0 until 32) {
+                t[j] = (t[j].toInt() xor u[j].toInt()).toByte()
+            }
+        }
+        return t
+    }
+
+    data class EncryptedVaultPayload(
+        val ciphertext: ByteArray,
+        val authTag16: ByteArray,
+    )
+
+    private fun buildVaultAad(salt16: ByteArray, accountCount: Int, autoLockSec: Int, kdfIterations: Int): ByteArray {
+        val aad = ByteArray(21)
+        System.arraycopy(salt16, 0, aad, 0, 16)
+        aad[16] = (accountCount and 0xFF).toByte()
+        aad[17] = (autoLockSec and 0xFF).toByte()
+        aad[18] = ((autoLockSec ushr 8) and 0xFF).toByte()
+        aad[19] = (kdfIterations and 0xFF).toByte()
+        aad[20] = ((kdfIterations ushr 8) and 0xFF).toByte()
+        return aad
+    }
+
+    fun encryptVaultPayload(
+        plaintext544: ByteArray,
+        pin: String,
+        salt16: ByteArray,
+        accountCount: Int,
+        autoLockSec: Int,
+        kdfIterations: Int = DEFAULT_KDF_ITERATIONS,
+    ): EncryptedVaultPayload {
+        require(plaintext544.size == VAULT_PAYLOAD_BYTES) { "Payload deve ter $VAULT_PAYLOAD_BYTES bytes." }
+        require(pin.isNotEmpty() && isValidPin(pin)) { "PIN deve ter entre $PIN_MIN_LEN e $PIN_MAX_LEN dígitos." }
+        require(salt16.size == 16) { "Salt deve ter 16 bytes." }
+        val safeAutoLock = normalizeAutoLockSec(autoLockSec)
+        val safeIters = kdfIterations.coerceIn(1, 16384)
+
+        val masterKey = pbkdf2HmacSha256(pin.toByteArray(Charsets.US_ASCII), salt16, safeIters)
+        val encKey = hmacSha256(masterKey, "B9TOTP-ENC-v2".toByteArray(Charsets.US_ASCII))
+        val macKey = hmacSha256(masterKey, "B9TOTP-MAC-v2".toByteArray(Charsets.US_ASCII))
+
+        val ct = ByteArray(VAULT_PAYLOAD_BYTES)
+        val ctrIn = ByteArray(20)
+        System.arraycopy(salt16, 0, ctrIn, 0, 16)
+        for (blk in 0 until (VAULT_PAYLOAD_BYTES / 32)) {
+            ctrIn[16] = ((blk ushr 24) and 0xFF).toByte()
+            ctrIn[17] = ((blk ushr 16) and 0xFF).toByte()
+            ctrIn[18] = ((blk ushr 8) and 0xFF).toByte()
+            ctrIn[19] = (blk and 0xFF).toByte()
+            val ks = hmacSha256(encKey, ctrIn)
+            val base = blk * 32
+            for (j in 0 until 32) {
+                ct[base + j] = (plaintext544[base + j].toInt() xor ks[j].toInt()).toByte()
+            }
+        }
+        val aad = buildVaultAad(salt16, accountCount, safeAutoLock, safeIters)
+        val tag16 = hmacSha256(macKey, aad, ct).copyOf(16)
+        return EncryptedVaultPayload(ct, tag16)
+    }
+
+    /** Pure-JVM decrypt & MAC verifier matching the Cortex-M33 firmware (returns null on wrong PIN/tamper). */
+    fun decryptVaultPayload(
+        ciphertext544: ByteArray,
+        authTag16: ByteArray,
+        pin: String,
+        salt16: ByteArray,
+        accountCount: Int,
+        autoLockSec: Int,
+        kdfIterations: Int = DEFAULT_KDF_ITERATIONS,
+    ): ByteArray? {
+        if (ciphertext544.size != VAULT_PAYLOAD_BYTES || authTag16.size != 16 || salt16.size != 16) return null
+        if (pin.isEmpty() || !isValidPin(pin)) return null
+        val safeAutoLock = normalizeAutoLockSec(autoLockSec)
+        val safeIters = kdfIterations.coerceIn(1, 16384)
+
+        val masterKey = pbkdf2HmacSha256(pin.toByteArray(Charsets.US_ASCII), salt16, safeIters)
+        val encKey = hmacSha256(masterKey, "B9TOTP-ENC-v2".toByteArray(Charsets.US_ASCII))
+        val macKey = hmacSha256(masterKey, "B9TOTP-MAC-v2".toByteArray(Charsets.US_ASCII))
+
+        val aad = buildVaultAad(salt16, accountCount, safeAutoLock, safeIters)
+        val expectedTag = hmacSha256(macKey, aad, ciphertext544).copyOf(16)
+        var diff = 0
+        for (i in 0 until 16) {
+            diff = diff or (expectedTag[i].toInt() xor authTag16[i].toInt())
+        }
+        if (diff != 0) return null
+
+        val plain = ByteArray(VAULT_PAYLOAD_BYTES)
+        val ctrIn = ByteArray(20)
+        System.arraycopy(salt16, 0, ctrIn, 0, 16)
+        for (blk in 0 until (VAULT_PAYLOAD_BYTES / 32)) {
+            ctrIn[16] = ((blk ushr 24) and 0xFF).toByte()
+            ctrIn[17] = ((blk ushr 16) and 0xFF).toByte()
+            ctrIn[18] = ((blk ushr 8) and 0xFF).toByte()
+            ctrIn[19] = (blk and 0xFF).toByte()
+            val ks = hmacSha256(encKey, ctrIn)
+            val base = blk * 32
+            for (j in 0 until 32) {
+                plain[base + j] = (ciphertext544[base + j].toInt() xor ks[j].toInt()).toByte()
+            }
+        }
+        return plain
+    }
+
+    // =========================================================================
     // Android Keystore AES-256-GCM Encrypted Persistence
     // =========================================================================
+
+    fun loadLockSettings(context: Context): LockSettings {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val blob = prefs.getString(KEY_LOCK_SETTINGS, null) ?: return LockSettings()
+        return try {
+            val o = JSONObject(decryptFromKeystore(blob))
+            val pin = o.optString("pin", "").let { if (isValidPin(it)) it else "" }
+            val autoLock = normalizeAutoLockSec(o.optInt("autoLockSec", DEFAULT_AUTO_LOCK_SEC))
+            val iters = o.optInt("kdfIterations", DEFAULT_KDF_ITERATIONS).coerceIn(1, 16384)
+            LockSettings(pin = pin, autoLockSec = autoLock, kdfIterations = iters)
+        } catch (_: Exception) {
+            LockSettings()
+        }
+    }
+
+    fun saveLockSettings(context: Context, settings: LockSettings) {
+        require(isValidPin(settings.pin)) { "PIN inválido." }
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val json = JSONObject()
+            .put("pin", settings.pin)
+            .put("autoLockSec", normalizeAutoLockSec(settings.autoLockSec))
+            .put("kdfIterations", settings.kdfIterations.coerceIn(1, 16384))
+            .toString()
+        prefs.edit().putString(KEY_LOCK_SETTINGS, encryptWithKeystore(json)).apply()
+    }
 
     fun loadAccounts(context: Context): MutableList<Account> {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

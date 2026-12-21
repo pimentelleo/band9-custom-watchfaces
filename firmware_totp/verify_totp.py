@@ -1,11 +1,18 @@
 """
-Strict Cortex-M33 Unicorn simulator for Band 9 Active Offline 2FA (TOTP) ARMv8-M mini-app.
+Strict Cortex-M33 Unicorn simulator for Band 9 Active Offline 2FA (TOTP) ARMv8-M mini-app v2.
 Verifies:
   1. Official RFC 6238 Appendix B SHA-1 & SHA-256 test vectors in real Cortex-M33 machine code!
-  2. Real-world 2026 UTC-3 (Brasilia) TOTP matching Python stdlib hmac+hashlib!
-  3. Self-verifying year normalizer (2026, 126, 26, AND broken year=0 via weekday inference)!
-  4. Tactile < ANT / PROX > account switching, <=5s coral warning switch, PROX next-window code,
-     30s window rollover, long-press-to-dial suppression, and 0 heap/timer leaks!
+  2. Terminal Hacker CRT Layout B (stacked 2x 36x52 digits at y=80 and y=142) + <=5s warn + rollover!
+  3. Real-world 2026 UTC-3 / UTC+9 across all 4 RTC year encodings (full/tm1900/short2000/broken0)!
+  4. PBKDF2-HMAC-SHA256 + HMAC-SHA256 CTR + Encrypt-then-MAC PIN vault (4, 6, and 8-digit PINs):
+       * Zero plaintext secret bytes in the compiled .bin
+       * Zero live timers & zero TOTP widgets visible while locked (0% battery drain)
+       * Wrong PIN rejected + progressive cooldown (2s -> 4s) + auto-stop cooldown timer
+       * Correct PIN decrypts into RAM, reveals exact RFC 6238 codes, resets fail count
+       * Configurable auto-lock timeout: auto_lock_sec=0 locks on on_stop; auto_lock_sec=60
+         keeps unlocked within 30s sleep and auto-locks + wipes RAM on expiry (>=60s)
+       * Manual [LCK] header tap locks & wipes RAM immediately
+       * Long-press anywhere opens "dial" without triggering click; 0 unaligned & 0 leaks!
 """
 
 import datetime
@@ -28,18 +35,33 @@ import verify_engine as ve  # noqa: E402
 SPRITE_SPECS = [
     ("tp_bg", 172, 320),
     ("tp_preview", 124, 222),
-    *[(f"tp_big_{d}", 24, 54) for d in range(10)],
-    *[(f"tp_warn_{d}", 24, 54) for d in range(10)],
+    *[(f"tp_big_{d}", 36, 52) for d in range(10)],
+    *[(f"tp_warn_{d}", 36, 52) for d in range(10)],
     *[(f"tp_sm_{d}", 10, 14) for d in range(10)],
-    *[(f"tp_acc_{i}", 156, 44) for i in range(8)],
-    ("tp_btn_prev", 70, 48),
-    ("tp_btn_next", 70, 48),
+    *[(f"tp_acc_{i}", 156, 30) for i in range(8)],
+    ("tp_btn_prev", 72, 40),
+    ("tp_btn_next", 72, 40),
     *[(f"tp_batt_{b}", 24, 14) for b in range(3)],
+    ("tp_pin_bg", 172, 320),
+    *[(f"tp_key_{d}", 48, 42) for d in range(10)],
+    ("tp_key_del", 48, 42),
+    ("tp_key_ok", 48, 42),
+    ("tp_pin_msg_prompt", 152, 16),
+    ("tp_pin_msg_err", 152, 16),
+    ("tp_pin_msg_wait", 152, 16),
+    ("tp_btn_lock", 36, 20),
 ]
-assert len(SPRITE_SPECS) == 45
+assert len(SPRITE_SPECS) == 62
 
 MAGIC_WFT9 = 0x39544657
 MAGIC_IDT9 = 0x39544449
+
+KEY_COORDS = {
+    "1": (10, 118), "2": (62, 118), "3": (114, 118),
+    "4": (10, 165), "5": (62, 165), "6": (114, 165),
+    "7": (10, 212), "8": (62, 212), "9": (114, 212),
+    "DEL": (10, 259), "0": (62, 259), "OK": (114, 259),
+}
 
 
 def py_totp(secret: bytes, unix_utc: int, period: int = 30, algo: str = "sha1") -> int:
@@ -49,6 +71,31 @@ def py_totp(secret: bytes, unix_utc: int, period: int = 30, algo: str = "sha1") 
     off = h[-1] & 0x0F
     code = struct.unpack(">I", h[off:off + 4])[0] & 0x7FFFFFFF
     return code % 1_000_000
+
+
+def encrypt_vault_payload(
+    plaintext544: bytes,
+    pin: str,
+    salt16: bytes,
+    account_count: int,
+    auto_lock_sec: int,
+    kdf_iterations: int,
+) -> tuple[bytes, bytes]:
+    assert len(plaintext544) == 544 and len(salt16) == 16
+    master = hashlib.pbkdf2_hmac("sha256", pin.encode("ascii"), salt16, kdf_iterations, dklen=32)
+    enc_key = hmac.new(master, b"B9TOTP-ENC-v2", hashlib.sha256).digest()
+    mac_key = hmac.new(master, b"B9TOTP-MAC-v2", hashlib.sha256).digest()
+
+    ct = bytearray(544)
+    for blk in range(17):
+        ks = hmac.new(enc_key, salt16 + struct.pack(">I", blk), hashlib.sha256).digest()
+        base = blk * 32
+        for j in range(32):
+            ct[base + j] = plaintext544[base + j] ^ ks[j]
+
+    aad = salt16 + struct.pack("<BHH", account_count, auto_lock_sec, kdf_iterations)
+    tag = hmac.new(mac_key, aad + bytes(ct), hashlib.sha256).digest()[:16]
+    return bytes(ct), tag
 
 
 def find_u32_pair(buf: bytearray, a: int, b: int) -> int:
@@ -65,18 +112,41 @@ def patch_totp_app_so(
     utc_offset_sec: int = 0,
     fallback_year: int = 2026,
     face_id: int = 78,
+    pin: str | None = None,
+    auto_lock_sec: int = 60,
+    kdf_iterations: int = 2048,
+    salt16: bytes = b"\x11\x22\x33\x44\x55\x66\x77\x88\x99\xAA\xBB\xCC\xDD\xEE\xFF\x01",
 ) -> tuple[bytes, bytes]:
     app = bytearray(app_so)
-    cfg_off = find_u32_pair(app, MAGIC_WFT9, 1)
+    cfg_off = find_u32_pair(app, MAGIC_WFT9, 2)
     ams_name = f"dial_{face_id:02d}".encode("ascii")[:15]
     app[cfg_off + 0x08:cfg_off + 0x18] = ams_name.ljust(16, b"\x00")
-    struct.pack_into("<iHBB", app, cfg_off + 0x38, utc_offset_sec, fallback_year, len(accounts), 0)
-    for i, (sec, algo, period) in enumerate(accounts):
-        base = cfg_off + 0x40 + i * 68
-        app[base:base + 64] = sec[:64].ljust(64, b"\x00")
-        struct.pack_into("<BBBB", app, base + 64, len(sec), algo, period, 6)
 
-    id_off = find_u32_pair(app, MAGIC_IDT9, 45)
+    flags = 1 if pin else 0
+    struct.pack_into(
+        "<iHBBHH",
+        app, cfg_off + 0x38,
+        utc_offset_sec, fallback_year, len(accounts), flags,
+        auto_lock_sec, kdf_iterations if pin else 0,
+    )
+    app[cfg_off + 0x44:cfg_off + 0x48] = b"\x00" * 4
+
+    plain = bytearray(544)
+    for i, (sec, algo, period) in enumerate(accounts):
+        base = i * 68
+        plain[base:base + 64] = sec[:64].ljust(64, b"\x00")
+        struct.pack_into("<BBBB", plain, base + 64, len(sec), algo, period, 6)
+
+    if pin:
+        ct, tag = encrypt_vault_payload(bytes(plain), pin, salt16, len(accounts), auto_lock_sec, kdf_iterations)
+        app[cfg_off + 0x48:cfg_off + 0x58] = salt16
+        app[cfg_off + 0x58:cfg_off + 0x68] = tag
+        app[cfg_off + 0x68:cfg_off + 0x288] = ct
+    else:
+        app[cfg_off + 0x48:cfg_off + 0x68] = b"\x00" * 32
+        app[cfg_off + 0x68:cfg_off + 0x288] = plain
+
+    id_off = find_u32_pair(app, MAGIC_IDT9, len(SPRITE_SPECS))
     sprites = []
     for i, (name, w, h) in enumerate(SPRITE_SPECS):
         blob = bytes([0xAA, 0xBB, 0xCC, 0xDD]) * 4
@@ -89,7 +159,6 @@ def patch_totp_app_so(
 
 def make_rtc_from_utc(unix_utc: int, utc_offset_sec: int, year_mode: str = "full") -> tuple:
     dt = datetime.datetime.fromtimestamp(unix_utc + utc_offset_sec, tz=datetime.timezone.utc)
-    # Band 9 Active wday: 0=Sun..6=Sat (Python weekday(): Mon=0..Sun=6)
     wday = (dt.weekday() + 1) % 7
     if year_mode == "full":
         y = dt.year
@@ -104,8 +173,14 @@ def make_rtc_from_utc(unix_utc: int, utc_offset_sec: int, year_mode: str = "full
     return (dt.second, dt.minute, dt.hour, wday, dt.day, dt.month, y)
 
 
-def simulate_totp_bin(bin_data: bytes, label: str, check_rfc: bool = False):
-    print(f"\n================ SIMULATING 2FA TOTP: {label} ================")
+def simulate_totp_bin(
+    bin_data: bytes,
+    label: str,
+    check_rfc: bool = False,
+    expected_pin: str | None = None,
+    expected_accounts: list[tuple[bytes, int, int]] | None = None,
+):
+    print(f"\n================ SIMULATING 2FA TOTP v2: {label} ================")
     assert struct.unpack_from("<I", bin_data, 0)[0] == 0x1234ABCD
     app_crc, app_off, app_sz = struct.unpack_from("<III", bin_data, 0x100)
     res_crc, res_off, res_sz = struct.unpack_from("<III", bin_data, 0x14C)
@@ -113,6 +188,22 @@ def simulate_totp_bin(bin_data: bytes, label: str, check_rfc: bool = False):
     res_so = bin_data[res_off:res_off + res_sz]
     assert ve.crc16_xmodem(app_so) == app_crc
     assert ve.crc16_xmodem(res_so) == res_crc
+
+    cfg_off = find_u32_pair(bytearray(app_so), MAGIC_WFT9, 2)
+    utc_off, fb_year, acc_cnt, flags, auto_lock_sec, kdf_iters = struct.unpack_from("<iHBBHH", app_so, cfg_off + 0x38)
+    pin_protected = (flags & 1) != 0
+
+    if pin_protected:
+        assert expected_pin is not None and expected_accounts is not None
+        for sec, _, _ in expected_accounts:
+            assert sec[:10] not in bin_data, "SECURITY FAILURE: Plaintext TOTP secret leaked into .bin!"
+        baked_accounts = expected_accounts
+    else:
+        baked_accounts = []
+        for i in range(acc_cnt):
+            b = cfg_off + 0x68 + i * 68
+            sec_len, algo, period, digits = struct.unpack_from("<BBBB", app_so, b + 64)
+            baked_accounts.append((app_so[b:b + sec_len], algo, period))
 
     app_base = 0x20000000
     res_base = 0x20080000
@@ -128,18 +219,9 @@ def simulate_totp_bin(bin_data: bytes, label: str, check_rfc: bool = False):
     mu.mem_map(heap_base, 0x00200000)
     mu.mem_write(app_base, b"\xA5" * 0x00080000)
 
-    # Parse WFT9 config directly from app.so so checks match whatever Kotlin baked!
-    cfg_off = find_u32_pair(bytearray(app_so), MAGIC_WFT9, 1)
-    utc_off, fb_year, acc_cnt, _ = struct.unpack_from("<iHBB", app_so, cfg_off + 0x38)
-    baked_accounts = []
-    for i in range(acc_cnt):
-        b = cfg_off + 0x40 + i * 68
-        sec_len, algo, period, digits = struct.unpack_from("<BBBB", app_so, b + 64)
-        baked_accounts.append((app_so[b:b + sec_len], algo, period))
-
-    id_off = find_u32_pair(bytearray(app_so), MAGIC_IDT9, 45)
+    id_off = find_u32_pair(bytearray(app_so), MAGIC_IDT9, len(SPRITE_SPECS))
     dsc_base_vaddr = app_base + id_off + 8
-    dsc_addr_to_idx = {dsc_base_vaddr + i * 12: i for i in range(45)}
+    dsc_addr_to_idx = {dsc_base_vaddr + i * 12: i for i in range(len(SPRITE_SPECS))}
 
     fw_names = [
         "AMS_AppRegister", "AMS_AppUninstall", "AMS_Malloc", "AMS_FreeMem",
@@ -167,7 +249,7 @@ def simulate_totp_bin(bin_data: bytes, label: str, check_rfc: bool = False):
     mu.mem_write(sentinel_lr & ~1, b"\x00\xbf\x00\xbf")
 
     res_syms = ve.load_elf_phdr_only(mu, res_so, res_base, {})
-    assert len(res_syms) == 90, f"Expected 90 symbols in totp resource.so, got {len(res_syms)}"
+    assert len(res_syms) == len(SPRITE_SPECS) * 2, f"Expected {len(SPRITE_SPECS)*2} symbols in resource.so, got {len(res_syms)}"
     app_syms = ve.load_elf_phdr_only(mu, app_so, app_base, {**res_syms, **stubs})
 
     unaligned = []
@@ -188,6 +270,7 @@ def simulate_totp_bin(bin_data: bytes, label: str, check_rfc: bool = False):
         "rtc": make_rtc_from_utc(1_796_742_005, utc_off, "full"),
         "evt_code": 0,
         "switched_apps": [],
+        "insns": 0,
     }
     home_str = heap_base + 0x80
     mu.mem_write(home_str, b"home\x00")
@@ -205,6 +288,7 @@ def simulate_totp_bin(bin_data: bytes, label: str, check_rfc: bool = False):
         return out.decode("ascii", "replace")
 
     def hook_code(uc, addr, size, _):
+        state["insns"] += 1
         if addr == (sentinel_lr & ~1):
             uc.emu_stop()
             return
@@ -242,7 +326,7 @@ def simulate_totp_bin(bin_data: bytes, label: str, check_rfc: bool = False):
         elif nm in ("lv_obj_create", "lv_img_create"):
             oid = state["next_obj_id"]
             state["next_obj_id"] += 4
-            state["objs"][oid] = {"pos": (0, 0), "src": 0, "hidden": False, "cbs": []}
+            state["objs"][oid] = {"parent": r0, "pos": (0, 0), "src": 0, "hidden": False, "cbs": []}
             uc.reg_write(UC_ARM_REG_R0, oid)
         elif nm == "GUI_ObjClean":
             state["objs"].clear()
@@ -279,76 +363,137 @@ def simulate_totp_bin(bin_data: bytes, label: str, check_rfc: bool = False):
 
     mu.hook_add(UC_HOOK_CODE, hook_code)
 
-    def call(fn_addr, *args):
+    def call(fn_addr, *args, max_insns=2_000_000):
         for idx, val in enumerate(args):
             mu.reg_write([UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3][idx], val & 0xFFFFFFFF)
         mu.reg_write(UC_ARM_REG_SP, stack_top)
         mu.reg_write(UC_ARM_REG_LR, sentinel_lr)
-        mu.emu_start(fn_addr | 1, sentinel_lr & ~1, count=400_000)
-        return mu.reg_read(UC_ARM_REG_R0)
+        before = state["insns"]
+        mu.emu_start(fn_addr | 1, sentinel_lr & ~1, count=max_insns)
+        assert mu.reg_read(UC_ARM_REG_PC) == (sentinel_lr & ~1), (
+            f"Call {hex(fn_addr)} hit instruction cap ({max_insns}) at PC={hex(mu.reg_read(UC_ARM_REG_PC))}"
+        )
+        return mu.reg_read(UC_ARM_REG_R0), state["insns"] - before
+
+    def is_obj_effectively_visible(oid: int) -> bool:
+        cur = oid
+        while cur in state["objs"]:
+            o = state["objs"][cur]
+            if o["hidden"]:
+                return False
+            cur = o["parent"]
+        return True
 
     def tick_at(unix_utc: int, year_mode: str = "full"):
         state["rtc"] = make_rtc_from_utc(unix_utc, utc_off, year_mode)
         for tid, (cb, _) in list(state["live_timers"].items()):
             call(cb, tid)
 
+    def is_locked_ui_visible() -> bool:
+        pin_bg_vis = False
+        totp_bg_vis = False
+        for oid, o in state["objs"].items():
+            idx = dsc_addr_to_idx.get(o["src"], -1)
+            if idx == 45 and is_obj_effectively_visible(oid):
+                pin_bg_vis = True
+            if idx == 0 and is_obj_effectively_visible(oid):
+                totp_bg_vis = True
+        assert pin_bg_vis != totp_bg_vis, f"Invalid layer visibility: pin={pin_bg_vis}, totp={totp_bg_vis}"
+        return pin_bg_vis
+
+    def read_pin_ui() -> tuple[int, int, str]:
+        dots = 0
+        msg_idx = -1
+        cd = ["", ""]
+        for oid, o in state["objs"].items():
+            if not is_obj_effectively_visible(oid):
+                continue
+            x, y = o["pos"]
+            idx = dsc_addr_to_idx.get(o["src"], -1)
+            if y == 64 and o["src"] == 0:
+                dots += 1
+            elif y == 94 and x == 10 and idx in (58, 59, 60):
+                msg_idx = idx
+            elif y == 95 and x == 136 and 22 <= idx <= 31:
+                cd[0] = str(idx - 22)
+            elif y == 95 and x == 147 and 22 <= idx <= 31:
+                cd[1] = str(idx - 22)
+        return dots, msg_idx, "".join(cd)
+
     def read_displayed_code() -> tuple[str, bool, str, str, int]:
-        code_xs = (8, 34, 60, 88, 114, 140)
-        next_xs = (62, 73, 84, 102, 113, 124)
-        rem_xs  = (134, 145)
+        code_coords = ((18, 80), (68, 80), (118, 80), (18, 142), (68, 142), (118, 142))
+        next_xs = (64, 75, 86, 104, 115, 126)
+        rem_xs  = (137, 148)
         cd = ["?"] * 6
         is_warn = False
         nd = ["?"] * 6
         rd = ["?"] * 2
         acc_idx = -1
-        for o in state["objs"].values():
+        for oid, o in state["objs"].items():
+            if not is_obj_effectively_visible(oid):
+                continue
             idx = dsc_addr_to_idx.get(o["src"], -1)
             if idx < 0:
                 continue
             x, y = o["pos"]
-            if y == 120 and x in code_xs:
-                pos = code_xs.index(x)
+            if (x, y) in code_coords:
+                pos = code_coords.index((x, y))
                 if 2 <= idx <= 11:
                     cd[pos] = str(idx - 2)
                 elif 12 <= idx <= 21:
                     cd[pos] = str(idx - 12)
                     is_warn = True
-            elif y == 223 and x in next_xs and 22 <= idx <= 31:
+            elif y == 237 and x in next_xs and 22 <= idx <= 31:
                 nd[next_xs.index(x)] = str(idx - 22)
-            elif y == 197 and x in rem_xs and 22 <= idx <= 31:
+            elif y == 210 and x in rem_xs and 22 <= idx <= 31:
                 rd[rem_xs.index(x)] = str(idx - 22)
-            elif y == 42 and x == 8 and 32 <= idx <= 39:
+            elif y == 35 and x == 8 and 32 <= idx <= 39:
                 acc_idx = idx - 32
         return "".join(cd), is_warn, "".join(nd), "".join(rd), acc_idx
 
-    def tap_button_at(x_pos, y_pos, long_press=False):
+    def tap_button_at(x_pos, y_pos, long_press=False, max_insns=2_000_000):
         target = None
-        for o in state["objs"].values():
-            if o["pos"] == (x_pos, y_pos) and o["cbs"]:
+        for oid, o in state["objs"].items():
+            if o["pos"] == (x_pos, y_pos) and o["cbs"] and is_obj_effectively_visible(oid):
                 target = o
                 break
-        assert target is not None, f"Button at ({x_pos},{y_pos}) not found"
+        assert target is not None, f"Visible button at ({x_pos},{y_pos}) not found"
+        total_insns = 0
         for cb, flt in target["cbs"]:
             if flt == 1:
                 state["evt_code"] = 1
-                call(cb, 0xCAFE)
+                _, ins = call(cb, 0xCAFE, max_insns=max_insns)
+                total_insns += ins
         if long_press:
             for cb, flt in target["cbs"]:
                 if flt == 5:
                     state["evt_code"] = 5
-                    call(cb, 0xCAFE)
+                    _, ins = call(cb, 0xCAFE, max_insns=max_insns)
+                    total_insns += ins
         for cb, flt in target["cbs"]:
             if flt == 7:
                 state["evt_code"] = 7
-                call(cb, 0xCAFE)
+                _, ins = call(cb, 0xCAFE, max_insns=max_insns)
+                total_insns += ins
+        return total_insns
+
+    def enter_pin_and_ok(pin_str: str, now_utc: int) -> int:
+        state["rtc"] = make_rtc_from_utc(now_utc, utc_off, "full")
+        for ch in pin_str:
+            tap_button_at(*KEY_COORDS[ch])
+        return tap_button_at(*KEY_COORDS["OK"], max_insns=25_000_000)
+
+    def assert_secrets_wiped_in_ram():
+        ram = bytes(mu.mem_read(app_base, 0x00010000))
+        for sec, _, _ in baked_accounts:
+            assert sec[:10] not in ram, "SECURITY FAILURE: Decrypted secret lingered in RAM after lock/wipe!"
 
     # Boot AMS lifecycle
-    assert "dlmodule_init" in app_syms and "dlmodule_cleanup" in app_syms, (
-        f"Missing required Actions dlmodule exports: {list(app_syms.keys())}"
-    )
+    assert "dlmodule_init" in app_syms and "dlmodule_cleanup" in app_syms
     dl_init = app_syms["dlmodule_init"]
     dl_cleanup = app_syms["dlmodule_cleanup"]
-    assert call(dl_init) == 0
+    ret, _ = call(dl_init)
+    assert ret == 0
     ops_ptr = struct.unpack("<I", mu.mem_read(state["app_info_ptr"] + 32, 4))[0]
     on_prepare, on_create, on_start, _, on_stop, on_destroy, on_event, _ = struct.unpack(
         "<8I", mu.mem_read(ops_ptr, 32)
@@ -356,24 +501,127 @@ def simulate_totp_bin(bin_data: bytes, label: str, check_rfc: bool = False):
     app_struct = state["cur_app_ptr"]
     call(on_prepare, app_struct)
 
-    # Stress-test: fire battery event 0x0203 BEFORE on_create -> must NOT dereference NULL widgets!
+    # Stress-test: battery event 0x0203 BEFORE on_create -> must not dereference NULL
     evt_addr = heap_base + 0x500
     evt_payload = heap_base + 0x540
     mu.mem_write(evt_payload, bytes([0, 0, 0, 0, 77]))
     mu.mem_write(evt_addr, struct.pack("<IIII", 0, 0x0203, 5, evt_payload))
     call(on_event, evt_addr)
 
+    base_ts = 1_796_742_010  # rem = 20s
+    state["rtc"] = make_rtc_from_utc(base_ts, utc_off, "full")
     call(on_create, app_struct)
     call(on_start, app_struct)
-    # Stress-test: calling on_create while timer is live must delete old timer (0 timer leaks)!
-    call(on_create, app_struct)
-    assert len(state["live_timers"]) == 0, f"Timer leaked across re-create: {state['live_timers']}"
-    call(on_start, app_struct)
-    assert len(state["live_timers"]) == 1
+
+    if pin_protected:
+        # 1. Locked on boot: ZERO timers (0% battery drain) and ZERO secrets in RAM!
+        assert is_locked_ui_visible(), "PIN-protected vault must start LOCKED!"
+        assert len(state["live_timers"]) == 0, f"Locked vault must have 0 timers, got {state['live_timers']}"
+        assert_secrets_wiped_in_ram()
+        dots, msg, cd = read_pin_ui()
+        assert dots == 0 and msg == 58 and cd == ""
+
+        # 2. Test DEL key & short PIN (<4 digits rejected without running PBKDF2)
+        tap_button_at(*KEY_COORDS["1"])
+        tap_button_at(*KEY_COORDS["2"])
+        dots, _, _ = read_pin_ui()
+        assert dots == 2
+        tap_button_at(*KEY_COORDS["DEL"])
+        dots, _, _ = read_pin_ui()
+        assert dots == 1
+        tap_button_at(*KEY_COORDS["OK"])
+        assert is_locked_ui_visible()
+        _, msg, _ = read_pin_ui()
+        assert msg == 59  # ERR
+        tap_button_at(*KEY_COORDS["DEL"])
+
+        # 3. Test wrong PIN -> rejected + 2s cooldown timer -> timer deleted after 2s!
+        wrong = "0000" if expected_pin != "0000" else "9999"
+        insns_wrong = enter_pin_and_ok(wrong, base_ts)
+        assert is_locked_ui_visible(), "Wrong PIN must NOT unlock vault!"
+        assert_secrets_wiped_in_ram()
+        dots, msg, cd = read_pin_ui()
+        assert dots == 0 and msg == 60 and cd == "02", f"Expected 2s cooldown, got msg={msg} cd={cd}"
+        assert len(state["live_timers"]) == 1, "Cooldown should temporarily run 1s timer"
+
+        # Input during cooldown must be ignored
+        tap_button_at(*KEY_COORDS["5"])
+        dots, _, _ = read_pin_ui()
+        assert dots == 0, "Digits must be ignored during active cooldown"
+
+        # Advance 2s -> cooldown ends and timer MUST stop back to 0!
+        tick_at(base_ts + 2, "full")
+        assert len(state["live_timers"]) == 0, "Timer must stop once cooldown ends!"
+
+        # 4. Second wrong PIN -> progressive 4s cooldown!
+        enter_pin_and_ok(wrong, base_ts + 2)
+        _, msg, cd = read_pin_ui()
+        assert msg == 60 and cd == "04", f"Expected progressive 4s cooldown, got msg={msg} cd={cd}"
+        tick_at(base_ts + 6, "full")
+        assert len(state["live_timers"]) == 0
+
+        # 5. Correct PIN -> unlocks, decrypts in RAM, starts 1s TOTP timer!
+        unlock_ts = base_ts + 6
+        insns_ok = enter_pin_and_ok(expected_pin, unlock_ts)
+        assert not is_locked_ui_visible(), "Correct PIN must unlock vault!"
+        assert len(state["live_timers"]) == 1, "Unlocked vault must start 1s TOTP timer"
+        print(f"  [OK] PBKDF2-HMAC-SHA256 ({kdf_iters} iters) unlock in {insns_ok:,} ARM insns (~{insns_ok/96_000:.1f}ms @ 96MHz); wrong PIN rejected ({insns_wrong:,} insns) + 2s->4s cooldown!")
+
+        # 6. Verify auto-lock behavior!
+        if auto_lock_sec == 0:
+            # Screen sleep immediately locks & wipes RAM
+            call(on_stop, app_struct)
+            assert len(state["live_timers"]) == 0
+            assert_secrets_wiped_in_ram()
+            state["rtc"] = make_rtc_from_utc(unlock_ts + 1, utc_off, "full")
+            call(on_start, app_struct)
+            assert is_locked_ui_visible(), "auto_lock_sec=0 must lock immediately on screen sleep!"
+            assert len(state["live_timers"]) == 0
+            # Re-unlock for TOTP checks below
+            enter_pin_and_ok(expected_pin, unlock_ts + 2)
+            assert not is_locked_ui_visible()
+            print("  [OK] auto_lock_sec=0 immediately locked & wiped RAM on screen off!")
+        else:
+            # Sleep & wake BEFORE deadline -> stays unlocked, 0 timers during sleep!
+            call(on_stop, app_struct)
+            assert len(state["live_timers"]) == 0
+            state["rtc"] = make_rtc_from_utc(unlock_ts + auto_lock_sec // 2, utc_off, "full")
+            call(on_start, app_struct)
+            assert not is_locked_ui_visible(), "Must remain unlocked before auto_lock_sec deadline!"
+            assert len(state["live_timers"]) == 1
+
+            # Sleep & wake AT/AFTER deadline -> auto-locks & wipes RAM before rendering TOTP!
+            call(on_stop, app_struct)
+            state["rtc"] = make_rtc_from_utc(unlock_ts + auto_lock_sec, utc_off, "full")
+            call(on_start, app_struct)
+            assert is_locked_ui_visible(), "Must auto-lock on wake after auto_lock_sec!"
+            assert len(state["live_timers"]) == 0
+            assert_secrets_wiped_in_ram()
+
+            # Re-unlock and test manual [LCK] header button (x=58, y=7)
+            unlock_ts2 = unlock_ts + auto_lock_sec + 1
+            enter_pin_and_ok(expected_pin, unlock_ts2)
+            assert not is_locked_ui_visible()
+            tap_button_at(58, 7)
+            assert is_locked_ui_visible(), "Manual [LCK] tap must lock immediately!"
+            assert len(state["live_timers"]) == 0
+            assert_secrets_wiped_in_ram()
+
+            # Re-unlock for RFC / 2026 TOTP verification below
+            enter_pin_and_ok(expected_pin, base_ts)
+            assert not is_locked_ui_visible()
+            print(f"  [OK] auto_lock_sec={auto_lock_sec}s persisted across brief sleep, auto-locked & wiped RAM on expiry, and manual [LCK] verified!")
+    else:
+        assert not is_locked_ui_visible()
+        # Re-create while timer is live must NOT leak timer
+        call(on_create, app_struct)
+        assert len(state["live_timers"]) == 0
+        call(on_start, app_struct)
+        assert len(state["live_timers"]) == 1
+
     call(on_event, evt_addr)
 
-    if check_rfc:
-        # 1. Official RFC 6238 Appendix B SHA-1 test vectors (Account 0 = "12345678901234567890")
+    if check_rfc and not pin_protected:
         rfc_sha1 = [
             (59,         "287082"),
             (1111111109, "081804"),
@@ -388,10 +636,9 @@ def simulate_totp_bin(bin_data: bytes, label: str, check_rfc: bool = False):
             assert got == expected, f"RFC 6238 SHA-1 fail @ {ts}: got {got}, expected {expected}"
             exp_nxt = f"{py_totp(baked_accounts[0][0], ts + 30, 30, 'sha1'):06d}"
             assert nxt == exp_nxt, f"Next-window code fail @ {ts}: got {nxt}, expected {exp_nxt}"
-        print("  [OK] RFC 6238 Appendix B SHA-1 test vectors (5/5 exact + next-window preview!)")
+        print("  [OK] RFC 6238 Appendix B SHA-1 test vectors (5/5 exact in stacked Layout B!)")
 
-        # 2. Switch to Account 1 (SHA-256) via tactile PROX > button!
-        tap_button_at(90, 254)
+        tap_button_at(90, 266)
         rfc_sha256 = [
             (59,         "119246"),
             (1111111109, "084774"),
@@ -405,16 +652,14 @@ def simulate_totp_bin(bin_data: bytes, label: str, check_rfc: bool = False):
             assert got == expected, f"RFC 6238 SHA-256 fail @ {ts}: got {got}, expected {expected}"
         print("  [OK] RFC 6238 Appendix B SHA-256 test vectors (4/4 exact!)")
 
-        # Tap < ANT back to Account 0
-        tap_button_at(12, 254)
+        tap_button_at(10, 266)
         _, _, _, _, acc_i = read_displayed_code()
         assert acc_i == 0
 
-    # 3. Verify real 2026 timestamp across ALL 4 RTC year encodings (full/tm1900/short2000/broken0)
-    # AND verify <=5s coral warning + 30s rollover + UTC offset!
-    ts_2026_ok   = 1_796_742_010  # rem = 20s (not warn)
-    ts_2026_warn = 1_796_742_026  # rem = 4s  (warn = coral-red!)
-    ts_2026_roll = 1_796_742_030  # rolled to next window!
+    # Verify real 2026 timestamp across ALL 4 RTC year encodings + <=5s warn + 30s rollover!
+    ts_2026_ok   = base_ts         # rem = 20s
+    ts_2026_warn = base_ts + 16    # rem = 4s
+    ts_2026_roll = base_ts + 20    # rem = 30s (rolled!)
     sec0, algo0, per0 = baked_accounts[0]
     algo_nm = "sha256" if algo0 == 1 else "sha1"
     exp_ok = f"{py_totp(sec0, ts_2026_ok, per0, algo_nm):06d}"
@@ -435,50 +680,68 @@ def simulate_totp_bin(bin_data: bytes, label: str, check_rfc: bool = False):
     got_r, warn_r, _, rem_r, _ = read_displayed_code()
     assert got_r == exp_next and not warn_r and rem_r == "30", f"Rollover fail: {got_r} rem={rem_r}"
 
-    # 4. Long-press on PROX > opens "dial" via AMS_SwitchRunApp("dial", 5) WITHOUT switching account!
-    tap_button_at(90, 254, long_press=True)
+    # Verify account switching in PIN mode too (Account 1 SHA-256!)
+    if len(baked_accounts) >= 2:
+        tap_button_at(90, 266)
+        sec1, algo1, per1 = baked_accounts[1]
+        exp1 = f"{py_totp(sec1, ts_2026_roll, per1, 'sha256' if algo1 == 1 else 'sha1'):06d}"
+        got1, _, _, _, acc_i1 = read_displayed_code()
+        assert acc_i1 == 1 and got1 == exp1, f"Account 1 fail: acc={acc_i1} got={got1} exp={exp1}"
+        tap_button_at(10, 266)
+
+    # Long-press on [ > ] opens "dial" WITHOUT switching account!
+    tap_button_at(90, 266, long_press=True)
     assert state["switched_apps"] == [("dial", 5)], f"Expected [('dial', 5)], got {state['switched_apps']}"
     _, _, _, _, acc_after_lp = read_displayed_code()
     assert acc_after_lp == 0, "Long press must NOT trigger button click!"
 
-    # 5. Clean teardown: 0 heap leaks, 0 timer leaks, 0 unaligned accesses
+    # Clean teardown: 0 heap leaks, 0 timer leaks, 0 unaligned accesses, RAM wiped!
     call(on_stop, app_struct)
     assert len(state["live_timers"]) == 0
     call(on_destroy, app_struct)
     assert len(state["live_allocs"]) == 0
-    assert call(dl_cleanup) == 0
+    if pin_protected:
+        assert_secrets_wiped_in_ram()
+    ret, _ = call(dl_cleanup)
+    assert ret == 0
     assert len(unaligned) == 0, f"UNALIGNED ACCESSES DETECTED: {unaligned[:5]}"
-    print(f"  PASS! RFC 6238 SHA-1/256, 2026 UTC offset ({utc_off}s), 4 year modes, <=5s warn, rollover, long-press, 0 unaligned & 0 leaks verified!")
+    print(f"  PASS! Layout B CRT, UTC offset ({utc_off}s), 4 year modes, <=5s warn, rollover, long-press, 0 unaligned & 0 leaks verified!")
 
 
 def main():
     if len(sys.argv) > 1:
         p = pathlib.Path(sys.argv[1])
-        simulate_totp_bin(p.read_bytes(), f"KOTLIN-BUILT ({p.name})", check_rfc=False)
+        pin_arg = sys.argv[2] if len(sys.argv) > 2 else None
+        accts = None
+        if pin_arg:
+            accts = [
+                (b"12345678901234567890", 0, 30),
+                (b"12345678901234567890123456789012", 1, 30),
+            ]
+        simulate_totp_bin(p.read_bytes(), f"KOTLIN-BUILT ({p.name})", check_rfc=False, expected_pin=pin_arg, expected_accounts=accts)
         return
 
     app_so = (REPO / "app" / "src" / "main" / "assets" / "band9_totp_app.so").read_bytes()
-    # Test 1: UTC+0 with official RFC 6238 SHA-1 + SHA-256 vectors
-    a0, r0 = patch_totp_app_so(
-        app_so,
-        accounts=[
-            (b"12345678901234567890", 0, 30),
-            (b"12345678901234567890123456789012", 1, 30),
-        ],
-        utc_offset_sec=0,
-        fallback_year=2026,
-    )
-    simulate_totp_bin(ve.build_n69_container(a0, r0, 78), "RFC 6238 SHA-1 + SHA-256 (UTC+0)", check_rfc=True)
+    rfc_accts = [
+        (b"12345678901234567890", 0, 30),
+        (b"12345678901234567890123456789012", 1, 30),
+    ]
 
-    # Test 2: Real-world Brasilia UTC-3 (-10800s) and Tokyo UTC+9 (+32400s)
-    for tz_label, tz_off in [("Sao Paulo UTC-3", -10800), ("Tokyo UTC+9", +32400)]:
-        a1, r1 = patch_totp_app_so(
-            app_so,
-            accounts=[(b"Hello!DeadBeef2FAKey", 0, 30), (b"SecondAccountSecretKey12345", 1, 30)],
-            utc_offset_sec=tz_off,
-            fallback_year=2026,
-        )
-        simulate_totp_bin(ve.build_n69_container(a1, r1, 78), tz_label, check_rfc=False)
+    # 1. Unencrypted RFC 6238 SHA-1 + SHA-256 (UTC+0)
+    a0, r0 = patch_totp_app_so(app_so, accounts=rfc_accts, utc_offset_sec=0)
+    simulate_totp_bin(ve.build_n69_container(a0, r0, 78), "Unencrypted RFC 6238 SHA-1 + SHA-256 (UTC+0)", check_rfc=True)
+
+    # 2. PIN-Encrypted 6-digit PIN + 60s auto-lock (Brasilia UTC-3)
+    a1, r1 = patch_totp_app_so(app_so, accounts=rfc_accts, utc_offset_sec=-10800, pin="482917", auto_lock_sec=60, kdf_iterations=2048)
+    simulate_totp_bin(ve.build_n69_container(a1, r1, 78), "PIN-Encrypted 6-digit + 60s Auto-Lock (UTC-3)", expected_pin="482917", expected_accounts=rfc_accts)
+
+    # 3. PIN-Encrypted 8-digit PIN + 0s lock-on-screen-sleep (Tokyo UTC+9)
+    a2, r2 = patch_totp_app_so(app_so, accounts=rfc_accts, utc_offset_sec=+32400, pin="90415827", auto_lock_sec=0, kdf_iterations=2048)
+    simulate_totp_bin(ve.build_n69_container(a2, r2, 78), "PIN-Encrypted 8-digit + Lock-on-Sleep 0s (UTC+9)", expected_pin="90415827", expected_accounts=rfc_accts)
+
+    # 4. PIN-Encrypted 4-digit PIN + 120s auto-lock
+    a3, r3 = patch_totp_app_so(app_so, accounts=rfc_accts, utc_offset_sec=-10800, pin="1234", auto_lock_sec=120, kdf_iterations=2048)
+    simulate_totp_bin(ve.build_n69_container(a3, r3, 78), "PIN-Encrypted 4-digit + 120s Auto-Lock (UTC-3)", expected_pin="1234", expected_accounts=rfc_accts)
 
 
 if __name__ == "__main__":
