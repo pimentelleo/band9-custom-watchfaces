@@ -25,7 +25,7 @@ object TotpAppBuilder {
 
     const val ASSET_NAME = "band9_totp_app.so"
     const val DEFAULT_FACE_ID = 78
-    const val SPRITE_COUNT = 72
+    const val SPRITE_COUNT = 74
 
     private const val MAGIC_WFT9 = 0x39544657 // "WFT9"
     private const val WFT9_VERSION = 2
@@ -60,14 +60,16 @@ object TotpAppBuilder {
         add(Spec("tp_btn_next", 72, 40, 16))
         for (b in 0..2) add(Spec("tp_batt_$b", 24, 14, 16))
         add(Spec("tp_pin_bg", 172, 320, 32))
-        for (d in 0..9) add(Spec("tp_key_$d", 54, 55, 16))
-        add(Spec("tp_key_del", 54, 55, 16))
-        add(Spec("tp_key_ok", 54, 55, 16))
+        for (d in 0..9) add(Spec("tp_key_$d", 54, 69, 16))
+        add(Spec("tp_key_del", 54, 69, 16))
+        add(Spec("tp_key_ok", 54, 69, 16))
         add(Spec("tp_pin_msg_prompt", 156, 16, 16))
         add(Spec("tp_pin_msg_err", 156, 16, 16))
         add(Spec("tp_pin_msg_wait", 156, 16, 16))
         add(Spec("tp_btn_lock", 36, 19, 16))
         for (d in 0..9) add(Spec("tp_pdig_$d", 14, 22, 16))
+        add(Spec("tp_cover_bg", 172, 320, 32))
+        add(Spec("tp_btn_unlock", 152, 64, 16))
     }
 
     data class PackedAccount(
@@ -338,6 +340,8 @@ object TotpAppBuilder {
             map["tp_pin_msg_err"] = renderPinMsgBanner("ERR: PIN INVALIDO", COL_WARN_INK)
             map["tp_pin_msg_wait"] = renderPinMsgBanner("AGUARDE:", COL_WARN_INK, alignLeft = true)
             map["tp_btn_lock"] = renderLockHeaderButton()
+            map["tp_cover_bg"] = renderLockCoverBackground()
+            map["tp_btn_unlock"] = renderUnlockCoverButton()
             map["tp_preview"] = renderLockedCarouselPreview()
         } else {
             map["tp_preview"] = renderUnlockedCarouselPreview(bg, map, accounts[0], nowMs)
@@ -416,19 +420,91 @@ object TotpAppBuilder {
         return bmp
     }
 
+    /** Full-screen keypad background: slim 29px top PIN strip + 291px dark CRT canvas for 54x69 keys. */
     private fun renderPinBackground(): Bitmap {
+        val bmp = Bitmap.createBitmap(172, 320, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(COL_BG)
+        val p = Paint().apply { isAntiAlias = false; style = Paint.Style.FILL }
+
+        // Subtle CRT scanlines
+        p.color = COL_SCANLINE
+        var y = 2
+        while (y < bmp.height) {
+            c.drawRect(0f, y.toFloat(), bmp.width.toFloat(), (y + 2).toFloat(), p)
+            y += 4
+        }
+
+        // Top PIN/status strip (y=0..28)
+        p.color = 0xFF041008.toInt()
+        c.drawRect(0f, 0f, 172f, 28f, p)
+        p.color = COL_BORDER_HI
+        c.drawRect(0f, 28f, 172f, 29f, p)
+        return bmp
+    }
+
+    /** Clean VAULT LOCKED idle cover shown until the user taps [ DESBLOQUEAR ] (zero accidental key presses). */
+    private fun renderLockCoverBackground(): Bitmap {
         val bmp = Bitmap.createBitmap(172, 320, Bitmap.Config.ARGB_8888)
         drawCrtBaseWithHeader(bmp, showLockedLabel = true)
         val c = Canvas(bmp)
         val p = Paint().apply { isAntiAlias = false; style = Paint.Style.FILL }
 
-        // Compact full-width PIN input box (x=4..168, y=27..61) leaving 233px for giant 54x55 keys!
+        // Centered terminal vault frame (x=10..162, y=42..220)
         p.color = COL_PANEL
-        c.drawRoundRect(RectF(4f, 27f, 168f, 61f), 5f, 5f, p)
+        c.drawRoundRect(RectF(10f, 42f, 162f, 220f), 8f, 8f, p)
         p.style = Paint.Style.STROKE
         p.strokeWidth = 1.5f
         p.color = COL_BORDER_HI
-        c.drawRoundRect(RectF(4.75f, 27.75f, 167.25f, 60.25f), 5f, 5f, p)
+        c.drawRoundRect(RectF(10.75f, 42.75f, 161.25f, 219.25f), 8f, 8f, p)
+
+        // Glowing geometric padlock
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = 4f
+        p.color = COL_INK
+        c.drawArc(RectF(68f, 64f, 104f, 102f), 180f, 180f, false, p)
+        c.drawLine(68f, 82f, 68f, 94f, p)
+        c.drawLine(104f, 82f, 104f, 94f, p)
+        p.style = Paint.Style.FILL
+        p.color = 0xFF0A2414.toInt()
+        c.drawRoundRect(RectF(56f, 94f, 116f, 134f), 5f, 5f, p)
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = 3f
+        p.color = COL_INK
+        c.drawRoundRect(RectF(56f, 94f, 116f, 134f), 5f, 5f, p)
+        p.style = Paint.Style.FILL
+        c.drawCircle(86f, 113f, 5f, p)
+
+        val t1 = "VAULT LOCKED"
+        drawPixelText(bmp, t1, (172 - textWidth(t1, 1)) / 2, 152, COL_INK, scale = 1)
+        val t2 = "PBKDF2 - 2FA"
+        drawPixelText(bmp, t2, (172 - textWidth(t2, 1)) / 2, 174, COL_DIM, scale = 1)
+        val t3 = "*** ***"
+        drawPixelText(bmp, t3, (172 - textWidth(t3, 1)) / 2, 194, COL_CORE, scale = 1)
+        return bmp
+    }
+
+    /** Big 152x64 [ DESBLOQUEAR ] CTA button on the VAULT LOCKED cover. */
+    private fun renderUnlockCoverButton(): Bitmap {
+        val bmp = Bitmap.createBitmap(152, 64, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val p = Paint().apply { isAntiAlias = true; style = Paint.Style.FILL; color = 0xFF0E341D.toInt() }
+        c.drawRoundRect(RectF(0f, 0f, 152f, 64f), 10f, 10f, p)
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = 2f
+        p.color = COL_INK
+        c.drawRoundRect(RectF(1f, 1f, 151f, 63f), 9f, 9f, p)
+
+        val tp = Paint().apply {
+            isAntiAlias = true
+            color = COL_CORE
+            textSize = 15f
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            textAlign = Paint.Align.CENTER
+        }
+        val fm = tp.fontMetrics
+        val baseline = 32f - (fm.ascent + fm.descent) / 2f
+        c.drawText("DESBLOQUEAR", 76f, baseline, tp)
         return bmp
     }
 
@@ -487,9 +563,9 @@ object TotpAppBuilder {
         return bmp
     }
 
-    /** Large 54x55 edge-to-edge keypad key (keyStyle: 0=digit, 1=DEL, 2=OK). */
+    /** Full-screen 54x69 keypad key (keyStyle: 0=digit, 1=DEL, 2=OK). */
     private fun renderPinKey(label: String, keyStyle: Int): Bitmap {
-        val bmp = Bitmap.createBitmap(54, 55, Bitmap.Config.ARGB_8888)
+        val bmp = Bitmap.createBitmap(54, 69, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val fillCol = when (keyStyle) {
             2 -> 0xFF0E341D.toInt()
@@ -507,30 +583,30 @@ object TotpAppBuilder {
             else -> COL_CORE
         }
         val p = Paint().apply { isAntiAlias = true; style = Paint.Style.FILL; color = fillCol }
-        c.drawRoundRect(RectF(0f, 0f, 54f, 55f), 8f, 8f, p)
+        c.drawRoundRect(RectF(0f, 0f, 54f, 69f), 9f, 9f, p)
         p.style = Paint.Style.STROKE
         p.strokeWidth = if (keyStyle == 2) 2f else 1.5f
         p.color = strokeCol
-        c.drawRoundRect(RectF(1f, 1f, 53f, 54f), 7f, 7f, p)
+        c.drawRoundRect(RectF(1f, 1f, 53f, 68f), 8f, 8f, p)
 
         val tp = Paint().apply {
             isAntiAlias = true
             color = textCol
-            textSize = if (keyStyle == 0) 29f else 16f
+            textSize = if (keyStyle == 0) 34f else 17f
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             textAlign = Paint.Align.CENTER
         }
         val fm = tp.fontMetrics
-        val baseline = 27.5f - (fm.ascent + fm.descent) / 2f
+        val baseline = 34.5f - (fm.ascent + fm.descent) / 2f
         c.drawText(label, 27f, baseline, tp)
         return bmp
     }
 
-    /** Crisp 14x22 bright white-green digit shown briefly in the PIN box right after tapping a key. */
+    /** Crisp 14x22 bright white-green digit shown briefly in the top strip right after tapping a key. */
     private fun renderPinEchoDigit(d: Int): Bitmap {
         val bmp = Bitmap.createBitmap(14, 22, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
-        c.drawColor(COL_PANEL)
+        c.drawColor(0xFF041008.toInt())
         val tp = Paint().apply {
             isAntiAlias = true
             color = COL_CORE
@@ -547,7 +623,7 @@ object TotpAppBuilder {
     private fun renderPinMsgBanner(text: String, color: Int, alignLeft: Boolean = false): Bitmap {
         val bmp = Bitmap.createBitmap(156, 16, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
-        c.drawColor(COL_BG)
+        c.drawColor(0xFF041008.toInt())
         val tw = textWidth(text, 1)
         val x = if (alignLeft) 4 else ((156 - tw) / 2).coerceAtLeast(2)
         drawPixelText(bmp, text, x, 4, color, scale = 1)

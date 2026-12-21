@@ -43,26 +43,29 @@ SPRITE_SPECS = [
     ("tp_btn_next", 72, 40),
     *[(f"tp_batt_{b}", 24, 14) for b in range(3)],
     ("tp_pin_bg", 172, 320),
-    *[(f"tp_key_{d}", 54, 55) for d in range(10)],
-    ("tp_key_del", 54, 55),
-    ("tp_key_ok", 54, 55),
+    *[(f"tp_key_{d}", 54, 69) for d in range(10)],
+    ("tp_key_del", 54, 69),
+    ("tp_key_ok", 54, 69),
     ("tp_pin_msg_prompt", 156, 16),
     ("tp_pin_msg_err", 156, 16),
     ("tp_pin_msg_wait", 156, 16),
     ("tp_btn_lock", 36, 19),
     *[(f"tp_pdig_{d}", 14, 22) for d in range(10)],
+    ("tp_cover_bg", 172, 320),
+    ("tp_btn_unlock", 152, 64),
 ]
-assert len(SPRITE_SPECS) == 72
+assert len(SPRITE_SPECS) == 74
 
 MAGIC_WFT9 = 0x39544657
 MAGIC_IDT9 = 0x39544449
 
 KEY_COORDS = {
-    "1": (3, 84),  "2": (59, 84),  "3": (115, 84),
-    "4": (3, 142), "5": (59, 142), "6": (115, 142),
-    "7": (3, 200), "8": (59, 200), "9": (115, 200),
-    "DEL": (3, 258), "0": (59, 258), "OK": (115, 258),
+    "1": (2, 31),  "2": (59, 31),  "3": (116, 31),
+    "4": (2, 103), "5": (59, 103), "6": (116, 103),
+    "7": (2, 175), "8": (59, 175), "9": (116, 175),
+    "DEL": (2, 247), "0": (59, 247), "OK": (116, 247),
 }
+UNLOCK_CTA_COORD = (10, 236)
 
 
 def py_totp(secret: bytes, unix_utc: int, period: int = 30, algo: str = "sha1") -> int:
@@ -390,17 +393,21 @@ def simulate_totp_bin(
         for tid, (cb, _) in list(state["live_timers"].items()):
             call(cb, tid)
 
-    def is_locked_ui_visible() -> bool:
-        pin_bg_vis = False
-        totp_bg_vis = False
+    def active_screen_mode() -> str:
+        cover_vis = False
+        pin_vis = False
+        totp_vis = False
         for oid, o in state["objs"].items():
             idx = dsc_addr_to_idx.get(o["src"], -1)
+            if idx == 72 and is_obj_effectively_visible(oid):
+                cover_vis = True
             if idx == 45 and is_obj_effectively_visible(oid):
-                pin_bg_vis = True
+                pin_vis = True
             if idx == 0 and is_obj_effectively_visible(oid):
-                totp_bg_vis = True
-        assert pin_bg_vis != totp_bg_vis, f"Invalid layer visibility: pin={pin_bg_vis}, totp={totp_bg_vis}"
-        return pin_bg_vis
+                totp_vis = True
+        active = [nm for nm, v in (("cover", cover_vis), ("keypad", pin_vis), ("totp", totp_vis)) if v]
+        assert len(active) == 1, f"Expected exactly 1 active layer, got {active}"
+        return active[0]
 
     def read_pin_ui() -> tuple[int, str, int, str]:
         dots = 0
@@ -412,15 +419,15 @@ def simulate_totp_bin(
                 continue
             x, y = o["pos"]
             idx = dsc_addr_to_idx.get(o["src"], -1)
-            if y == 38 and o["src"] == 0:
+            if y == 8 and o["src"] == 0:
                 dots += 1
-            elif y == 33 and 62 <= idx <= 71:
+            elif y == 3 and 62 <= idx <= 71:
                 echo_dig = str(idx - 62)
-            elif y == 64 and x == 8 and idx in (58, 59, 60):
+            elif y == 6 and x == 8 and idx in (58, 59, 60):
                 msg_idx = idx
-            elif y == 65 and x == 134 and 22 <= idx <= 31:
+            elif y == 7 and x == 134 and 22 <= idx <= 31:
                 cd[0] = str(idx - 22)
-            elif y == 65 and x == 145 and 22 <= idx <= 31:
+            elif y == 7 and x == 145 and 22 <= idx <= 31:
                 cd[1] = str(idx - 22)
         return dots, echo_dig, msg_idx, "".join(cd)
 
@@ -483,6 +490,9 @@ def simulate_totp_bin(
 
     def enter_pin_and_ok(pin_str: str, now_utc: int) -> int:
         state["rtc"] = make_rtc_from_utc(now_utc, utc_off, "full")
+        if active_screen_mode() == "cover":
+            tap_button_at(*UNLOCK_CTA_COORD)
+            assert active_screen_mode() == "keypad"
         for ch in pin_str:
             tap_button_at(*KEY_COORDS[ch])
         return tap_button_at(*KEY_COORDS["OK"], max_insns=25_000_000)
@@ -518,12 +528,23 @@ def simulate_totp_bin(
     call(on_start, app_struct)
 
     if pin_protected:
-        # 1. Locked on boot: ZERO timers (0% battery drain) and ZERO secrets in RAM!
-        assert is_locked_ui_visible(), "PIN-protected vault must start LOCKED!"
+        # 1. Locked on boot: starts on clean VAULT LOCKED cover, ZERO timers, ZERO secrets in RAM!
+        assert active_screen_mode() == "cover", "PIN-protected vault must start on VAULT LOCKED cover!"
         assert len(state["live_timers"]) == 0, f"Locked vault must have 0 timers, got {state['live_timers']}"
         assert_secrets_wiped_in_ram()
+
+        # Tap [ DESBLOQUEAR ] -> opens full-screen 3x4 keypad (still 0 timers!)
+        tap_button_at(*UNLOCK_CTA_COORD)
+        assert active_screen_mode() == "keypad"
+        assert len(state["live_timers"]) == 0
         dots, echo, msg, cd = read_pin_ui()
         assert dots == 0 and echo == "" and msg == 58 and cd == ""
+
+        # Tap DEL when empty -> returns cleanly to VAULT LOCKED cover!
+        tap_button_at(*KEY_COORDS["DEL"])
+        assert active_screen_mode() == "cover"
+        tap_button_at(*UNLOCK_CTA_COORD)
+        assert active_screen_mode() == "keypad"
 
         # 2. Test last-digit echo ("1" -> "2", auto-masks after 1s -> 0 timers!), DEL & short PIN
         tap_button_at(*KEY_COORDS["1"])
@@ -542,7 +563,7 @@ def simulate_totp_bin(
         dots, echo, _, _ = read_pin_ui()
         assert dots == 1 and echo == ""
         tap_button_at(*KEY_COORDS["OK"])
-        assert is_locked_ui_visible()
+        assert active_screen_mode() == "keypad"
         _, _, msg, _ = read_pin_ui()
         assert msg == 59  # ERR
         tap_button_at(*KEY_COORDS["DEL"])
@@ -550,7 +571,7 @@ def simulate_totp_bin(
         # 3. Test wrong PIN -> rejected + 2s cooldown timer -> timer deleted after 2s!
         wrong = "0000" if expected_pin != "0000" else "9999"
         insns_wrong = enter_pin_and_ok(wrong, base_ts)
-        assert is_locked_ui_visible(), "Wrong PIN must NOT unlock vault!"
+        assert active_screen_mode() == "keypad", "Wrong PIN must stay locked on keypad!"
         assert_secrets_wiped_in_ram()
         dots, echo, msg, cd = read_pin_ui()
         assert dots == 0 and echo == "" and msg == 60 and cd == "02", f"Expected 2s cooldown, got msg={msg} cd={cd}"
@@ -575,23 +596,23 @@ def simulate_totp_bin(
         # 5. Correct PIN -> unlocks, decrypts in RAM, starts 1s TOTP timer!
         unlock_ts = base_ts + 6
         insns_ok = enter_pin_and_ok(expected_pin, unlock_ts)
-        assert not is_locked_ui_visible(), "Correct PIN must unlock vault!"
+        assert active_screen_mode() == "totp", "Correct PIN must unlock vault!"
         assert len(state["live_timers"]) == 1, "Unlocked vault must start 1s TOTP timer"
         print(f"  [OK] PBKDF2-HMAC-SHA256 ({kdf_iters} iters) unlock in {insns_ok:,} ARM insns (~{insns_ok/96_000:.1f}ms @ 96MHz); wrong PIN rejected ({insns_wrong:,} insns) + 2s->4s cooldown!")
 
         # 6. Verify auto-lock behavior!
         if auto_lock_sec == 0:
-            # Screen sleep immediately locks & wipes RAM
+            # Screen sleep immediately locks & wipes RAM -> wakes on VAULT LOCKED cover!
             call(on_stop, app_struct)
             assert len(state["live_timers"]) == 0
             assert_secrets_wiped_in_ram()
             state["rtc"] = make_rtc_from_utc(unlock_ts + 1, utc_off, "full")
             call(on_start, app_struct)
-            assert is_locked_ui_visible(), "auto_lock_sec=0 must lock immediately on screen sleep!"
+            assert active_screen_mode() == "cover", "auto_lock_sec=0 must lock back to cover on screen sleep!"
             assert len(state["live_timers"]) == 0
             # Re-unlock for TOTP checks below
             enter_pin_and_ok(expected_pin, unlock_ts + 2)
-            assert not is_locked_ui_visible()
+            assert active_screen_mode() == "totp"
             print("  [OK] auto_lock_sec=0 immediately locked & wiped RAM on screen off!")
         else:
             # Sleep & wake BEFORE deadline -> stays unlocked, 0 timers during sleep!
@@ -599,32 +620,32 @@ def simulate_totp_bin(
             assert len(state["live_timers"]) == 0
             state["rtc"] = make_rtc_from_utc(unlock_ts + auto_lock_sec // 2, utc_off, "full")
             call(on_start, app_struct)
-            assert not is_locked_ui_visible(), "Must remain unlocked before auto_lock_sec deadline!"
+            assert active_screen_mode() == "totp", "Must remain unlocked before auto_lock_sec deadline!"
             assert len(state["live_timers"]) == 1
 
-            # Sleep & wake AT/AFTER deadline -> auto-locks & wipes RAM before rendering TOTP!
+            # Sleep & wake AT/AFTER deadline -> auto-locks back to cover & wipes RAM!
             call(on_stop, app_struct)
             state["rtc"] = make_rtc_from_utc(unlock_ts + auto_lock_sec, utc_off, "full")
             call(on_start, app_struct)
-            assert is_locked_ui_visible(), "Must auto-lock on wake after auto_lock_sec!"
+            assert active_screen_mode() == "cover", "Must auto-lock back to cover on wake after auto_lock_sec!"
             assert len(state["live_timers"]) == 0
             assert_secrets_wiped_in_ram()
 
             # Re-unlock and test manual [LCK] header button (x=58, y=3)
             unlock_ts2 = unlock_ts + auto_lock_sec + 1
             enter_pin_and_ok(expected_pin, unlock_ts2)
-            assert not is_locked_ui_visible()
+            assert active_screen_mode() == "totp"
             tap_button_at(58, 3)
-            assert is_locked_ui_visible(), "Manual [LCK] tap must lock immediately!"
+            assert active_screen_mode() == "cover", "Manual [LCK] tap must lock back to cover immediately!"
             assert len(state["live_timers"]) == 0
             assert_secrets_wiped_in_ram()
 
             # Re-unlock for RFC / 2026 TOTP verification below
             enter_pin_and_ok(expected_pin, base_ts)
-            assert not is_locked_ui_visible()
+            assert active_screen_mode() == "totp"
             print(f"  [OK] auto_lock_sec={auto_lock_sec}s persisted across brief sleep, auto-locked & wiped RAM on expiry, and manual [LCK] verified!")
     else:
-        assert not is_locked_ui_visible()
+        assert active_screen_mode() == "totp"
         # Re-create while timer is live must NOT leak timer
         call(on_create, app_struct)
         assert len(state["live_timers"]) == 0

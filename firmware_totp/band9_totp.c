@@ -125,7 +125,7 @@ extern void          *memset(void *dst, int val, uint32_t n);
 extern int            strcmp(const char *a, const char *b);
 
 /* ============================================================================
- * 72 Resource Sprites (resolved from companion resource.so)
+ * 74 Resource Sprites (resolved from companion resource.so)
  * ============================================================================ */
 
 extern const uint8_t tp_bg_map[];
@@ -152,6 +152,8 @@ extern const uint8_t tp_pin_msg_wait_map[];
 extern const uint8_t tp_btn_lock_map[];
 extern const uint8_t tp_pdig_0_map[], tp_pdig_1_map[], tp_pdig_2_map[], tp_pdig_3_map[], tp_pdig_4_map[];
 extern const uint8_t tp_pdig_5_map[], tp_pdig_6_map[], tp_pdig_7_map[], tp_pdig_8_map[], tp_pdig_9_map[];
+extern const uint8_t tp_cover_bg_map[];
+extern const uint8_t tp_btn_unlock_map[];
 
 enum {
     IMG_BG             = 0,
@@ -165,23 +167,25 @@ enum {
     IMG_BATT_0         = 42,  /* low (24x14) */
     IMG_BATT_1         = 43,  /* mid (24x14) */
     IMG_BATT_2         = 44,  /* hi  (24x14) */
-    IMG_PIN_BG         = 45,  /* 172x320 CRT PIN lock background */
-    IMG_KEY_0          = 46,  /* 46..55 (54x55) large keypad digits 0..9 */
-    IMG_KEY_DEL        = 56,  /* 54x55 DEL */
-    IMG_KEY_OK         = 57,  /* 54x55 OK */
+    IMG_PIN_BG         = 45,  /* 172x320 full-screen keypad background */
+    IMG_KEY_0          = 46,  /* 46..55 (54x69) full-screen keypad digits 0..9 */
+    IMG_KEY_DEL        = 56,  /* 54x69 DEL */
+    IMG_KEY_OK         = 57,  /* 54x69 OK */
     IMG_PIN_MSG_PROMPT = 58,  /* 156x16 DIGITE PIN (4-8) */
     IMG_PIN_MSG_ERR    = 59,  /* 156x16 ERR: PIN INVALIDO */
     IMG_PIN_MSG_WAIT   = 60,  /* 156x16 AGUARDE: */
     IMG_BTN_LOCK       = 61,  /* 36x19 [LCK] manual lock button */
     IMG_PDIG_0         = 62,  /* 62..71 (14x22) crisp last-typed PIN digit echo */
-    IMG_COUNT          = 72
+    IMG_COVER_BG       = 72,  /* 172x320 VAULT LOCKED idle cover background */
+    IMG_BTN_UNLOCK     = 73,  /* 152x64 [ DESBLOQUEAR ] CTA button */
+    IMG_COUNT          = 74
 };
 
 #define LV_IMG_HDR(w, h)  (25U | ((uint32_t)(w) << 10) | ((uint32_t)(h) << 21))
 
 typedef struct {
     uint32_t     magic;       /* "IDT9" = 0x39544449 */
-    uint32_t     count;       /* 72 */
+    uint32_t     count;       /* 74 */
     lv_img_dsc_t dsc[IMG_COUNT];
 } tp_img_table_t;
 
@@ -236,18 +240,18 @@ const tp_img_table_t g_imgs = {
         { LV_IMG_HDR(24,   14), 0U, tp_batt_1_map },
         { LV_IMG_HDR(24,   14), 0U, tp_batt_2_map },
         { LV_IMG_HDR(172, 320), 0U, tp_pin_bg_map },
-        { LV_IMG_HDR(54,   55), 0U, tp_key_0_map },
-        { LV_IMG_HDR(54,   55), 0U, tp_key_1_map },
-        { LV_IMG_HDR(54,   55), 0U, tp_key_2_map },
-        { LV_IMG_HDR(54,   55), 0U, tp_key_3_map },
-        { LV_IMG_HDR(54,   55), 0U, tp_key_4_map },
-        { LV_IMG_HDR(54,   55), 0U, tp_key_5_map },
-        { LV_IMG_HDR(54,   55), 0U, tp_key_6_map },
-        { LV_IMG_HDR(54,   55), 0U, tp_key_7_map },
-        { LV_IMG_HDR(54,   55), 0U, tp_key_8_map },
-        { LV_IMG_HDR(54,   55), 0U, tp_key_9_map },
-        { LV_IMG_HDR(54,   55), 0U, tp_key_del_map },
-        { LV_IMG_HDR(54,   55), 0U, tp_key_ok_map },
+        { LV_IMG_HDR(54,   69), 0U, tp_key_0_map },
+        { LV_IMG_HDR(54,   69), 0U, tp_key_1_map },
+        { LV_IMG_HDR(54,   69), 0U, tp_key_2_map },
+        { LV_IMG_HDR(54,   69), 0U, tp_key_3_map },
+        { LV_IMG_HDR(54,   69), 0U, tp_key_4_map },
+        { LV_IMG_HDR(54,   69), 0U, tp_key_5_map },
+        { LV_IMG_HDR(54,   69), 0U, tp_key_6_map },
+        { LV_IMG_HDR(54,   69), 0U, tp_key_7_map },
+        { LV_IMG_HDR(54,   69), 0U, tp_key_8_map },
+        { LV_IMG_HDR(54,   69), 0U, tp_key_9_map },
+        { LV_IMG_HDR(54,   69), 0U, tp_key_del_map },
+        { LV_IMG_HDR(54,   69), 0U, tp_key_ok_map },
         { LV_IMG_HDR(156,  16), 0U, tp_pin_msg_prompt_map },
         { LV_IMG_HDR(156,  16), 0U, tp_pin_msg_err_map },
         { LV_IMG_HDR(156,  16), 0U, tp_pin_msg_wait_map },
@@ -262,6 +266,8 @@ const tp_img_table_t g_imgs = {
         { LV_IMG_HDR(14,   22), 0U, tp_pdig_7_map },
         { LV_IMG_HDR(14,   22), 0U, tp_pdig_8_map },
         { LV_IMG_HDR(14,   22), 0U, tp_pdig_9_map },
+        { LV_IMG_HDR(172, 320), 0U, tp_cover_bg_map },
+        { LV_IMG_HDR(152,  64), 0U, tp_btn_unlock_map },
     }
 };
 
@@ -374,9 +380,10 @@ typedef struct {
 typedef struct {
     void *root_cont;
     void *totp_layer;
-    void *pin_layer;
+    void *cover_layer;         /* VAULT LOCKED idle cover + [ DESBLOQUEAR ] CTA */
+    void *pin_layer;           /* Full-screen 3x4 keypad (54x69 keys) */
 
-    /* Shared header widgets (sit on root_cont above both layers) */
+    /* Shared header widgets (visible on cover_layer & totp_layer; hidden during full-screen keypad) */
     void *clk_img[4];
     void *batt_img[3];
     void *batt_icon;
@@ -393,10 +400,15 @@ typedef struct {
     void *btn_prev;
     void *btn_next;
 
-    /* PIN locked layer widgets */
+    /* VAULT LOCKED cover layer widgets */
+    void *cover_bg;
+    void *btn_unlock;
+
+    /* Full-screen PIN keypad layer widgets */
     void *pin_bg;
+    void *pin_slots_off[TOTP_PIN_MAX_LEN];
     void *pin_dots[TOTP_PIN_MAX_LEN];
-    void *pin_echo_img;        /* 14x22 crisp last-typed digit preview inside PIN box */
+    void *pin_echo_img;        /* 14x22 crisp last-typed digit preview in top strip */
     void *pin_msg_img;
     void *cd_img[2];
     void *key_flash;           /* translucent bright phosphor highlight on pressed key */
@@ -406,6 +418,7 @@ typedef struct {
     int32_t  last_clk_min;
     int32_t  last_clk_hour;
     int32_t  last_batt;
+    uint32_t header_vis;
     int32_t  last_acc;
     uint32_t last_counter;
     uint32_t have_counter;
@@ -425,6 +438,7 @@ static rtc_time_t          g_rtc;
 static tp_crypto_scratch_t g_crypto;
 static totp_account_t      g_dec_accounts[TOTP_MAX_ACCOUNTS]; /* decrypted ONLY in RAM while unlocked */
 static uint32_t            g_unlocked = 0U;
+static uint32_t            g_keypad_open = 0U;
 static uint32_t            g_unlock_start_utc = 0U;
 static uint32_t            g_unlock_deadline_utc = 0U;
 static uint32_t            g_selected_acc = 0U;
@@ -913,6 +927,7 @@ static void ensure_timer_running(void) {
 
 static void lock_and_wipe_vault(void) {
     g_unlocked = 0U;
+    g_keypad_open = 0U;
     g_unlock_start_utc = 0U;
     g_unlock_deadline_utc = 0U;
     g_pin_len = 0U;
@@ -952,7 +967,7 @@ static void init_styles(void) {
     init_rect_style_opa(&g_style_crt_red,   RGB565_CRT_RED,   255U, 1);
     init_rect_style_opa(&g_style_pin_off,   RGB565_PIN_OFF,   255U, 1);
     init_rect_style_opa(&g_style_pin_on,    RGB565_CRT_GREEN, 255U, 2);
-    init_rect_style_opa(&g_style_key_flash, RGB565_CRT_GREEN, 128U, 6);
+    init_rect_style_opa(&g_style_key_flash, RGB565_CRT_GREEN, 150U, 8);
     g_styles_ready = 1U;
 }
 
@@ -997,6 +1012,7 @@ static void init_dirty_cache(tp_ctx_t *ctx) {
     ctx->last_clk_min  = -1;
     ctx->last_clk_hour = -1;
     ctx->last_batt     = -1;
+    ctx->header_vis    = 1U;
     ctx->last_acc      = -1;
     ctx->have_counter  = 0U;
     ctx->last_warn     = -1;
@@ -1032,14 +1048,40 @@ static void update_battery_ui(uint32_t pct) {
     uint32_t b10  = (pct / 10U) % 10U;
     uint32_t b1   = pct % 10U;
 
-    set_visible(ctx->batt_img[0], b100 != 0U);
+    uint32_t hv = ctx->header_vis;
+    set_visible(ctx->batt_img[0], (hv && b100 != 0U) ? 1U : 0U);
     if (b100 != 0U) safe_img_set_src(ctx->batt_img[0], &imgs->dsc[IMG_SM_0 + b100]);
-    set_visible(ctx->batt_img[1], pct >= 10U);
+    set_visible(ctx->batt_img[1], (hv && pct >= 10U) ? 1U : 0U);
     if (pct >= 10U) safe_img_set_src(ctx->batt_img[1], &imgs->dsc[IMG_SM_0 + b10]);
+    set_visible(ctx->batt_img[2], hv);
     safe_img_set_src(ctx->batt_img[2], &imgs->dsc[IMG_SM_0 + b1]);
 
     uint32_t icon_idx = (pct <= 20U) ? IMG_BATT_0 : ((pct <= 60U) ? IMG_BATT_1 : IMG_BATT_2);
+    set_visible(ctx->batt_icon, hv);
     safe_img_set_src(ctx->batt_icon, &imgs->dsc[icon_idx]);
+}
+
+static void set_header_visible(uint32_t vis) {
+    tp_ctx_t *ctx = g_ctx;
+    if (!ctx || !ctx->root_cont) return;
+    if (ctx->header_vis == vis) return;
+    ctx->header_vis = vis;
+    for (int i = 0; i < 4; i++) {
+        set_visible(ctx->clk_img[i], vis);
+    }
+    if (!vis) {
+        for (int i = 0; i < 3; i++) set_visible(ctx->batt_img[i], 0U);
+        set_visible(ctx->batt_icon, 0U);
+    } else {
+        int32_t prev = ctx->last_batt;
+        ctx->last_batt = -1;
+        if (prev >= 0) {
+            update_battery_ui((uint32_t)prev);
+        } else {
+            const uint8_t *us = F(USER_GetState)();
+            if (us) update_battery_ui((uint32_t)us[0x3eU]);
+        }
+    }
 }
 
 static void update_header_clock(void) {
@@ -1098,67 +1140,83 @@ static void refresh_pin_ui(uint32_t now_utc) {
         }
     }
 
-    uint32_t show_echo = (g_pin_reveal_active != 0U && g_pin_len > 0U) ? 1U : 0U;
-    uint32_t echo_idx  = show_echo ? (g_pin_len - 1U) : TOTP_PIN_MAX_LEN;
+    uint32_t cd = cooldown_remaining_sec(now_utc);
+    uint32_t typing_mode = (cd == 0U && g_pin_err_flag == 0U && g_pin_len > 0U) ? 1U : 0U;
+    uint32_t show_echo   = (typing_mode != 0U && g_pin_reveal_active != 0U) ? 1U : 0U;
+    uint32_t echo_idx    = show_echo ? (g_pin_len - 1U) : TOTP_PIN_MAX_LEN;
+
     for (uint32_t i = 0U; i < TOTP_PIN_MAX_LEN; i++) {
-        uint32_t show_dot = (i < g_pin_len && i != echo_idx) ? 1U : 0U;
+        set_visible(ctx->pin_slots_off[i], typing_mode);
+        uint32_t show_dot = (typing_mode && i < g_pin_len && i != echo_idx) ? 1U : 0U;
         set_visible(ctx->pin_dots[i], show_dot);
     }
+
     if (show_echo && ctx->pin_echo_img) {
         uint8_t ch = g_pin_buf[echo_idx];
         uint32_t dig = (ch >= '0' && ch <= '9') ? (uint32_t)(ch - '0') : 0U;
         int32_t ex = 12 + (int32_t)(echo_idx * 19U);
-        F(lv_obj_set_pos)(ctx->pin_echo_img, ex, 33);
+        F(lv_obj_set_pos)(ctx->pin_echo_img, ex, 3);
         safe_img_set_src(ctx->pin_echo_img, &imgs->dsc[IMG_PDIG_0 + dig]);
         set_visible(ctx->pin_echo_img, 1U);
     } else if (ctx->pin_echo_img) {
         set_visible(ctx->pin_echo_img, 0U);
     }
 
-    uint32_t cd = cooldown_remaining_sec(now_utc);
-    int32_t msg_idx;
-    if (cd > 0U) {
-        msg_idx = (int32_t)IMG_PIN_MSG_WAIT;
-    } else if (g_pin_err_flag != 0U) {
-        msg_idx = (int32_t)IMG_PIN_MSG_ERR;
-    } else {
-        msg_idx = (int32_t)IMG_PIN_MSG_PROMPT;
-    }
-    if (msg_idx != ctx->last_pin_msg) {
-        ctx->last_pin_msg = msg_idx;
-        safe_img_set_src(ctx->pin_msg_img, &imgs->dsc[msg_idx]);
-    }
-
-    if (cd > 0U) {
-        if (cd > 99U) cd = 99U;
-        if ((int32_t)cd != ctx->last_cd_sec) {
-            ctx->last_cd_sec = (int32_t)cd;
-            safe_img_set_src(ctx->cd_img[0], &imgs->dsc[IMG_SM_0 + (cd / 10U)]);
-            safe_img_set_src(ctx->cd_img[1], &imgs->dsc[IMG_SM_0 + (cd % 10U)]);
-        }
-        set_visible(ctx->cd_img[0], 1U);
-        set_visible(ctx->cd_img[1], 1U);
-        ensure_timer_running();
-    } else {
+    if (typing_mode) {
+        set_visible(ctx->pin_msg_img, 0U);
         ctx->last_cd_sec = -1;
         set_visible(ctx->cd_img[0], 0U);
         set_visible(ctx->cd_img[1], 0U);
-        if (show_echo) {
-            /* One-shot 1s timer to auto-mask echoed last digit, then stops cleanly to 0 timers! */
-            ensure_timer_running();
+    } else {
+        set_visible(ctx->pin_msg_img, 1U);
+        int32_t msg_idx;
+        if (cd > 0U) {
+            msg_idx = (int32_t)IMG_PIN_MSG_WAIT;
+        } else if (g_pin_err_flag != 0U) {
+            msg_idx = (int32_t)IMG_PIN_MSG_ERR;
         } else {
-            /* Zero timers while locked and idle (0% background battery drain!) */
-            stop_active_timer();
+            msg_idx = (int32_t)IMG_PIN_MSG_PROMPT;
         }
+        if (msg_idx != ctx->last_pin_msg) {
+            ctx->last_pin_msg = msg_idx;
+            safe_img_set_src(ctx->pin_msg_img, &imgs->dsc[msg_idx]);
+        }
+        if (cd > 0U) {
+            if (cd > 99U) cd = 99U;
+            if ((int32_t)cd != ctx->last_cd_sec) {
+                ctx->last_cd_sec = (int32_t)cd;
+                safe_img_set_src(ctx->cd_img[0], &imgs->dsc[IMG_SM_0 + (cd / 10U)]);
+                safe_img_set_src(ctx->cd_img[1], &imgs->dsc[IMG_SM_0 + (cd % 10U)]);
+            }
+            set_visible(ctx->cd_img[0], 1U);
+            set_visible(ctx->cd_img[1], 1U);
+        } else {
+            ctx->last_cd_sec = -1;
+            set_visible(ctx->cd_img[0], 0U);
+            set_visible(ctx->cd_img[1], 0U);
+        }
+    }
+
+    if (cd > 0U || show_echo) {
+        ensure_timer_running();
+    } else {
+        /* Zero timers while locked and idle (0% background battery drain!) */
+        stop_active_timer();
     }
 }
 
 static void sync_layer_visibility(const totp_cfg_t *cfg) {
     tp_ctx_t *ctx = g_ctx;
     if (!ctx) return;
-    uint32_t open = is_vault_open(cfg);
-    if (ctx->pin_layer)  set_visible(ctx->pin_layer,  open ? 0U : 1U);
-    if (ctx->totp_layer) set_visible(ctx->totp_layer, open ? 1U : 0U);
+    uint32_t open   = is_vault_open(cfg);
+    uint32_t keypad = (!open && g_keypad_open != 0U) ? 1U : 0U;
+    uint32_t cover  = (!open && !keypad) ? 1U : 0U;
+
+    if (ctx->cover_layer) set_visible(ctx->cover_layer, cover);
+    if (ctx->pin_layer)   set_visible(ctx->pin_layer,   keypad);
+    if (ctx->totp_layer)  set_visible(ctx->totp_layer,  open);
+    set_header_visible(keypad ? 0U : 1U);
+
     if (!open && ctx->totp_layer) {
         /* Reset cached digits so stale code sprites are never shown on next unlock */
         ctx->have_counter = 0U;
@@ -1194,8 +1252,12 @@ static void refresh_ui(void) {
     sync_layer_visibility(cfg);
 
     if (!is_vault_open(cfg)) {
-        /* Locked state: ZERO TOTP/HMAC work, ZERO idle timers! */
-        refresh_pin_ui(unix_utc);
+        /* Locked state: ZERO TOTP/HMAC work; idle cover has ZERO timers! */
+        if (g_keypad_open != 0U) {
+            refresh_pin_ui(unix_utc);
+        } else {
+            stop_active_timer();
+        }
         return;
     }
 
@@ -1361,11 +1423,25 @@ static void on_lock_click(void *evt) {
     refresh_ui();
 }
 
+static void on_unlock_cover_click(void *evt) {
+    (void)evt;
+    if (g_suppress_click) { g_suppress_click = 0U; return; }
+    const totp_cfg_t *cfg = get_cfg();
+    if (is_vault_open(cfg)) return;
+    g_keypad_open = 1U;
+    g_pin_err_flag = 0U;
+    g_pin_len = 0U;
+    g_pin_reveal_active = 0U;
+    g_pin_reveal_deadline_utc = 0U;
+    secure_zero(g_pin_buf, TOTP_PIN_MAX_LEN);
+    refresh_ui();
+}
+
 static void handle_pin_digit(uint8_t ascii_digit) {
     hide_key_flash();
     if (g_suppress_click) { g_suppress_click = 0U; return; }
     const totp_cfg_t *cfg = get_cfg();
-    if (is_vault_open(cfg)) return;
+    if (is_vault_open(cfg) || g_keypad_open == 0U) return;
 
     F(ADL_GetRtcTime)(&g_rtc);
     uint32_t now_utc = rtc_to_unix_utc(cfg);
@@ -1383,18 +1459,19 @@ static void handle_pin_digit(uint8_t ascii_digit) {
     refresh_pin_ui(now_utc);
 }
 
-static void on_press_k1(void *e)   { (void)e; g_suppress_click = 0U; show_key_flash_at(  3,  84); }
-static void on_press_k2(void *e)   { (void)e; g_suppress_click = 0U; show_key_flash_at( 59,  84); }
-static void on_press_k3(void *e)   { (void)e; g_suppress_click = 0U; show_key_flash_at(115,  84); }
-static void on_press_k4(void *e)   { (void)e; g_suppress_click = 0U; show_key_flash_at(  3, 142); }
-static void on_press_k5(void *e)   { (void)e; g_suppress_click = 0U; show_key_flash_at( 59, 142); }
-static void on_press_k6(void *e)   { (void)e; g_suppress_click = 0U; show_key_flash_at(115, 142); }
-static void on_press_k7(void *e)   { (void)e; g_suppress_click = 0U; show_key_flash_at(  3, 200); }
-static void on_press_k8(void *e)   { (void)e; g_suppress_click = 0U; show_key_flash_at( 59, 200); }
-static void on_press_k9(void *e)   { (void)e; g_suppress_click = 0U; show_key_flash_at(115, 200); }
-static void on_press_del(void *e)  { (void)e; g_suppress_click = 0U; show_key_flash_at(  3, 258); }
-static void on_press_k0(void *e)   { (void)e; g_suppress_click = 0U; show_key_flash_at( 59, 258); }
-static void on_press_ok(void *e)   { (void)e; g_suppress_click = 0U; show_key_flash_at(115, 258); }
+/* Full-screen 3x4 keypad positions: cols x=2, 59, 116 (w=54); rows y=31, 103, 175, 247 (h=69) */
+static void on_press_k1(void *e)   { (void)e; g_suppress_click = 0U; show_key_flash_at(  2,  31); }
+static void on_press_k2(void *e)   { (void)e; g_suppress_click = 0U; show_key_flash_at( 59,  31); }
+static void on_press_k3(void *e)   { (void)e; g_suppress_click = 0U; show_key_flash_at(116,  31); }
+static void on_press_k4(void *e)   { (void)e; g_suppress_click = 0U; show_key_flash_at(  2, 103); }
+static void on_press_k5(void *e)   { (void)e; g_suppress_click = 0U; show_key_flash_at( 59, 103); }
+static void on_press_k6(void *e)   { (void)e; g_suppress_click = 0U; show_key_flash_at(116, 103); }
+static void on_press_k7(void *e)   { (void)e; g_suppress_click = 0U; show_key_flash_at(  2, 175); }
+static void on_press_k8(void *e)   { (void)e; g_suppress_click = 0U; show_key_flash_at( 59, 175); }
+static void on_press_k9(void *e)   { (void)e; g_suppress_click = 0U; show_key_flash_at(116, 175); }
+static void on_press_del(void *e)  { (void)e; g_suppress_click = 0U; show_key_flash_at(  2, 247); }
+static void on_press_k0(void *e)   { (void)e; g_suppress_click = 0U; show_key_flash_at( 59, 247); }
+static void on_press_ok(void *e)   { (void)e; g_suppress_click = 0U; show_key_flash_at(116, 247); }
 
 static void on_key_0(void *e) { (void)e; handle_pin_digit('0'); }
 static void on_key_1(void *e) { (void)e; handle_pin_digit('1'); }
@@ -1412,18 +1489,25 @@ static void on_key_del(void *evt) {
     hide_key_flash();
     if (g_suppress_click) { g_suppress_click = 0U; return; }
     const totp_cfg_t *cfg = get_cfg();
-    if (is_vault_open(cfg)) return;
+    if (is_vault_open(cfg) || g_keypad_open == 0U) return;
 
     F(ADL_GetRtcTime)(&g_rtc);
     uint32_t now_utc = rtc_to_unix_utc(cfg);
+    g_pin_reveal_active = 0U;
+    g_pin_reveal_deadline_utc = 0U;
     if (g_pin_len > 0U) {
         g_pin_len--;
         g_pin_buf[g_pin_len] = 0U;
+        g_pin_err_flag = 0U;
+        refresh_pin_ui(now_utc);
+    } else if (cooldown_remaining_sec(now_utc) == 0U) {
+        /* DEL when empty returns cleanly to the VAULT LOCKED cover */
+        g_pin_err_flag = 0U;
+        g_keypad_open = 0U;
+        refresh_ui();
+    } else {
+        refresh_pin_ui(now_utc);
     }
-    g_pin_reveal_active = 0U;
-    g_pin_reveal_deadline_utc = 0U;
-    g_pin_err_flag = 0U;
-    refresh_pin_ui(now_utc);
 }
 
 static void on_key_ok(void *evt) {
@@ -1431,7 +1515,7 @@ static void on_key_ok(void *evt) {
     hide_key_flash();
     if (g_suppress_click) { g_suppress_click = 0U; return; }
     const totp_cfg_t *cfg = get_cfg();
-    if (is_vault_open(cfg)) return;
+    if (is_vault_open(cfg) || g_keypad_open == 0U) return;
 
     F(ADL_GetRtcTime)(&g_rtc);
     uint32_t now_utc = rtc_to_unix_utc(cfg);
@@ -1454,6 +1538,7 @@ static void on_key_ok(void *evt) {
 
     if (ok) {
         g_unlocked = 1U;
+        g_keypad_open = 0U;
         g_fail_count = 0U;
         g_pin_err_flag = 0U;
         g_cooldown_until_utc = 0U;
@@ -1590,48 +1675,57 @@ static void *app_on_create(ams_app_t *app) {
     wire_tactile_button(ctx->btn_prev, on_prev_click);
     wire_tactile_button(ctx->btn_next, on_next_click);
 
-    /* ---------- 2. Locked PIN Keypad Layer (large 54x55 keys + press flash + last-digit echo) ---------- */
+    /* ---------- 2. VAULT LOCKED Idle Cover + Full-Screen 3x4 PIN Keypad (54x69 keys!) ---------- */
     if (is_pin_protected(cfg)) {
+        /* 2A. Idle VAULT LOCKED cover (zero accidental keypad presses!) */
+        void *clayer = create_layer_container(root);
+        ctx->cover_layer = clayer;
+        ctx->cover_bg    = create_img(clayer, IMG_COVER_BG, 0, 0);
+        ctx->btn_unlock  = create_img(clayer, IMG_BTN_UNLOCK, 10, 236);
+        wire_tactile_button(ctx->btn_unlock, on_unlock_cover_click);
+
+        /* 2B. Full-screen 3x4 PIN keypad layer (top 29px strip + 286px giant keypad!) */
         void *player = create_layer_container(root);
         ctx->pin_layer = player;
         ctx->pin_bg = create_img(player, IMG_PIN_BG, 0, 0);
 
-        /* 8 PIN slots inside box x=4..168, y=27..61 (pitch 19: x=12..159) */
+        /* 8 PIN slots inside top strip y=0..28 (pitch 19: x=12..159) */
         for (uint32_t i = 0U; i < TOTP_PIN_MAX_LEN; i++) {
             int32_t sx = 12 + (int32_t)(i * 19U);
-            create_rect(player, &g_style_pin_off, sx + 1, 52, 12, 3);
-            ctx->pin_dots[i] = create_rect(player, &g_style_pin_on, sx + 1, 38, 12, 12);
+            ctx->pin_slots_off[i] = create_rect(player, &g_style_pin_off, sx + 1, 22, 12, 2);
+            ctx->pin_dots[i]      = create_rect(player, &g_style_pin_on,  sx + 1,  8, 12, 12);
+            set_visible(ctx->pin_slots_off[i], 0U);
             set_visible(ctx->pin_dots[i], 0U);
         }
-        ctx->pin_echo_img = create_img(player, IMG_PDIG_0, 12, 33);
+        ctx->pin_echo_img = create_img(player, IMG_PDIG_0, 12, 3);
         set_visible(ctx->pin_echo_img, 0U);
 
-        /* Status message + 2-digit cooldown counter (y=64) */
-        ctx->pin_msg_img = create_img(player, IMG_PIN_MSG_PROMPT, 8, 64);
-        ctx->cd_img[0]   = create_img(player, IMG_SM_0, 134, 65);
-        ctx->cd_img[1]   = create_img(player, IMG_SM_0, 145, 65);
+        /* Status message + 2-digit cooldown counter in top strip (y=6..22) */
+        ctx->pin_msg_img = create_img(player, IMG_PIN_MSG_PROMPT, 8, 6);
+        ctx->cd_img[0]   = create_img(player, IMG_SM_0, 134, 7);
+        ctx->cd_img[1]   = create_img(player, IMG_SM_0, 145, 7);
         set_visible(ctx->cd_img[0], 0U);
         set_visible(ctx->cd_img[1], 0U);
 
-        /* Edge-to-edge 3x4 keypad (54x55 keys: cols x=3,59,115; rows y=84,142,200,258) */
-        wire_pin_key(create_img(player, IMG_KEY_0 + 1U,   3,  84), on_press_k1,  on_key_1);
-        wire_pin_key(create_img(player, IMG_KEY_0 + 2U,  59,  84), on_press_k2,  on_key_2);
-        wire_pin_key(create_img(player, IMG_KEY_0 + 3U, 115,  84), on_press_k3,  on_key_3);
+        /* Full-screen 3x4 keypad (54x69 keys: cols x=2,59,116; rows y=31,103,175,247) */
+        wire_pin_key(create_img(player, IMG_KEY_0 + 1U,   2,  31), on_press_k1,  on_key_1);
+        wire_pin_key(create_img(player, IMG_KEY_0 + 2U,  59,  31), on_press_k2,  on_key_2);
+        wire_pin_key(create_img(player, IMG_KEY_0 + 3U, 116,  31), on_press_k3,  on_key_3);
 
-        wire_pin_key(create_img(player, IMG_KEY_0 + 4U,   3, 142), on_press_k4,  on_key_4);
-        wire_pin_key(create_img(player, IMG_KEY_0 + 5U,  59, 142), on_press_k5,  on_key_5);
-        wire_pin_key(create_img(player, IMG_KEY_0 + 6U, 115, 142), on_press_k6,  on_key_6);
+        wire_pin_key(create_img(player, IMG_KEY_0 + 4U,   2, 103), on_press_k4,  on_key_4);
+        wire_pin_key(create_img(player, IMG_KEY_0 + 5U,  59, 103), on_press_k5,  on_key_5);
+        wire_pin_key(create_img(player, IMG_KEY_0 + 6U, 116, 103), on_press_k6,  on_key_6);
 
-        wire_pin_key(create_img(player, IMG_KEY_0 + 7U,   3, 200), on_press_k7,  on_key_7);
-        wire_pin_key(create_img(player, IMG_KEY_0 + 8U,  59, 200), on_press_k8,  on_key_8);
-        wire_pin_key(create_img(player, IMG_KEY_0 + 9U, 115, 200), on_press_k9,  on_key_9);
+        wire_pin_key(create_img(player, IMG_KEY_0 + 7U,   2, 175), on_press_k7,  on_key_7);
+        wire_pin_key(create_img(player, IMG_KEY_0 + 8U,  59, 175), on_press_k8,  on_key_8);
+        wire_pin_key(create_img(player, IMG_KEY_0 + 9U, 116, 175), on_press_k9,  on_key_9);
 
-        wire_pin_key(create_img(player, IMG_KEY_DEL,      3, 258), on_press_del, on_key_del);
-        wire_pin_key(create_img(player, IMG_KEY_0 + 0U,  59, 258), on_press_k0,  on_key_0);
-        wire_pin_key(create_img(player, IMG_KEY_OK,     115, 258), on_press_ok,  on_key_ok);
+        wire_pin_key(create_img(player, IMG_KEY_DEL,      2, 247), on_press_del, on_key_del);
+        wire_pin_key(create_img(player, IMG_KEY_0 + 0U,  59, 247), on_press_k0,  on_key_0);
+        wire_pin_key(create_img(player, IMG_KEY_OK,     116, 247), on_press_ok,  on_key_ok);
 
         /* Reusable bright phosphor press highlight overlay (non-clickable, sits above keys) */
-        ctx->key_flash = create_rect(player, &g_style_key_flash, 3, 84, 54, 55);
+        ctx->key_flash = create_rect(player, &g_style_key_flash, 2, 31, 54, 69);
         set_visible(ctx->key_flash, 0U);
     }
 
@@ -1673,8 +1767,11 @@ static void app_on_stop(ams_app_t *app) {
     (void)app;
     stop_active_timer();
     hide_key_flash();
+    g_keypad_open = 0U;
+    g_pin_len = 0U;
     g_pin_reveal_active = 0U;
     g_pin_reveal_deadline_utc = 0U;
+    secure_zero(g_pin_buf, TOTP_PIN_MAX_LEN);
     const totp_cfg_t *cfg = get_cfg();
     /* auto_lock_sec == 0 -> lock & wipe volatile RAM immediately when screen turns off! */
     if (is_pin_protected(cfg) && cfg->auto_lock_sec == 0U && g_unlocked != 0U) {
