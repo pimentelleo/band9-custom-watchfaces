@@ -388,8 +388,7 @@ typedef struct {
 
 typedef struct {
     uint32_t built_screen;     /* SCREEN_COVER / SCREEN_KEYPAD / SCREEN_TOTP */
-    void *stage;               /* Private child of app->root (ONLY this is cleaned at runtime!) */
-    void *root_cont;
+    void *stage;               /* Permanent clickable child of app->root (ONLY this is cleaned at runtime!) */
 
     /* Header widgets (only allocated on SCREEN_COVER and SCREEN_TOTP) */
     void *clk_img[4];
@@ -1183,7 +1182,7 @@ static void build_stage_screen(void);
 
 static void refresh_ui(void) {
     tp_ctx_t *ctx = g_ctx;
-    if (!ctx || !ctx->stage || !ctx->root_cont) return;
+    if (!ctx || !ctx->stage) return;
     const totp_cfg_t *cfg = get_cfg();
     const tp_img_table_t *imgs = get_imgs();
 
@@ -1322,6 +1321,7 @@ static void on_btn_press(void *evt) {
 
 static void on_root_long_press(void *evt) {
     if (!evt) return;
+    if (g_ctx && g_ctx->built_screen == SCREEN_KEYPAD) return;
     uint32_t code = F(lv_event_get_code)(evt);
     if (code == 5U) { /* LV_EVENT_LONG_PRESSED -> open watchface carousel */
         g_suppress_click = 1U;
@@ -1543,14 +1543,14 @@ static void create_header_widgets(void *root, tp_ctx_t *ctx) {
     ctx->batt_icon   = create_img(root, IMG_BATT_2, 138, 6);
 }
 
-/* Rebuilds ONLY inside our private child container ctx->stage (NEVER cleans app->root at runtime!) */
+/* Rebuilds ONLY inside our flat clickable root container ctx->stage (NEVER cleans app->root at runtime!) */
 static void build_stage_screen(void) {
     if (!g_ctx || !g_ctx->stage) return;
     tp_ctx_t *ctx = g_ctx;
     const totp_cfg_t *cfg = get_cfg();
 
     /* Preserve persistent handles across widget-pointer zeroing */
-    void *saved_stage = ctx->stage;
+    void *root = ctx->stage;
     void *saved_timer = ctx->timer;
 
     /* Enforce RTC auto-lock BEFORE deciding which single screen to build */
@@ -1559,33 +1559,25 @@ static void build_stage_screen(void) {
     check_auto_lock_expired(cfg, now_utc);
     uint32_t mode = desired_screen_mode(cfg);
 
-    F(GUI_ObjClean)(saved_stage);
+    F(GUI_ObjClean)(root);
     F(memset)(ctx, 0, (uint32_t)sizeof(tp_ctx_t));
-    ctx->stage = saved_stage;
+    ctx->stage = root;
     ctx->timer = saved_timer;
     init_dirty_cache(ctx);
     ctx->built_screen = mode;
     g_suppress_click = 1U; /* Require fresh PRESSED on new screen before any CLICKED fires */
 
-    void *root = F(lv_obj_create)(saved_stage);
-    ctx->root_cont = root;
-    F(lv_obj_add_style)(root, &g_style_bg, 0U);
-    F(lv_obj_set_pos)(root, 0, 0);
-    F(lv_obj_set_size)(root, 172, 320);
-    F(lv_obj_set_scrollbar_mode)(root, 0U);
-
     if (mode == SCREEN_COVER) {
         /* Ultra-lean VAULT LOCKED cover: [DESBLOQUEAR] centered at y=144..208 (far from DEL at y=247..316!) */
         F(lv_obj_clear_flag)(root, LV_FLAG_SCROLLABLE);
-        F(lv_obj_add_flag)(root, LV_FLAG_CLICKABLE);
-        F(lv_obj_add_event_cb)(root, on_root_long_press, 5U, NULL);
+        F(lv_obj_add_flag)(root, LV_FLAG_CLICKABLE | LV_FLAG_SCROLL_CHAIN);
 
         ctx->cover_bg   = create_img(root, IMG_COVER_BG, 0, 0);
         ctx->btn_unlock = create_img(root, IMG_BTN_UNLOCK, 10, 144);
         wire_tactile_button(ctx->btn_unlock, on_unlock_cover_click);
         create_header_widgets(root, ctx);
     } else if (mode == SCREEN_KEYPAD) {
-        /* Full-screen 3x4 keypad: 0 full-screen bitmaps, SCROLLABLE+SCROLL_CHAIN disabled! */
+        /* Full-screen 3x4 keypad: 0 full-screen bitmaps, CLICKABLE on, SCROLLABLE+SCROLL_CHAIN disabled! */
         F(lv_obj_clear_flag)(root, LV_FLAG_SCROLLABLE | LV_FLAG_SCROLL_CHAIN);
         F(lv_obj_add_flag)(root, LV_FLAG_CLICKABLE);
 
@@ -1634,10 +1626,9 @@ static void build_stage_screen(void) {
         ctx->key_bar = create_rect(root, &g_style_crt_green, 2, 96, 54, 4);
         set_visible(ctx->key_bar, 0U);
     } else {
-        /* SCREEN_TOTP: Stacked 2x CRT Verde P1 (~51 widgets, lighter than Pomodoro!) */
+        /* SCREEN_TOTP: Stacked 2x CRT Verde P1 (~50 widgets, lighter than Pomodoro!) */
         F(lv_obj_clear_flag)(root, LV_FLAG_SCROLLABLE);
-        F(lv_obj_add_flag)(root, LV_FLAG_CLICKABLE);
-        F(lv_obj_add_event_cb)(root, on_root_long_press, 5U, NULL);
+        F(lv_obj_add_flag)(root, LV_FLAG_CLICKABLE | LV_FLAG_SCROLL_CHAIN);
 
         ctx->bg_img = create_img(root, IMG_BG, 0, 0);
         if (is_pin_protected(cfg)) {
@@ -1714,14 +1705,16 @@ static void *app_on_create(ams_app_t *app) {
     F(memset)(ctx, 0, (uint32_t)sizeof(tp_ctx_t));
     init_dirty_cache(ctx);
 
-    /* Private permanent stage child inside app->root (never touches app->root after on_create!) */
+    /* Permanent clickable root stage child inside app->root (flat 1-level hierarchy like Pomodoro!) */
     void *stage = F(lv_obj_create)(app->root);
     ctx->stage = stage;
     F(lv_obj_add_style)(stage, &g_style_bg, 0U);
     F(lv_obj_set_pos)(stage, 0, 0);
     F(lv_obj_set_size)(stage, 172, 320);
-    F(lv_obj_clear_flag)(stage, LV_FLAG_CLICKABLE | LV_FLAG_SCROLLABLE);
+    F(lv_obj_clear_flag)(stage, LV_FLAG_SCROLLABLE);
+    F(lv_obj_add_flag)(stage, LV_FLAG_CLICKABLE);
     F(lv_obj_set_scrollbar_mode)(stage, 0U);
+    F(lv_obj_add_event_cb)(stage, on_root_long_press, 5U, NULL);
 
     build_stage_screen();
     return app->root;
@@ -1738,7 +1731,7 @@ static void app_on_start(ams_app_t *app) {
     if (us) update_battery_ui((uint32_t)us[0x3eU]);
 
     if (!ctx->timer) {
-        ctx->timer = F(lv_timer_create)(on_timer_cb, 100U, NULL);
+        ctx->timer = F(lv_timer_create)(on_timer_cb, 150U, NULL);
     }
 }
 

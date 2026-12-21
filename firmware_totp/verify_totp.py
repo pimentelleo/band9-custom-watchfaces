@@ -208,7 +208,23 @@ def simulate_totp_bin(
             sec_len, algo, period, digits = struct.unpack_from("<BBBB", app_so, b + 64)
             baked_accounts.append((app_so[b:b + sec_len], algo, period))
 
-    app_base = 0x20000000
+    # Work around Unicorn 2.x QEMU TCG bug where UC_HOOK_MEM_* skips the instruction after a
+    # 32-bit Thumb-2 memory op straddling a 1 KB (0x400) page boundary (address % 0x400 == 0x3fe).
+    app_map_base = 0x20000000
+    app_base = app_map_base
+    e_phoff = struct.unpack_from("<I", app_so, 28)[0]
+    p_filesz0 = struct.unpack_from("<I", app_so, e_phoff + 16)[0]
+    for shift in range(0, 0x400, 4):
+        bad = False
+        for off in range(0, p_filesz0 - 2, 2):
+            if ((shift + off) & 0x3FF) == 0x3FE:
+                hw = struct.unpack_from("<H", app_so, off)[0]
+                if (hw & 0xF800) in (0xE800, 0xF000, 0xF800):
+                    bad = True
+                    break
+        if not bad:
+            app_base = app_map_base + shift
+            break
     res_base = 0x20080000
     stub_base = 0x20100000
     heap_base = 0x20200000
@@ -216,11 +232,11 @@ def simulate_totp_bin(
     sentinel_lr = 0x201F0001
 
     mu = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
-    mu.mem_map(app_base,  0x00080000)
-    mu.mem_map(res_base,  0x00080000)
-    mu.mem_map(stub_base, 0x00100000)
-    mu.mem_map(heap_base, 0x00200000)
-    mu.mem_write(app_base, b"\xA5" * 0x00080000)
+    mu.mem_map(app_map_base, 0x00080000)
+    mu.mem_map(res_base,     0x00080000)
+    mu.mem_map(stub_base,    0x00100000)
+    mu.mem_map(heap_base,    0x00200000)
+    mu.mem_write(app_map_base, b"\xA5" * 0x00080000)
 
     id_off = find_u32_pair(bytearray(app_so), MAGIC_IDT9, len(SPRITE_SPECS))
     dsc_base_vaddr = app_base + id_off + 8
@@ -332,7 +348,20 @@ def simulate_totp_bin(
         elif nm in ("lv_obj_create", "lv_img_create"):
             oid = state["next_obj_id"]
             state["next_obj_id"] += 4
-            state["objs"][oid] = {"parent": r0, "pos": (0, 0), "src": 0, "hidden": False, "cbs": []}
+            # Real LVGL 8 defaults: lv_obj is CLICKABLE|SCROLLABLE|SCROLL_CHAIN; lv_img has 0
+            default_flags = (2 | 16 | 768) if nm == "lv_obj_create" else 0
+            state["objs"][oid] = {
+                "kind": nm,
+                "parent": r0,
+                "children": [],
+                "pos": (0, 0),
+                "size": (172, 320) if r0 == 0 else (0, 0),
+                "src": 0,
+                "flags": default_flags,
+                "cbs": [],
+            }
+            if r0 in state["objs"]:
+                state["objs"][r0]["children"].append(oid)
             uc.reg_write(UC_ARM_REG_R0, oid)
         elif nm == "GUI_ObjClean":
             if state["in_timer_cb"] and r0 == state["app_root_oid"]:
@@ -348,15 +377,20 @@ def simulate_totp_bin(
                         changed = True
             for oid in to_del:
                 state["objs"].pop(oid, None)
+            if r0 in state["objs"]:
+                state["objs"][r0]["children"] = [c for c in state["objs"][r0]["children"] if c not in to_del]
         elif nm == "lv_obj_set_pos":
             if r0 in state["objs"]:
                 state["objs"][r0]["pos"] = (r1, r2)
+        elif nm == "lv_obj_set_size":
+            if r0 in state["objs"]:
+                state["objs"][r0]["size"] = (r1, r2)
         elif nm == "lv_obj_add_flag":
-            if r0 in state["objs"] and (r1 & 1):
-                state["objs"][r0]["hidden"] = True
+            if r0 in state["objs"]:
+                state["objs"][r0]["flags"] |= r1
         elif nm == "lv_obj_clear_flag":
-            if r0 in state["objs"] and (r1 & 1):
-                state["objs"][r0]["hidden"] = False
+            if r0 in state["objs"]:
+                state["objs"][r0]["flags"] &= ~r1
         elif nm == "lv_obj_add_event_cb":
             if r0 in state["objs"]:
                 state["objs"][r0]["cbs"].append((r1, r2))
@@ -399,10 +433,35 @@ def simulate_totp_bin(
         cur = oid
         while cur in state["objs"]:
             o = state["objs"][cur]
-            if o["hidden"]:
+            if o["flags"] & 1:  # LV_OBJ_FLAG_HIDDEN
                 return False
             cur = o["parent"]
         return True
+
+    def hit_test_point(px: int, py: int, oid: int | None = None, ox: int = 0, oy: int = 0) -> int | None:
+        """Real z-order + bounding-box + CLICKABLE ancestor hit-test matching Band 9 Active LVGL."""
+        if oid is None:
+            oid = state["app_root_oid"]
+        if oid not in state["objs"]:
+            return None
+        o = state["objs"][oid]
+        if o["flags"] & 1:  # HIDDEN
+            return None
+        # Band 9 Active LVGL prunes touch hit-testing on non-clickable container ancestors!
+        if oid != state["app_root_oid"] and o["kind"] == "lv_obj_create" and not (o["flags"] & 2):
+            return None
+        ax = ox + o["pos"][0]
+        ay = oy + o["pos"][1]
+        w, h = o["size"]
+        if not (ax <= px < ax + w and ay <= py < ay + h):
+            return None
+        for child in reversed(o["children"]):
+            hit = hit_test_point(px, py, child, ax, ay)
+            if hit is not None:
+                return hit
+        if o["flags"] & 2:  # LV_OBJ_FLAG_CLICKABLE
+            return oid
+        return None
 
     def flush_rebuild_timers():
         state["in_timer_cb"] = True
@@ -492,12 +551,27 @@ def simulate_totp_bin(
         return "".join(cd), is_warn, "".join(nd), "".join(rd), acc_idx
 
     def tap_button_at(x_pos, y_pos, long_press=False, max_insns=2_000_000, press_only=False):
-        target = None
+        # Hit-test using real screen point (center of expected target) through Band 9 LVGL z-order & flags!
+        expected = None
         for oid, o in state["objs"].items():
             if o["pos"] == (x_pos, y_pos) and o["cbs"] and is_obj_effectively_visible(oid):
-                target = o
+                expected = (oid, o)
                 break
-        assert target is not None, f"Visible button at ({x_pos},{y_pos}) not found"
+        assert expected is not None, f"Visible button at ({x_pos},{y_pos}) not found"
+        exp_oid, exp_o = expected
+        cx = x_pos + max(1, exp_o["size"][0] // 2)
+        cy = y_pos + max(1, exp_o["size"][1] // 2)
+        hit_oid = hit_test_point(cx, cy)
+        assert hit_oid == exp_oid, (
+            f"TOUCH HIT-TEST FAILED at ({cx},{cy}) for button ({x_pos},{y_pos}) oid={hex(exp_oid)}: "
+            f"hit={hex(hit_oid) if hit_oid else None} (check CLICKABLE flag on button & parent containers!)"
+        )
+        target = state["objs"][hit_oid]
+        # Verify keypad keys & their container have SCROLLABLE (16) and SCROLL_CHAIN (768) cleared!
+        if press_only:
+            assert (target["flags"] & (16 | 768)) == 0, f"Key at ({x_pos},{y_pos}) still scrollable/chained: flags={hex(target['flags'])}"
+            par = state["objs"].get(target["parent"])
+            assert par and (par["flags"] & (16 | 768)) == 0, f"Keypad parent still scrollable/chained: flags={hex(par['flags']) if par else None}"
         total_insns = 0
         for cb, flt in target["cbs"]:
             if flt == 1:
