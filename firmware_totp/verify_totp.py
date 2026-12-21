@@ -550,7 +550,7 @@ def simulate_totp_bin(
                 acc_idx = idx - 32
         return "".join(cd), is_warn, "".join(nd), "".join(rd), acc_idx
 
-    def tap_button_at(x_pos, y_pos, long_press=False, max_insns=2_000_000, press_only=False):
+    def tap_button_at(x_pos, y_pos, long_press=False, max_insns=2_000_000, event_mode="both"):
         # Hit-test using real screen point (center of expected target) through Band 9 LVGL z-order & flags!
         expected = None
         for oid, o in state["objs"].items():
@@ -568,23 +568,24 @@ def simulate_totp_bin(
         )
         target = state["objs"][hit_oid]
         # Verify keypad keys & their container have SCROLLABLE (16) and SCROLL_CHAIN (768) cleared!
-        if press_only:
+        if (x_pos, y_pos) in KEY_COORDS.values():
             assert (target["flags"] & (16 | 768)) == 0, f"Key at ({x_pos},{y_pos}) still scrollable/chained: flags={hex(target['flags'])}"
             par = state["objs"].get(target["parent"])
             assert par and (par["flags"] & (16 | 768)) == 0, f"Keypad parent still scrollable/chained: flags={hex(par['flags']) if par else None}"
         total_insns = 0
-        for cb, flt in target["cbs"]:
-            if flt == 1:
-                state["evt_code"] = 1
-                _, ins = call(cb, 0xCAFE, max_insns=max_insns)
-                total_insns += ins
-        if not press_only:
-            if long_press:
-                for cb, flt in target["cbs"]:
-                    if flt == 5:
-                        state["evt_code"] = 5
-                        _, ins = call(cb, 0xCAFE, max_insns=max_insns)
-                        total_insns += ins
+        if event_mode in ("both", "press_only"):
+            for cb, flt in target["cbs"]:
+                if flt == 1:
+                    state["evt_code"] = 1
+                    _, ins = call(cb, 0xCAFE, max_insns=max_insns)
+                    total_insns += ins
+        if long_press:
+            for cb, flt in target["cbs"]:
+                if flt == 5:
+                    state["evt_code"] = 5
+                    _, ins = call(cb, 0xCAFE, max_insns=max_insns)
+                    total_insns += ins
+        if event_mode in ("both", "click_only"):
             for cb, flt in target["cbs"]:
                 if flt == 7:
                     state["evt_code"] = 7
@@ -593,15 +594,14 @@ def simulate_totp_bin(
         flush_rebuild_timers()
         return total_insns
 
-    def enter_pin_and_ok(pin_str: str, now_utc: int) -> int:
+    def enter_pin_and_ok(pin_str: str, now_utc: int, event_mode: str = "both") -> int:
         state["rtc"] = make_rtc_from_utc(now_utc, utc_off, "full")
         if active_screen_mode() == "cover":
-            tap_button_at(*UNLOCK_CTA_COORD)
+            tap_button_at(*UNLOCK_CTA_COORD, event_mode=event_mode)
             assert active_screen_mode() == "keypad"
         for ch in pin_str:
-            # Verify instant LV_EVENT_PRESSED (no CLICKED needed!)
-            tap_button_at(*KEY_COORDS[ch], press_only=True)
-        return tap_button_at(*KEY_COORDS["OK"], max_insns=25_000_000, press_only=True)
+            tap_button_at(*KEY_COORDS[ch], event_mode=event_mode)
+        return tap_button_at(*KEY_COORDS["OK"], max_insns=25_000_000, event_mode=event_mode)
 
     def assert_secrets_wiped_in_ram():
         ram = bytes(mu.mem_read(app_base, 0x00010000))
@@ -643,70 +643,87 @@ def simulate_totp_bin(
         assert n_obj_c <= 15 and n_cb_c <= 5 and n_bg_c == 1, f"Cover too heavy: objs={n_obj_c} cbs={n_cb_c} bgs={n_bg_c}"
         assert_secrets_wiped_in_ram()
 
-        # Tap centered [ DESBLOQUEAR ] (y=144, far from DEL at y=247!) -> opens full-screen 3x4 keypad
-        tap_button_at(*UNLOCK_CTA_COORD)
+        # Tap centered [ DESBLOQUEAR ] with click_only (7U ONLY, no 1U!) -> must work on VERY FIRST tap!
+        tap_button_at(*UNLOCK_CTA_COORD, event_mode="click_only")
         assert active_screen_mode() == "keypad"
         n_obj_k, n_cb_k, n_bg_k = count_screen_footprint()
-        assert n_obj_k <= 42 and n_cb_k <= 15 and n_bg_k == 0, f"Keypad too heavy: objs={n_obj_k} cbs={n_cb_k} bgs={n_bg_k}"
+        assert n_obj_k <= 42 and n_cb_k <= 27 and n_bg_k == 0, f"Keypad too heavy: objs={n_obj_k} cbs={n_cb_k} bgs={n_bg_k}"
         dots, echo, msg, cd = read_pin_ui()
         assert dots == 0 and echo == "" and msg == 58 and cd == ""
 
-        # Tap DEL when empty (press_only!) -> returns cleanly to VAULT LOCKED cover!
-        tap_button_at(*KEY_COORDS["DEL"], press_only=True)
+        # Tap DEL when empty in click_only (7U) -> returns cleanly to VAULT LOCKED cover!
+        tap_button_at(*KEY_COORDS["DEL"], event_mode="click_only")
         assert active_screen_mode() == "cover"
-        tap_button_at(*UNLOCK_CTA_COORD)
+        tap_button_at(*UNLOCK_CTA_COORD, event_mode="both")
+        assert active_screen_mode() == "keypad"
+        # Tap DEL when empty in press_only (1U) -> ALSO returns cleanly to VAULT LOCKED cover!
+        tap_button_at(*KEY_COORDS["DEL"], event_mode="press_only")
+        assert active_screen_mode() == "cover"
+        tap_button_at(*UNLOCK_CTA_COORD, event_mode="both")
+        assert active_screen_mode() == "keypad"
+        # Hold DEL (5U) mid-entry -> clears digits and returns cleanly to VAULT LOCKED cover!
+        tap_button_at(*KEY_COORDS["3"], event_mode="both")
+        tap_button_at(*KEY_COORDS["DEL"], long_press=True, event_mode="click_only")
+        assert active_screen_mode() == "cover"
+        tap_button_at(*UNLOCK_CTA_COORD, event_mode="both")
         assert active_screen_mode() == "keypad"
         print(f"  [OK] Lean single-screen RAM budgets verified: cover=({n_obj_c} objs,{n_cb_c} cbs,{n_bg_c} bg), keypad=({n_obj_k} objs,{n_cb_k} cbs,{n_bg_k} bg)!")
 
-        # 2. Test last-digit echo ("1" -> "2", auto-masks after 1s), DEL & short PIN
-        tap_button_at(*KEY_COORDS["1"], press_only=True)
+        # 2. Test BOTH (1U+7U dedup -> ZERO double-entry!), click_only (7U), press_only (1U), repeat digit, echo & DEL
+        tap_button_at(*KEY_COORDS["1"], event_mode="both")
         dots, echo, _, _ = read_pin_ui()
-        assert dots == 0 and echo == "1", f"Expected echo='1', got dots={dots} echo={echo}"
-        tap_button_at(*KEY_COORDS["2"], press_only=True)
+        assert dots == 0 and echo == "1", f"1U+7U dedup failed (double-entry?): dots={dots} echo={echo}"
+        tap_button_at(*KEY_COORDS["1"], event_mode="both")  # Repeated same digit with 1U+7U!
         dots, echo, _, _ = read_pin_ui()
-        assert dots == 1 and echo == "2", f"Expected 1 dot + echo='2', got dots={dots} echo={echo}"
+        assert dots == 1 and echo == "1", f"Repeated digit 1U+7U dedup failed: dots={dots} echo={echo}"
+        tap_button_at(*KEY_COORDS["2"], event_mode="click_only")  # 7U ONLY!
+        dots, echo, _, _ = read_pin_ui()
+        assert dots == 2 and echo == "2", f"7U-only digit entry failed: dots={dots} echo={echo}"
         tick_at(base_ts + 1, "full")
         dots, echo, _, _ = read_pin_ui()
-        assert dots == 2 and echo == "", f"Echo should auto-mask after 1s, got dots={dots} echo={echo}"
+        assert dots == 3 and echo == "", f"Echo should auto-mask after 1s, got dots={dots} echo={echo}"
         assert len(state["live_timers"]) == 1, "Single persistent timer remains alive (never self-deleted!)"
 
-        tap_button_at(*KEY_COORDS["DEL"], press_only=True)
+        tap_button_at(*KEY_COORDS["DEL"], event_mode="click_only")
+        dots, echo, _, _ = read_pin_ui()
+        assert dots == 2 and echo == ""
+        tap_button_at(*KEY_COORDS["DEL"], event_mode="both")
         dots, echo, _, _ = read_pin_ui()
         assert dots == 1 and echo == ""
-        tap_button_at(*KEY_COORDS["OK"], press_only=True)
+        tap_button_at(*KEY_COORDS["OK"], event_mode="click_only")
         assert active_screen_mode() == "keypad"
         _, _, msg, _ = read_pin_ui()
         assert msg == 59  # ERR
-        tap_button_at(*KEY_COORDS["DEL"], press_only=True)
+        tap_button_at(*KEY_COORDS["DEL"], event_mode="press_only")
 
-        # 3. Test wrong PIN -> rejected + 2s cooldown!
+        # 3. Test wrong PIN via 7U-only -> rejected + 2s cooldown!
         wrong = "0000" if expected_pin != "0000" else "9999"
-        insns_wrong = enter_pin_and_ok(wrong, base_ts)
+        insns_wrong = enter_pin_and_ok(wrong, base_ts, event_mode="click_only")
         assert active_screen_mode() == "keypad", "Wrong PIN must stay locked on keypad!"
         assert_secrets_wiped_in_ram()
         dots, echo, msg, cd = read_pin_ui()
         assert dots == 0 and echo == "" and msg == 60 and cd == "02", f"Expected 2s cooldown, got msg={msg} cd={cd}"
 
         # Input during cooldown must be ignored
-        tap_button_at(*KEY_COORDS["5"], press_only=True)
+        tap_button_at(*KEY_COORDS["5"], event_mode="both")
         dots, echo, _, _ = read_pin_ui()
         assert dots == 0 and echo == "", "Digits must be ignored during active cooldown"
 
         # Advance 2s -> cooldown ends!
         tick_at(base_ts + 2, "full")
 
-        # 4. Second wrong PIN -> progressive 4s cooldown!
-        enter_pin_and_ok(wrong, base_ts + 2)
+        # 4. Second wrong PIN via 1U+7U -> progressive 4s cooldown!
+        enter_pin_and_ok(wrong, base_ts + 2, event_mode="both")
         _, _, msg, cd = read_pin_ui()
         assert msg == 60 and cd == "04", f"Expected progressive 4s cooldown, got msg={msg} cd={cd}"
         tick_at(base_ts + 6, "full")
 
-        # 5. Correct PIN -> unlocks, decrypts in RAM, switches cleanly via single persistent timer!
+        # 5. Correct PIN via 7U-only (proves Band 9 Active works even if 1U never fires!) -> unlocks!
         unlock_ts = base_ts + 6
-        insns_ok = enter_pin_and_ok(expected_pin, unlock_ts)
-        assert active_screen_mode() == "totp", "Correct PIN must unlock vault!"
+        insns_ok = enter_pin_and_ok(expected_pin, unlock_ts, event_mode="click_only")
+        assert active_screen_mode() == "totp", "Correct PIN (7U-only) must unlock vault!"
         assert len(state["live_timers"]) == 1
-        print(f"  [OK] PBKDF2-HMAC-SHA256 ({kdf_iters} iters) unlock in {insns_ok:,} ARM insns (~{insns_ok/96_000:.1f}ms @ 96MHz); wrong PIN rejected ({insns_wrong:,} insns) + 2s->4s cooldown!")
+        print(f"  [OK] PBKDF2-HMAC-SHA256 ({kdf_iters} iters) unlock in {insns_ok:,} ARM insns (~{insns_ok/96_000:.1f}ms @ 96MHz); 1U, 7U-only & 1U+7U dedup all verified!")
 
         # 6. Verify auto-lock behavior (AND 0 timers when screen sleeps!)
         if auto_lock_sec == 0:

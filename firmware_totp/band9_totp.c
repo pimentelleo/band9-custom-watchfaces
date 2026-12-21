@@ -389,6 +389,7 @@ typedef struct {
 typedef struct {
     uint32_t built_screen;     /* SCREEN_COVER / SCREEN_KEYPAD / SCREEN_TOTP */
     void *stage;               /* Permanent clickable child of app->root (ONLY this is cleaned at runtime!) */
+    void *screen_root;         /* Fresh clickable per-screen container inside stage (zero stale flags/events!) */
 
     /* Header widgets (only allocated on SCREEN_COVER and SCREEN_TOTP) */
     void *clk_img[4];
@@ -465,6 +466,7 @@ static tp_lv_style_t       g_style_pin_off;
 static tp_lv_style_t       g_style_pin_on;
 static uint32_t            g_styles_ready = 0U;
 static uint32_t            g_suppress_click = 0U;
+static uint32_t            g_last_press_key = 0U;
 
 /* RGB565 palette matching Terminal Hacker CRT Verde P1 */
 #define RGB565_BG         0x0040U /* #030A05 */
@@ -1289,10 +1291,10 @@ static void refresh_ui(void) {
  * ============================================================================ */
 
 /*
- * Single persistent 100ms timer (ONLY created in app_on_start, ONLY deleted in app_on_stop/destroy!).
- * - Screen transitions flagged by touch callbacks run safely here outside widget event dispatch (<=100ms).
- * - Steady-state ticks skip 9/10 ticks when RTC second is unchanged -> identical 1Hz cost to Pomodoro,
- *   ZERO TOTP/crypto while locked, and ZERO lv_timer_del() inside timer callbacks!
+ * Single persistent 150ms timer (ONLY created in app_on_start, ONLY deleted in app_on_stop/destroy!).
+ * - Screen transitions flagged by touch callbacks run safely here outside widget event dispatch (<=150ms).
+ * - While idle on SCREEN_KEYPAD (no active 1s echo or wrong-PIN cooldown), returns immediately with
+ *   ZERO RTC/LVGL work -> zero touch contention, ZERO lv_timer_del() inside timer callbacks!
  */
 static void on_timer_cb(void *timer) {
     (void)timer;
@@ -1302,6 +1304,12 @@ static void on_timer_cb(void *timer) {
     if (g_pending_rebuild != 0U) {
         g_pending_rebuild = 0U;
         build_stage_screen();
+        return;
+    }
+
+    if (ctx->built_screen == SCREEN_KEYPAD &&
+        g_pin_reveal_active == 0U &&
+        g_cooldown_until_utc == 0U) {
         return;
     }
 
@@ -1392,8 +1400,28 @@ static void show_opaque_key_bar(int32_t x, int32_t y_bottom) {
     }
 }
 
-/* Instant LV_EVENT_PRESSED digit entry (zero missed clicks from micro-drift!) */
-static void handle_pin_digit(uint8_t ascii_digit, int32_t kx, int32_t ky_bar) {
+/* Deduplicates LV_EVENT_PRESSED (1U) + LV_EVENT_CLICKED (7U) per key:
+ * - If firmware fires 1U: handles immediately with 0ms latency, then ignores the matching 7U on release.
+ * - If firmware skips 1U and only fires 7U: handles cleanly on 7U release (same proven path as DESBLOQUEAR!). */
+static uint32_t keypad_should_handle(void *evt, uint32_t key_id) {
+    uint32_t code = evt ? F(lv_event_get_code)(evt) : 1U;
+    if (code == 1U) {
+        g_last_press_key = key_id;
+        return 1U;
+    }
+    if (code == 7U) {
+        if (g_last_press_key == key_id) {
+            g_last_press_key = 0U;
+            return 0U;
+        }
+        g_last_press_key = 0U;
+        return 1U;
+    }
+    return 0U;
+}
+
+static void handle_pin_digit_evt(void *evt, uint32_t key_id, uint8_t ascii_digit, int32_t kx, int32_t ky_bar) {
+    if (!keypad_should_handle(evt, key_id)) return;
     const totp_cfg_t *cfg = get_cfg();
     if (is_vault_open(cfg) || g_keypad_open == 0U) return;
 
@@ -1414,20 +1442,20 @@ static void handle_pin_digit(uint8_t ascii_digit, int32_t kx, int32_t ky_bar) {
     refresh_pin_ui(now_utc);
 }
 
-static void on_key_1(void *e) { (void)e; handle_pin_digit('1',   2,  96); }
-static void on_key_2(void *e) { (void)e; handle_pin_digit('2',  59,  96); }
-static void on_key_3(void *e) { (void)e; handle_pin_digit('3', 116,  96); }
-static void on_key_4(void *e) { (void)e; handle_pin_digit('4',   2, 168); }
-static void on_key_5(void *e) { (void)e; handle_pin_digit('5',  59, 168); }
-static void on_key_6(void *e) { (void)e; handle_pin_digit('6', 116, 168); }
-static void on_key_7(void *e) { (void)e; handle_pin_digit('7',   2, 240); }
-static void on_key_8(void *e) { (void)e; handle_pin_digit('8',  59, 240); }
-static void on_key_9(void *e) { (void)e; handle_pin_digit('9', 116, 240); }
-static void on_key_0(void *e) { (void)e; handle_pin_digit('0',  59, 312); }
+static void on_key_1(void *e) { handle_pin_digit_evt(e,  2U, '1',   2,  96); }
+static void on_key_2(void *e) { handle_pin_digit_evt(e,  3U, '2',  59,  96); }
+static void on_key_3(void *e) { handle_pin_digit_evt(e,  4U, '3', 116,  96); }
+static void on_key_4(void *e) { handle_pin_digit_evt(e,  5U, '4',   2, 168); }
+static void on_key_5(void *e) { handle_pin_digit_evt(e,  6U, '5',  59, 168); }
+static void on_key_6(void *e) { handle_pin_digit_evt(e,  7U, '6', 116, 168); }
+static void on_key_7(void *e) { handle_pin_digit_evt(e,  8U, '7',   2, 240); }
+static void on_key_8(void *e) { handle_pin_digit_evt(e,  9U, '8',  59, 240); }
+static void on_key_9(void *e) { handle_pin_digit_evt(e, 10U, '9', 116, 240); }
+static void on_key_0(void *e) { handle_pin_digit_evt(e,  1U, '0',  59, 312); }
 
 /* DEL: deletes last digit immediately; when empty, exits keypad back to VAULT LOCKED cover! */
 static void on_key_del(void *evt) {
-    (void)evt;
+    if (!keypad_should_handle(evt, 11U)) return;
     const totp_cfg_t *cfg = get_cfg();
     if (is_vault_open(cfg) || g_keypad_open == 0U) return;
 
@@ -1455,6 +1483,7 @@ static void on_key_del_long(void *evt) {
     (void)evt;
     const totp_cfg_t *cfg = get_cfg();
     if (is_vault_open(cfg) || g_keypad_open == 0U) return;
+    g_last_press_key = 11U;
     g_pin_len = 0U;
     g_pin_reveal_active = 0U;
     g_pin_reveal_deadline_utc = 0U;
@@ -1465,7 +1494,7 @@ static void on_key_del_long(void *evt) {
 }
 
 static void on_key_ok(void *evt) {
-    (void)evt;
+    if (!keypad_should_handle(evt, 12U)) return;
     const totp_cfg_t *cfg = get_cfg();
     if (is_vault_open(cfg) || g_keypad_open == 0U) return;
 
@@ -1521,11 +1550,12 @@ static void wire_tactile_button(void *btn, void (*click_cb)(void *)) {
     F(lv_obj_add_event_cb)(btn, click_cb, 7U, NULL);           /* LV_EVENT_CLICKED */
 }
 
-static void wire_instant_key(void *btn, void (*press_cb)(void *)) {
+static void wire_keypad_key(void *btn, void (*evt_cb)(void *)) {
     if (!btn) return;
     F(lv_obj_clear_flag)(btn, LV_FLAG_SCROLLABLE | LV_FLAG_SCROLL_CHAIN);
     F(lv_obj_add_flag)(btn, LV_FLAG_CLICKABLE);
-    F(lv_obj_add_event_cb)(btn, press_cb, 1U, NULL);           /* Instant LV_EVENT_PRESSED! */
+    F(lv_obj_add_event_cb)(btn, evt_cb, 1U, NULL);             /* LV_EVENT_PRESSED (0ms instant) */
+    F(lv_obj_add_event_cb)(btn, evt_cb, 7U, NULL);             /* LV_EVENT_CLICKED (bulletproof fallback) */
 }
 
 /* ============================================================================
@@ -1543,14 +1573,14 @@ static void create_header_widgets(void *root, tp_ctx_t *ctx) {
     ctx->batt_icon   = create_img(root, IMG_BATT_2, 138, 6);
 }
 
-/* Rebuilds ONLY inside our flat clickable root container ctx->stage (NEVER cleans app->root at runtime!) */
+/* Rebuilds a fresh clickable per-screen container inside ctx->stage (NEVER cleans app->root at runtime!) */
 static void build_stage_screen(void) {
     if (!g_ctx || !g_ctx->stage) return;
     tp_ctx_t *ctx = g_ctx;
     const totp_cfg_t *cfg = get_cfg();
 
     /* Preserve persistent handles across widget-pointer zeroing */
-    void *root = ctx->stage;
+    void *saved_stage = ctx->stage;
     void *saved_timer = ctx->timer;
 
     /* Enforce RTC auto-lock BEFORE deciding which single screen to build */
@@ -1559,25 +1589,35 @@ static void build_stage_screen(void) {
     check_auto_lock_expired(cfg, now_utc);
     uint32_t mode = desired_screen_mode(cfg);
 
-    F(GUI_ObjClean)(root);
+    F(GUI_ObjClean)(saved_stage);
     F(memset)(ctx, 0, (uint32_t)sizeof(tp_ctx_t));
-    ctx->stage = root;
+    ctx->stage = saved_stage;
     ctx->timer = saved_timer;
     init_dirty_cache(ctx);
     ctx->built_screen = mode;
-    g_suppress_click = 1U; /* Require fresh PRESSED on new screen before any CLICKED fires */
+    g_suppress_click = 0U; /* Allow immediate first-tap CLICKED on newly built screen */
+    g_last_press_key = 0U;
+
+    /* Fresh per-screen root inside clickable stage: zero stale flags, zero stale callbacks! */
+    void *root = F(lv_obj_create)(saved_stage);
+    ctx->screen_root = root;
+    F(lv_obj_add_style)(root, &g_style_bg, 0U);
+    F(lv_obj_set_pos)(root, 0, 0);
+    F(lv_obj_set_size)(root, 172, 320);
+    F(lv_obj_set_scrollbar_mode)(root, 0U);
 
     if (mode == SCREEN_COVER) {
         /* Ultra-lean VAULT LOCKED cover: [DESBLOQUEAR] centered at y=144..208 (far from DEL at y=247..316!) */
         F(lv_obj_clear_flag)(root, LV_FLAG_SCROLLABLE);
-        F(lv_obj_add_flag)(root, LV_FLAG_CLICKABLE | LV_FLAG_SCROLL_CHAIN);
+        F(lv_obj_add_flag)(root, LV_FLAG_CLICKABLE);
+        F(lv_obj_add_event_cb)(root, on_root_long_press, 5U, NULL);
 
         ctx->cover_bg   = create_img(root, IMG_COVER_BG, 0, 0);
         ctx->btn_unlock = create_img(root, IMG_BTN_UNLOCK, 10, 144);
         wire_tactile_button(ctx->btn_unlock, on_unlock_cover_click);
         create_header_widgets(root, ctx);
     } else if (mode == SCREEN_KEYPAD) {
-        /* Full-screen 3x4 keypad: 0 full-screen bitmaps, CLICKABLE on, SCROLLABLE+SCROLL_CHAIN disabled! */
+        /* Full-screen 3x4 keypad: 0 full-screen bitmaps, NO on_root_long_press, SCROLLABLE+SCROLL_CHAIN off! */
         F(lv_obj_clear_flag)(root, LV_FLAG_SCROLLABLE | LV_FLAG_SCROLL_CHAIN);
         F(lv_obj_add_flag)(root, LV_FLAG_CLICKABLE);
 
@@ -1602,33 +1642,34 @@ static void build_stage_screen(void) {
         set_visible(ctx->cd_img[0], 0U);
         set_visible(ctx->cd_img[1], 0U);
 
-        /* 12 giant 54x69 instant-press keys (1 callback each!) */
-        wire_instant_key(create_img(root, IMG_KEY_0 + 1U,   2,  31), on_key_1);
-        wire_instant_key(create_img(root, IMG_KEY_0 + 2U,  59,  31), on_key_2);
-        wire_instant_key(create_img(root, IMG_KEY_0 + 3U, 116,  31), on_key_3);
+        /* 12 giant 54x69 keys supporting BOTH 1U (PRESSED) + 7U (CLICKED) with zero double-entry! */
+        wire_keypad_key(create_img(root, IMG_KEY_0 + 1U,   2,  31), on_key_1);
+        wire_keypad_key(create_img(root, IMG_KEY_0 + 2U,  59,  31), on_key_2);
+        wire_keypad_key(create_img(root, IMG_KEY_0 + 3U, 116,  31), on_key_3);
 
-        wire_instant_key(create_img(root, IMG_KEY_0 + 4U,   2, 103), on_key_4);
-        wire_instant_key(create_img(root, IMG_KEY_0 + 5U,  59, 103), on_key_5);
-        wire_instant_key(create_img(root, IMG_KEY_0 + 6U, 116, 103), on_key_6);
+        wire_keypad_key(create_img(root, IMG_KEY_0 + 4U,   2, 103), on_key_4);
+        wire_keypad_key(create_img(root, IMG_KEY_0 + 5U,  59, 103), on_key_5);
+        wire_keypad_key(create_img(root, IMG_KEY_0 + 6U, 116, 103), on_key_6);
 
-        wire_instant_key(create_img(root, IMG_KEY_0 + 7U,   2, 175), on_key_7);
-        wire_instant_key(create_img(root, IMG_KEY_0 + 8U,  59, 175), on_key_8);
-        wire_instant_key(create_img(root, IMG_KEY_0 + 9U, 116, 175), on_key_9);
+        wire_keypad_key(create_img(root, IMG_KEY_0 + 7U,   2, 175), on_key_7);
+        wire_keypad_key(create_img(root, IMG_KEY_0 + 8U,  59, 175), on_key_8);
+        wire_keypad_key(create_img(root, IMG_KEY_0 + 9U, 116, 175), on_key_9);
 
         void *kdel = create_img(root, IMG_KEY_DEL, 2, 247);
-        wire_instant_key(kdel, on_key_del);
+        wire_keypad_key(kdel, on_key_del);
         if (kdel) F(lv_obj_add_event_cb)(kdel, on_key_del_long, 5U, NULL);
 
-        wire_instant_key(create_img(root, IMG_KEY_0 + 0U,  59, 247), on_key_0);
-        wire_instant_key(create_img(root, IMG_KEY_OK,     116, 247), on_key_ok);
+        wire_keypad_key(create_img(root, IMG_KEY_0 + 0U,  59, 247), on_key_0);
+        wire_keypad_key(create_img(root, IMG_KEY_OK,     116, 247), on_key_ok);
 
         /* 100% opaque 54x4 solid phosphor indicator bar (zero CPU alpha-blend!) */
         ctx->key_bar = create_rect(root, &g_style_crt_green, 2, 96, 54, 4);
         set_visible(ctx->key_bar, 0U);
     } else {
-        /* SCREEN_TOTP: Stacked 2x CRT Verde P1 (~50 widgets, lighter than Pomodoro!) */
+        /* SCREEN_TOTP: Stacked 2x CRT Verde P1 (~51 widgets, lighter than Pomodoro!) */
         F(lv_obj_clear_flag)(root, LV_FLAG_SCROLLABLE);
-        F(lv_obj_add_flag)(root, LV_FLAG_CLICKABLE | LV_FLAG_SCROLL_CHAIN);
+        F(lv_obj_add_flag)(root, LV_FLAG_CLICKABLE);
+        F(lv_obj_add_event_cb)(root, on_root_long_press, 5U, NULL);
 
         ctx->bg_img = create_img(root, IMG_BG, 0, 0);
         if (is_pin_protected(cfg)) {
@@ -1705,7 +1746,7 @@ static void *app_on_create(ams_app_t *app) {
     F(memset)(ctx, 0, (uint32_t)sizeof(tp_ctx_t));
     init_dirty_cache(ctx);
 
-    /* Permanent clickable root stage child inside app->root (flat 1-level hierarchy like Pomodoro!) */
+    /* Permanent immutable clickable stage inside app->root (NEVER mutated or given callbacks at runtime!) */
     void *stage = F(lv_obj_create)(app->root);
     ctx->stage = stage;
     F(lv_obj_add_style)(stage, &g_style_bg, 0U);
@@ -1714,7 +1755,6 @@ static void *app_on_create(ams_app_t *app) {
     F(lv_obj_clear_flag)(stage, LV_FLAG_SCROLLABLE);
     F(lv_obj_add_flag)(stage, LV_FLAG_CLICKABLE);
     F(lv_obj_set_scrollbar_mode)(stage, 0U);
-    F(lv_obj_add_event_cb)(stage, on_root_long_press, 5U, NULL);
 
     build_stage_screen();
     return app->root;
@@ -1739,6 +1779,7 @@ static void app_on_stop(ams_app_t *app) {
     (void)app;
     stop_active_timer();
     g_pending_rebuild = 0U;
+    g_last_press_key = 0U;
     g_keypad_open = 0U;
     g_pin_len = 0U;
     g_pin_reveal_active = 0U;
@@ -1812,6 +1853,7 @@ int dlmodule_init(void) {
     g_ctx = NULL;
     g_styles_ready = 0U;
     g_suppress_click = 0U;
+    g_last_press_key = 0U;
     g_pending_rebuild = 0U;
     g_selected_acc = 0U;
     g_fail_count = 0U;
