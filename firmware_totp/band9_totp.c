@@ -381,10 +381,14 @@ typedef struct {
     uint8_t      t_buf[32];
     uint8_t      ks_buf[32];
     uint8_t      tmp_in[24];
+    uint32_t     ipad_h[8];
+    uint32_t     opad_h[8];
+    uint8_t      pbkdf_blk[64];
 } tp_crypto_scratch_t;
 
 typedef struct {
     uint32_t built_screen;     /* SCREEN_COVER / SCREEN_KEYPAD / SCREEN_TOTP */
+    void *stage;               /* Private child of app->root (ONLY this is cleaned at runtime!) */
     void *root_cont;
 
     /* Header widgets (only allocated on SCREEN_COVER and SCREEN_TOTP) */
@@ -416,9 +420,9 @@ typedef struct {
     void *cd_img[2];
     void *key_bar;             /* 100% opaque 54x4 solid green bar (zero CPU alpha-blend!) */
 
-    void *timer;               /* 1s TOTP / cooldown / 1s echo timer */
-    void *rebuild_timer;       /* deferred 1-shot 20ms screen transition timer */
+    void *timer;               /* Single persistent timer: created ONLY in on_start, deleted ONLY in on_stop/on_destroy */
 
+    int32_t  last_rtc_sec;
     int32_t  last_clk_min;
     int32_t  last_clk_hour;
     int32_t  last_batt;
@@ -440,9 +444,9 @@ typedef struct {
 static rtc_time_t          g_rtc;
 static tp_crypto_scratch_t g_crypto;
 static totp_account_t      g_dec_accounts[TOTP_MAX_ACCOUNTS];
-static ams_app_t          *g_app = NULL;
 static uint32_t            g_unlocked = 0U;
 static uint32_t            g_keypad_open = 0U;
+static uint32_t            g_pending_rebuild = 0U;
 static uint32_t            g_unlock_start_utc = 0U;
 static uint32_t            g_unlock_deadline_utc = 0U;
 static uint32_t            g_selected_acc = 0U;
@@ -693,7 +697,10 @@ static void pbkdf2_hmac_sha256_32(
     if (iters > 16384U) iters = 16384U;
     if (pwd_len > 64U) pwd_len = 64U;
 
-    uint32_t ipad_h[8], opad_h[8];
+    uint32_t *ipad_h = g_crypto.ipad_h;
+    uint32_t *opad_h = g_crypto.opad_h;
+    uint8_t  *blk    = g_crypto.pbkdf_blk;
+
     for (uint32_t i = 0U; i < 64U; i++) {
         uint8_t kb = (i < pwd_len) ? pwd[i] : 0U;
         g_crypto.key_pad[i] = (uint8_t)(kb ^ 0x36U);
@@ -715,7 +722,6 @@ static void pbkdf2_hmac_sha256_32(
     hmac_sha256_2(pwd, pwd_len, g_crypto.tmp_in, 20U, NULL, 0U, g_crypto.u_buf);
     for (uint32_t i = 0U; i < 32U; i++) g_crypto.t_buf[i] = g_crypto.u_buf[i];
 
-    uint8_t blk[64];
     for (uint32_t i = 32U; i < 64U; i++) blk[i] = 0U;
     blk[32] = 0x80U;
     blk[62] = 0x03U;
@@ -736,9 +742,6 @@ static void pbkdf2_hmac_sha256_32(
         }
     }
     for (uint32_t i = 0U; i < 32U; i++) out32[i] = g_crypto.t_buf[i];
-    secure_zero((volatile uint8_t *)ipad_h, (uint32_t)sizeof(ipad_h));
-    secure_zero((volatile uint8_t *)opad_h, (uint32_t)sizeof(opad_h));
-    secure_zero((volatile uint8_t *)blk, (uint32_t)sizeof(blk));
 }
 
 static uint32_t verify_and_decrypt_vault(const totp_cfg_t *cfg, const uint8_t *pin, uint32_t pin_len) {
@@ -915,26 +918,10 @@ static void stop_active_timer(void) {
     }
 }
 
-static void stop_rebuild_timer(void) {
-    if (g_ctx && g_ctx->rebuild_timer) {
-        F(lv_timer_del)(g_ctx->rebuild_timer);
-        g_ctx->rebuild_timer = NULL;
-    }
-}
-
 static void on_timer_cb(void *timer);
-static void on_rebuild_timer_cb(void *timer);
 
-static void ensure_timer_running(void) {
-    if (g_ctx && !g_ctx->timer) {
-        g_ctx->timer = F(lv_timer_create)(on_timer_cb, 1000U, NULL);
-    }
-}
-
-static void schedule_screen_rebuild(void) {
-    if (g_ctx && !g_ctx->rebuild_timer) {
-        g_ctx->rebuild_timer = F(lv_timer_create)(on_rebuild_timer_cb, 20U, NULL);
-    }
+static void request_screen_rebuild(void) {
+    g_pending_rebuild = 1U;
 }
 
 static void lock_and_wipe_vault(void) {
@@ -1021,6 +1008,7 @@ static void *create_rect(void *parent, tp_lv_style_t *st, int32_t x, int32_t y, 
 }
 
 static void init_dirty_cache(tp_ctx_t *ctx) {
+    ctx->last_rtc_sec  = -1;
     ctx->last_clk_min  = -1;
     ctx->last_clk_hour = -1;
     ctx->last_batt     = -1;
@@ -1189,19 +1177,13 @@ static void refresh_pin_ui(uint32_t now_utc) {
             set_visible(ctx->cd_img[1], 0U);
         }
     }
-
-    if (cd > 0U || show_echo) {
-        ensure_timer_running();
-    } else {
-        stop_active_timer();
-    }
 }
 
-static void build_active_screen(ams_app_t *app, uint32_t allow_timer);
+static void build_stage_screen(void);
 
 static void refresh_ui(void) {
     tp_ctx_t *ctx = g_ctx;
-    if (!ctx || !ctx->root_cont) return;
+    if (!ctx || !ctx->stage || !ctx->root_cont) return;
     const totp_cfg_t *cfg = get_cfg();
     const tp_img_table_t *imgs = get_imgs();
 
@@ -1213,17 +1195,13 @@ static void refresh_ui(void) {
 
     uint32_t want = desired_screen_mode(cfg);
     if (ctx->built_screen != want) {
-        /* Safe to rebuild immediately here (called from on_start / timer) */
-        if (g_app) {
-            build_active_screen(g_app, 1U);
-        }
+        build_stage_screen();
         return;
     }
 
     update_header_clock();
 
     if (want == SCREEN_COVER) {
-        stop_active_timer();
         return;
     }
     if (want == SCREEN_KEYPAD) {
@@ -1311,17 +1289,30 @@ static void refresh_ui(void) {
  * LVGL Timers, Carousel Long-Press & Instant-Response Keypad Callbacks
  * ============================================================================ */
 
+/*
+ * Single persistent 100ms timer (ONLY created in app_on_start, ONLY deleted in app_on_stop/destroy!).
+ * - Screen transitions flagged by touch callbacks run safely here outside widget event dispatch (<=100ms).
+ * - Steady-state ticks skip 9/10 ticks when RTC second is unchanged -> identical 1Hz cost to Pomodoro,
+ *   ZERO TOTP/crypto while locked, and ZERO lv_timer_del() inside timer callbacks!
+ */
 static void on_timer_cb(void *timer) {
     (void)timer;
-    refresh_ui();
-}
+    tp_ctx_t *ctx = g_ctx;
+    if (!ctx || !ctx->stage) return;
 
-static void on_rebuild_timer_cb(void *timer) {
-    (void)timer;
-    stop_rebuild_timer();
-    if (g_app && g_ctx) {
-        build_active_screen(g_app, 1U);
+    if (g_pending_rebuild != 0U) {
+        g_pending_rebuild = 0U;
+        build_stage_screen();
+        return;
     }
+
+    F(ADL_GetRtcTime)(&g_rtc);
+    int32_t cur_sec = g_rtc.sec;
+    if (cur_sec == ctx->last_rtc_sec) {
+        return;
+    }
+    ctx->last_rtc_sec = cur_sec;
+    refresh_ui();
 }
 
 static void on_btn_press(void *evt) {
@@ -1377,8 +1368,7 @@ static void on_lock_click(void *evt) {
     if (!is_pin_protected(cfg)) return;
     g_pin_err_flag = 0U;
     lock_and_wipe_vault();
-    stop_active_timer();
-    schedule_screen_rebuild();
+    request_screen_rebuild();
 }
 
 static void on_unlock_cover_click(void *evt) {
@@ -1392,7 +1382,7 @@ static void on_unlock_cover_click(void *evt) {
     g_pin_reveal_active = 0U;
     g_pin_reveal_deadline_utc = 0U;
     secure_zero(g_pin_buf, TOTP_PIN_MAX_LEN);
-    schedule_screen_rebuild();
+    request_screen_rebuild();
 }
 
 static void show_opaque_key_bar(int32_t x, int32_t y_bottom) {
@@ -1456,8 +1446,7 @@ static void on_key_del(void *evt) {
         /* Always let user escape back to VAULT LOCKED cover to switch watchface! */
         g_pin_err_flag = 0U;
         g_keypad_open = 0U;
-        stop_active_timer();
-        schedule_screen_rebuild();
+        request_screen_rebuild();
     }
 }
 
@@ -1472,8 +1461,7 @@ static void on_key_del_long(void *evt) {
     g_pin_err_flag = 0U;
     g_keypad_open = 0U;
     secure_zero(g_pin_buf, TOTP_PIN_MAX_LEN);
-    stop_active_timer();
-    schedule_screen_rebuild();
+    request_screen_rebuild();
 }
 
 static void on_key_ok(void *evt) {
@@ -1510,8 +1498,7 @@ static void on_key_ok(void *evt) {
         g_cooldown_until_utc = 0U;
         g_unlock_start_utc = now_utc;
         g_unlock_deadline_utc = (cfg->auto_lock_sec > 0U) ? (now_utc + (uint32_t)cfg->auto_lock_sec) : 0U;
-        stop_active_timer();
-        schedule_screen_rebuild();
+        request_screen_rebuild();
     } else {
         g_fail_count++;
         uint32_t penalty;
@@ -1556,13 +1543,15 @@ static void create_header_widgets(void *root, tp_ctx_t *ctx) {
     ctx->batt_icon   = create_img(root, IMG_BATT_2, 138, 6);
 }
 
-static void build_active_screen(ams_app_t *app, uint32_t allow_timer) {
-    if (!app || !app->root || !g_ctx) return;
+/* Rebuilds ONLY inside our private child container ctx->stage (NEVER cleans app->root at runtime!) */
+static void build_stage_screen(void) {
+    if (!g_ctx || !g_ctx->stage) return;
     tp_ctx_t *ctx = g_ctx;
     const totp_cfg_t *cfg = get_cfg();
 
-    stop_active_timer();
-    stop_rebuild_timer();
+    /* Preserve persistent handles across widget-pointer zeroing */
+    void *saved_stage = ctx->stage;
+    void *saved_timer = ctx->timer;
 
     /* Enforce RTC auto-lock BEFORE deciding which single screen to build */
     F(ADL_GetRtcTime)(&g_rtc);
@@ -1570,26 +1559,29 @@ static void build_active_screen(ams_app_t *app, uint32_t allow_timer) {
     check_auto_lock_expired(cfg, now_utc);
     uint32_t mode = desired_screen_mode(cfg);
 
-    F(GUI_ObjClean)(app->root);
+    F(GUI_ObjClean)(saved_stage);
     F(memset)(ctx, 0, (uint32_t)sizeof(tp_ctx_t));
+    ctx->stage = saved_stage;
+    ctx->timer = saved_timer;
     init_dirty_cache(ctx);
     ctx->built_screen = mode;
     g_suppress_click = 1U; /* Require fresh PRESSED on new screen before any CLICKED fires */
 
-    void *root = F(lv_obj_create)(app->root);
+    void *root = F(lv_obj_create)(saved_stage);
     ctx->root_cont = root;
     F(lv_obj_add_style)(root, &g_style_bg, 0U);
+    F(lv_obj_set_pos)(root, 0, 0);
     F(lv_obj_set_size)(root, 172, 320);
     F(lv_obj_set_scrollbar_mode)(root, 0U);
 
     if (mode == SCREEN_COVER) {
-        /* Ultra-lean VAULT LOCKED cover: 11 LVGL widgets, 4 callbacks, 0 timers! */
+        /* Ultra-lean VAULT LOCKED cover: [DESBLOQUEAR] centered at y=144..208 (far from DEL at y=247..316!) */
         F(lv_obj_clear_flag)(root, LV_FLAG_SCROLLABLE);
         F(lv_obj_add_flag)(root, LV_FLAG_CLICKABLE);
         F(lv_obj_add_event_cb)(root, on_root_long_press, 5U, NULL);
 
         ctx->cover_bg   = create_img(root, IMG_COVER_BG, 0, 0);
-        ctx->btn_unlock = create_img(root, IMG_BTN_UNLOCK, 10, 236);
+        ctx->btn_unlock = create_img(root, IMG_BTN_UNLOCK, 10, 144);
         wire_tactile_button(ctx->btn_unlock, on_unlock_cover_click);
         create_header_widgets(root, ctx);
     } else if (mode == SCREEN_KEYPAD) {
@@ -1689,18 +1681,14 @@ static void build_active_screen(ams_app_t *app, uint32_t allow_timer) {
     refresh_ui();
     const uint8_t *us = F(USER_GetState)();
     if (us) update_battery_ui((uint32_t)us[0x3eU]);
-
-    if (allow_timer && ctx->built_screen == SCREEN_TOTP) {
-        ensure_timer_running();
-    }
 }
 
 /* ============================================================================
- * Band 9 Active AMS Lifecycle (app_ops)
+ * Band 9 Active AMS Lifecycle (app_ops) — matches band9_pomodoro.c exactly!
  * ============================================================================ */
 
 static void app_on_prepare(ams_app_t *app) {
-    g_app = app;
+    (void)app;
     if (!g_ctx) {
         g_ctx = (tp_ctx_t *)F(AMS_Malloc)((uint32_t)sizeof(tp_ctx_t));
     }
@@ -1713,34 +1701,51 @@ static void app_on_prepare(ams_app_t *app) {
 
 static void *app_on_create(ams_app_t *app) {
     if (!app) return NULL;
-    g_app = app;
     if (!g_ctx) app_on_prepare(app);
-    if (!g_ctx) return app->root;
+    tp_ctx_t *ctx = g_ctx;
+    if (!ctx) return app->root;
 
     if (!app->root) {
         app->root = F(lv_obj_create)(NULL);
     }
-    build_active_screen(app, 0U);
+    stop_active_timer();
+    g_pending_rebuild = 0U;
+    F(GUI_ObjClean)(app->root);
+    F(memset)(ctx, 0, (uint32_t)sizeof(tp_ctx_t));
+    init_dirty_cache(ctx);
+
+    /* Private permanent stage child inside app->root (never touches app->root after on_create!) */
+    void *stage = F(lv_obj_create)(app->root);
+    ctx->stage = stage;
+    F(lv_obj_add_style)(stage, &g_style_bg, 0U);
+    F(lv_obj_set_pos)(stage, 0, 0);
+    F(lv_obj_set_size)(stage, 172, 320);
+    F(lv_obj_clear_flag)(stage, LV_FLAG_CLICKABLE | LV_FLAG_SCROLLABLE);
+    F(lv_obj_set_scrollbar_mode)(stage, 0U);
+
+    build_stage_screen();
     return app->root;
 }
 
 static void app_on_start(ams_app_t *app) {
-    if (app) g_app = app;
-    if (!g_ctx) return;
+    (void)app;
+    tp_ctx_t *ctx = g_ctx;
+    if (!ctx || !ctx->stage) return;
 
+    g_pending_rebuild = 0U;
     refresh_ui();
     const uint8_t *us = F(USER_GetState)();
     if (us) update_battery_ui((uint32_t)us[0x3eU]);
 
-    if (g_ctx->built_screen == SCREEN_TOTP) {
-        ensure_timer_running();
+    if (!ctx->timer) {
+        ctx->timer = F(lv_timer_create)(on_timer_cb, 100U, NULL);
     }
 }
 
 static void app_on_stop(ams_app_t *app) {
     (void)app;
     stop_active_timer();
-    stop_rebuild_timer();
+    g_pending_rebuild = 0U;
     g_keypad_open = 0U;
     g_pin_len = 0U;
     g_pin_reveal_active = 0U;
@@ -1755,7 +1760,7 @@ static void app_on_stop(ams_app_t *app) {
 
 static void *app_on_destroy(ams_app_t *app) {
     stop_active_timer();
-    stop_rebuild_timer();
+    g_pending_rebuild = 0U;
     lock_and_wipe_vault();
     if (app && app->root) {
         F(GUI_ObjClean)(app->root);
@@ -1765,7 +1770,6 @@ static void *app_on_destroy(ams_app_t *app) {
         F(AMS_FreeMem)(g_ctx);
         g_ctx = NULL;
     }
-    g_app = NULL;
     return app ? app->root : NULL;
 }
 
@@ -1812,10 +1816,10 @@ static const ams_app_info_t g_app_info = {
 
 __attribute__((visibility("default"), used))
 int dlmodule_init(void) {
-    g_app = NULL;
     g_ctx = NULL;
     g_styles_ready = 0U;
     g_suppress_click = 0U;
+    g_pending_rebuild = 0U;
     g_selected_acc = 0U;
     g_fail_count = 0U;
     g_cooldown_until_utc = 0U;

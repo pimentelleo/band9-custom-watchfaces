@@ -418,44 +418,47 @@ object TotpAppBuilder {
         return bmp
     }
 
-    /** Clean VAULT LOCKED idle cover shown until the user taps [ DESBLOQUEAR ] (zero accidental key presses). */
+    /** Clean VAULT LOCKED idle cover: padlock at top (y=36..128), open center (y=144..208) for DESBLOQUEAR button,
+     *  and empty non-clickable bottom area (y=224..310) so DEL at y=247..316 can NEVER double-tap DESBLOQUEAR! */
     private fun renderLockCoverBackground(): Bitmap {
         val bmp = Bitmap.createBitmap(172, 320, Bitmap.Config.ARGB_8888)
         drawCrtBaseWithHeader(bmp, showLockedLabel = true)
         val c = Canvas(bmp)
         val p = Paint().apply { isAntiAlias = false; style = Paint.Style.FILL }
 
-        // Centered terminal vault frame (x=10..162, y=42..220)
+        // Compact top padlock card (x=12..160, y=36..128)
         p.color = COL_PANEL
-        c.drawRoundRect(RectF(10f, 42f, 162f, 220f), 8f, 8f, p)
+        c.drawRoundRect(RectF(12f, 36f, 160f, 128f), 8f, 8f, p)
         p.style = Paint.Style.STROKE
         p.strokeWidth = 1.5f
         p.color = COL_BORDER_HI
-        c.drawRoundRect(RectF(10.75f, 42.75f, 161.25f, 219.25f), 8f, 8f, p)
+        c.drawRoundRect(RectF(12.75f, 36.75f, 159.25f, 127.25f), 8f, 8f, p)
 
-        // Glowing geometric padlock
+        // Glowing geometric padlock centered in top card (y=46..100)
         p.style = Paint.Style.STROKE
-        p.strokeWidth = 4f
+        p.strokeWidth = 3.5f
         p.color = COL_INK
-        c.drawArc(RectF(68f, 64f, 104f, 102f), 180f, 180f, false, p)
-        c.drawLine(68f, 82f, 68f, 94f, p)
-        c.drawLine(104f, 82f, 104f, 94f, p)
+        c.drawArc(RectF(72f, 46f, 100f, 76f), 180f, 180f, false, p)
+        c.drawLine(72f, 60f, 72f, 70f, p)
+        c.drawLine(100f, 60f, 100f, 70f, p)
         p.style = Paint.Style.FILL
         p.color = 0xFF0A2414.toInt()
-        c.drawRoundRect(RectF(56f, 94f, 116f, 134f), 5f, 5f, p)
+        c.drawRoundRect(RectF(62f, 70f, 110f, 100f), 4f, 4f, p)
         p.style = Paint.Style.STROKE
-        p.strokeWidth = 3f
+        p.strokeWidth = 2.5f
         p.color = COL_INK
-        c.drawRoundRect(RectF(56f, 94f, 116f, 134f), 5f, 5f, p)
+        c.drawRoundRect(RectF(62f, 70f, 110f, 100f), 4f, 4f, p)
         p.style = Paint.Style.FILL
-        c.drawCircle(86f, 113f, 5f, p)
+        c.drawCircle(86f, 85f, 4f, p)
 
         val t1 = "VAULT LOCKED"
-        drawPixelText(bmp, t1, (172 - textWidth(t1, 1)) / 2, 152, COL_INK, scale = 1)
+        drawPixelText(bmp, t1, (172 - textWidth(t1, 1)) / 2, 110, COL_INK, scale = 1)
+
+        // Subtle bottom info below the centered DESBLOQUEAR button (y=232..276)
         val t2 = "PBKDF2 - 2FA"
-        drawPixelText(bmp, t2, (172 - textWidth(t2, 1)) / 2, 174, COL_DIM, scale = 1)
+        drawPixelText(bmp, t2, (172 - textWidth(t2, 1)) / 2, 236, COL_DIM, scale = 1)
         val t3 = "*** ***"
-        drawPixelText(bmp, t3, (172 - textWidth(t3, 1)) / 2, 194, COL_CORE, scale = 1)
+        drawPixelText(bmp, t3, (172 - textWidth(t3, 1)) / 2, 258, COL_DIM, scale = 1)
         return bmp
     }
 

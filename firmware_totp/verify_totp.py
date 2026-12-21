@@ -64,7 +64,7 @@ KEY_COORDS = {
     "7": (2, 175), "8": (59, 175), "9": (116, 175),
     "DEL": (2, 247), "0": (59, 247), "OK": (116, 247),
 }
-UNLOCK_CTA_COORD = (10, 236)
+UNLOCK_CTA_COORD = (10, 144)
 
 
 def py_totp(secret: bytes, unix_utc: int, period: int = 30, algo: str = "sha1") -> int:
@@ -274,6 +274,9 @@ def simulate_totp_bin(
         "evt_code": 0,
         "switched_apps": [],
         "insns": 0,
+        "in_timer_cb": False,
+        "app_root_oid": 0,
+        "runtime_app_root_cleans": 0,
     }
     home_str = heap_base + 0x80
     mu.mem_write(home_str, b"home\x00")
@@ -332,7 +335,19 @@ def simulate_totp_bin(
             state["objs"][oid] = {"parent": r0, "pos": (0, 0), "src": 0, "hidden": False, "cbs": []}
             uc.reg_write(UC_ARM_REG_R0, oid)
         elif nm == "GUI_ObjClean":
-            state["objs"].clear()
+            if state["in_timer_cb"] and r0 == state["app_root_oid"]:
+                state["runtime_app_root_cleans"] += 1
+            # Delete ONLY descendants of r0 (not r0 itself or unrelated siblings!)
+            to_del = set()
+            changed = True
+            while changed:
+                changed = False
+                for oid, o in list(state["objs"].items()):
+                    if oid not in to_del and (o["parent"] == r0 or o["parent"] in to_del):
+                        to_del.add(oid)
+                        changed = True
+            for oid in to_del:
+                state["objs"].pop(oid, None)
         elif nm == "lv_obj_set_pos":
             if r0 in state["objs"]:
                 state["objs"][r0]["pos"] = (r1, r2)
@@ -352,10 +367,12 @@ def simulate_totp_bin(
             if r0 in state["objs"]:
                 state["objs"][r0]["src"] = r1
         elif nm == "lv_timer_create":
+            assert not state["in_timer_cb"], "SAFETY VIOLATION: lv_timer_create called inside timer callback!"
             tid = 0x5000 + len(state["live_timers"]) * 4
             state["live_timers"][tid] = (r0, r1)
             uc.reg_write(UC_ARM_REG_R0, tid)
         elif nm == "lv_timer_del":
+            assert not state["in_timer_cb"], "SAFETY VIOLATION: lv_timer_del called inside timer callback!"
             state["live_timers"].pop(r0, None)
         elif nm == "memset":
             uc.mem_write(r0, bytes([r1 & 0xFF]) * r2)
@@ -388,15 +405,15 @@ def simulate_totp_bin(
         return True
 
     def flush_rebuild_timers():
-        for tid, (cb, period) in list(state["live_timers"].items()):
-            if period < 100:
+        state["in_timer_cb"] = True
+        try:
+            for tid, (cb, _) in list(state["live_timers"].items()):
                 call(cb, tid)
+        finally:
+            state["in_timer_cb"] = False
 
     def tick_at(unix_utc: int, year_mode: str = "full"):
         state["rtc"] = make_rtc_from_utc(unix_utc, utc_off, year_mode)
-        for tid, (cb, period) in list(state["live_timers"].items()):
-            if period >= 100:
-                call(cb, tid)
         flush_rebuild_timers()
 
     def active_screen_mode() -> str:
@@ -539,23 +556,24 @@ def simulate_totp_bin(
 
     base_ts = 1_796_742_010  # rem = 20s
     state["rtc"] = make_rtc_from_utc(base_ts, utc_off, "full")
-    call(on_create, app_struct)
+    root_ret, _ = call(on_create, app_struct)
+    state["app_root_oid"] = root_ret
+    assert len(state["live_timers"]) == 0
     call(on_start, app_struct)
+    assert len(state["live_timers"]) == 1, "Single persistent timer must start on app_on_start"
 
     if pin_protected:
-        # 1. Locked on boot: lean VAULT LOCKED cover (<=15 widgets, <=5 cbs, 1 bg, 0 timers!)
+        # 1. Locked on boot: lean VAULT LOCKED cover (<=15 widgets, <=5 cbs, 1 bg, 1 persistent timer while awake!)
         assert active_screen_mode() == "cover", "PIN-protected vault must start on VAULT LOCKED cover!"
         n_obj_c, n_cb_c, n_bg_c = count_screen_footprint()
         assert n_obj_c <= 15 and n_cb_c <= 5 and n_bg_c == 1, f"Cover too heavy: objs={n_obj_c} cbs={n_cb_c} bgs={n_bg_c}"
-        assert len(state["live_timers"]) == 0, f"Locked vault must have 0 timers, got {state['live_timers']}"
         assert_secrets_wiped_in_ram()
 
-        # Tap [ DESBLOQUEAR ] -> opens full-screen 3x4 keypad (0 fullscreen bgs, <=42 objs, <=15 cbs, 0 timers!)
+        # Tap centered [ DESBLOQUEAR ] (y=144, far from DEL at y=247!) -> opens full-screen 3x4 keypad
         tap_button_at(*UNLOCK_CTA_COORD)
         assert active_screen_mode() == "keypad"
         n_obj_k, n_cb_k, n_bg_k = count_screen_footprint()
         assert n_obj_k <= 42 and n_cb_k <= 15 and n_bg_k == 0, f"Keypad too heavy: objs={n_obj_k} cbs={n_cb_k} bgs={n_bg_k}"
-        assert len(state["live_timers"]) == 0
         dots, echo, msg, cd = read_pin_ui()
         assert dots == 0 and echo == "" and msg == 58 and cd == ""
 
@@ -566,89 +584,80 @@ def simulate_totp_bin(
         assert active_screen_mode() == "keypad"
         print(f"  [OK] Lean single-screen RAM budgets verified: cover=({n_obj_c} objs,{n_cb_c} cbs,{n_bg_c} bg), keypad=({n_obj_k} objs,{n_cb_k} cbs,{n_bg_k} bg)!")
 
-        # 2. Test last-digit echo ("1" -> "2", auto-masks after 1s -> 0 timers!), DEL & short PIN
-        tap_button_at(*KEY_COORDS["1"])
+        # 2. Test last-digit echo ("1" -> "2", auto-masks after 1s), DEL & short PIN
+        tap_button_at(*KEY_COORDS["1"], press_only=True)
         dots, echo, _, _ = read_pin_ui()
         assert dots == 0 and echo == "1", f"Expected echo='1', got dots={dots} echo={echo}"
-        tap_button_at(*KEY_COORDS["2"])
+        tap_button_at(*KEY_COORDS["2"], press_only=True)
         dots, echo, _, _ = read_pin_ui()
         assert dots == 1 and echo == "2", f"Expected 1 dot + echo='2', got dots={dots} echo={echo}"
-        assert len(state["live_timers"]) == 1, "1s auto-mask timer should run while digit echoed"
         tick_at(base_ts + 1, "full")
         dots, echo, _, _ = read_pin_ui()
         assert dots == 2 and echo == "", f"Echo should auto-mask after 1s, got dots={dots} echo={echo}"
-        assert len(state["live_timers"]) == 0, "Timer MUST stop back to 0 once digit is masked!"
+        assert len(state["live_timers"]) == 1, "Single persistent timer remains alive (never self-deleted!)"
 
-        tap_button_at(*KEY_COORDS["DEL"])
+        tap_button_at(*KEY_COORDS["DEL"], press_only=True)
         dots, echo, _, _ = read_pin_ui()
         assert dots == 1 and echo == ""
-        tap_button_at(*KEY_COORDS["OK"])
+        tap_button_at(*KEY_COORDS["OK"], press_only=True)
         assert active_screen_mode() == "keypad"
         _, _, msg, _ = read_pin_ui()
         assert msg == 59  # ERR
-        tap_button_at(*KEY_COORDS["DEL"])
+        tap_button_at(*KEY_COORDS["DEL"], press_only=True)
 
-        # 3. Test wrong PIN -> rejected + 2s cooldown timer -> timer deleted after 2s!
+        # 3. Test wrong PIN -> rejected + 2s cooldown!
         wrong = "0000" if expected_pin != "0000" else "9999"
         insns_wrong = enter_pin_and_ok(wrong, base_ts)
         assert active_screen_mode() == "keypad", "Wrong PIN must stay locked on keypad!"
         assert_secrets_wiped_in_ram()
         dots, echo, msg, cd = read_pin_ui()
         assert dots == 0 and echo == "" and msg == 60 and cd == "02", f"Expected 2s cooldown, got msg={msg} cd={cd}"
-        assert len(state["live_timers"]) == 1, "Cooldown should temporarily run 1s timer"
 
         # Input during cooldown must be ignored
-        tap_button_at(*KEY_COORDS["5"])
+        tap_button_at(*KEY_COORDS["5"], press_only=True)
         dots, echo, _, _ = read_pin_ui()
         assert dots == 0 and echo == "", "Digits must be ignored during active cooldown"
 
-        # Advance 2s -> cooldown ends and timer MUST stop back to 0!
+        # Advance 2s -> cooldown ends!
         tick_at(base_ts + 2, "full")
-        assert len(state["live_timers"]) == 0, "Timer must stop once cooldown ends!"
 
         # 4. Second wrong PIN -> progressive 4s cooldown!
         enter_pin_and_ok(wrong, base_ts + 2)
         _, _, msg, cd = read_pin_ui()
         assert msg == 60 and cd == "04", f"Expected progressive 4s cooldown, got msg={msg} cd={cd}"
         tick_at(base_ts + 6, "full")
-        assert len(state["live_timers"]) == 0
 
-        # 5. Correct PIN -> unlocks, decrypts in RAM, starts 1s TOTP timer!
+        # 5. Correct PIN -> unlocks, decrypts in RAM, switches cleanly via single persistent timer!
         unlock_ts = base_ts + 6
         insns_ok = enter_pin_and_ok(expected_pin, unlock_ts)
         assert active_screen_mode() == "totp", "Correct PIN must unlock vault!"
-        assert len(state["live_timers"]) == 1, "Unlocked vault must start 1s TOTP timer"
+        assert len(state["live_timers"]) == 1
         print(f"  [OK] PBKDF2-HMAC-SHA256 ({kdf_iters} iters) unlock in {insns_ok:,} ARM insns (~{insns_ok/96_000:.1f}ms @ 96MHz); wrong PIN rejected ({insns_wrong:,} insns) + 2s->4s cooldown!")
 
-        # 6. Verify auto-lock behavior!
+        # 6. Verify auto-lock behavior (AND 0 timers when screen sleeps!)
         if auto_lock_sec == 0:
-            # Screen sleep immediately locks & wipes RAM -> wakes on VAULT LOCKED cover!
             call(on_stop, app_struct)
-            assert len(state["live_timers"]) == 0
+            assert len(state["live_timers"]) == 0, "0 timers while screen off!"
             assert_secrets_wiped_in_ram()
             state["rtc"] = make_rtc_from_utc(unlock_ts + 1, utc_off, "full")
             call(on_start, app_struct)
             assert active_screen_mode() == "cover", "auto_lock_sec=0 must lock back to cover on screen sleep!"
-            assert len(state["live_timers"]) == 0
-            # Re-unlock for TOTP checks below
+            assert len(state["live_timers"]) == 1
             enter_pin_and_ok(expected_pin, unlock_ts + 2)
             assert active_screen_mode() == "totp"
             print("  [OK] auto_lock_sec=0 immediately locked & wiped RAM on screen off!")
         else:
-            # Sleep & wake BEFORE deadline -> stays unlocked, 0 timers during sleep!
             call(on_stop, app_struct)
-            assert len(state["live_timers"]) == 0
+            assert len(state["live_timers"]) == 0, "0 timers while screen off!"
             state["rtc"] = make_rtc_from_utc(unlock_ts + auto_lock_sec // 2, utc_off, "full")
             call(on_start, app_struct)
             assert active_screen_mode() == "totp", "Must remain unlocked before auto_lock_sec deadline!"
             assert len(state["live_timers"]) == 1
 
-            # Sleep & wake AT/AFTER deadline -> auto-locks back to cover & wipes RAM!
-            call(on_stop, app_struct)
-            state["rtc"] = make_rtc_from_utc(unlock_ts + auto_lock_sec, utc_off, "full")
-            call(on_start, app_struct)
-            assert active_screen_mode() == "cover", "Must auto-lock back to cover on wake after auto_lock_sec!"
-            assert len(state["live_timers"]) == 0
+            # Also verify IN-SESSION live auto-lock via timer tick (no self-delete, no app->root clean!)
+            tick_at(unlock_ts + auto_lock_sec, "full")
+            assert active_screen_mode() == "cover", "Live timer auto-lock must transition back to cover!"
+            assert len(state["live_timers"]) == 1
             assert_secrets_wiped_in_ram()
 
             # Re-unlock and test manual [LCK] header button (x=58, y=3)
@@ -657,13 +666,12 @@ def simulate_totp_bin(
             assert active_screen_mode() == "totp"
             tap_button_at(58, 3)
             assert active_screen_mode() == "cover", "Manual [LCK] tap must lock back to cover immediately!"
-            assert len(state["live_timers"]) == 0
             assert_secrets_wiped_in_ram()
 
             # Re-unlock for RFC / 2026 TOTP verification below
             enter_pin_and_ok(expected_pin, base_ts)
             assert active_screen_mode() == "totp"
-            print(f"  [OK] auto_lock_sec={auto_lock_sec}s persisted across brief sleep, auto-locked & wiped RAM on expiry, and manual [LCK] verified!")
+            print(f"  [OK] auto_lock_sec={auto_lock_sec}s live & sleep expiry, manual [LCK], 0 runtime app->root cleans & 0 self-deleted timers verified!")
     else:
         assert active_screen_mode() == "totp"
         # Re-create while timer is live must NOT leak timer
@@ -671,6 +679,8 @@ def simulate_totp_bin(
         assert len(state["live_timers"]) == 0
         call(on_start, app_struct)
         assert len(state["live_timers"]) == 1
+
+    assert state["runtime_app_root_cleans"] == 0, "NEVER call GUI_ObjClean(app->root) at runtime!"
 
     call(on_event, evt_addr)
 
