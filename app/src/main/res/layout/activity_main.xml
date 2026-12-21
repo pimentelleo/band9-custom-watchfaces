@@ -1317,6 +1317,24 @@
                                 android:visibility="gone" />
                         </LinearLayout>
 
+                        <!-- Notificar apenas quando estiver no pulso (SystemSetting.only_wear + BasicStatus.wearing) -->
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/swBandNotifyOnlyWear"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:text="Notificar apenas quando estiver no pulso"
+                            android:textColor="@color/text_primary"
+                            android:textSize="13sp" />
+
+                        <TextView
+                            android:id="@+id/tvBandNotifyOnlyWearHint"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="Configura o campo nativo only_wear na pulseira e pausa o envio BLE se ela reportar estar fora do pulso."
+                            android:textColor="@color/text_secondary"
+                            android:textSize="11sp" />
+
                         <!-- Câmera remota nativa (HID) -->
                         <com.google.android.material.materialswitch.MaterialSwitch
                             android:id="@+id/swBandCameraRemote"

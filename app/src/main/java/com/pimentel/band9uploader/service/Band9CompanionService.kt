@@ -144,6 +144,11 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
         private set
     var wristScreenConfig: XiaomiProto.WristScreenConfig? = null
         private set
+    var bandNotificationSetting: XiaomiProto.NotificationSettingConfig? = null
+        private set
+    @Volatile
+    var bandIsWearing: Boolean? = null
+        private set
     var bandReportedDndSync: Boolean? = null
         private set
     var cameraRemoteEnabled: Boolean? = null
@@ -276,6 +281,14 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
                 stopDndObserver()
             }
             bleClient.setDndSyncEnabled(enabled, phoneDnd)
+        }
+        notifyUiState()
+    }
+
+    fun setNotifyOnlyWhenWornPreference(enabled: Boolean) {
+        prefs.notifyOnlyWhenWorn = enabled
+        if (bleClient.isAuthenticated) {
+            bleClient.setNotifyOnlyWhenWorn(enabled, bandNotificationSetting)
         }
         notifyUiState()
     }
@@ -890,6 +903,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
     fun forwardNotification(uid: Int, packageName: String, appName: String, title: String, body: String, whenMs: Long, key: String?) {
         if (!prefs.notificationsEnabled || !bleClient.isAuthenticated) return
         if (prefs.dndSyncEnabled && isPhoneInDnd()) return
+        if (prefs.notifyOnlyWhenWorn && bandIsWearing == false) return
         bleClient.sendNotification(uid, packageName, appName, title, body, whenMs, key)
     }
 
@@ -1054,6 +1068,9 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
                 lastSyncedPhoneDnd = phoneDnd
                 bleClient.setDndSyncEnabled(true, phoneDnd)
             }
+            if (prefs.notifyOnlyWhenWorn) {
+                bleClient.setNotifyOnlyWhenWorn(true, bandNotificationSetting)
+            }
             bleClient.requestWatchfaceList()
             if (prefs.callMuteEnabled) {
                 Band9NotificationListener.instance?.rescanActiveVoipCalls()
@@ -1078,6 +1095,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
             stopDndObserver()
             stopPcNotificationStream()
             unregisterWifiMonitor()
+            bandIsWearing = null
             if (state == Band9BleClient.State.DISCONNECTED && detail.contains("Auth Key", ignoreCase = true)) {
                 prefs.wantConnected = false
             }
@@ -1119,6 +1137,16 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
 
     override fun onWristScreenUpdated(config: XiaomiProto.WristScreenConfig) {
         wristScreenConfig = config
+        notifyUiState()
+    }
+
+    override fun onNotificationSettingUpdated(config: XiaomiProto.NotificationSettingConfig) {
+        bandNotificationSetting = config
+        notifyUiState()
+    }
+
+    override fun onWearStatusUpdated(isWearing: Boolean) {
+        bandIsWearing = isWearing
         notifyUiState()
     }
 
@@ -1448,6 +1476,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
             return
         }
         if (prefs.dndSyncEnabled && isPhoneInDnd()) return
+        if (prefs.notifyOnlyWhenWorn && bandIsWearing == false) return
         if (notif.id > 0L) {
             if (recentPcNotifIds.contains(notif.id)) return
             recentPcNotifIds.addLast(notif.id)

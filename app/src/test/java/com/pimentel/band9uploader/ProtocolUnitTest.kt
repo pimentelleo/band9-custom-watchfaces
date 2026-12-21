@@ -399,6 +399,52 @@ class ProtocolUnitTest {
         val dndPushOff = XiaomiProto.buildSyncPhoneDndState(dndOn = false, epochSec = 1_765_000_000L)
         assertTrue(!(XiaomiProto.parseWearPacket(dndPushOff) as XiaomiProto.IncomingCommand.WatchDndStateChanged).dndOn)
 
+        // NotificationSetting.only_wear (SystemSetting field 1) + BasicStatus / WearStatus (sub=78, 79, 93)
+        val notifGet = XiaomiProto.buildGetNotificationSetting()
+        assertEquals(XiaomiProto.SYS_SYSTEM_SETTING_GET, XiaomiProto.parseFields(notifGet).first { it.number == 2 }.varint.toInt())
+        val notifCfg = XiaomiProto.NotificationSettingConfig(
+            autoScreen = XiaomiProto.OPT_ON,
+            onlyLockscreen = XiaomiProto.OPT_OFF,
+            onlyWear = XiaomiProto.OPT_ON,
+        )
+        val notifSet = XiaomiProto.buildSetNotificationSetting(notifCfg)
+        val notifResp = XiaomiProto.Writer()
+            .writeVarint(1, XiaomiProto.TYPE_SYSTEM)
+            .writeVarint(2, XiaomiProto.SYS_SYSTEM_SETTING_GET)
+            .writeBytes(4, XiaomiProto.parseFields(notifSet).first { it.number == 4 }.bytes!!)
+            .toByteArray()
+        val parsedNotif = (XiaomiProto.parseWearPacket(notifResp) as XiaomiProto.IncomingCommand.NotificationSettingReply).config
+        assertEquals(XiaomiProto.OPT_ON, parsedNotif.autoScreen)
+        assertEquals(XiaomiProto.OPT_OFF, parsedNotif.onlyLockscreen)
+        assertEquals(XiaomiProto.OPT_ON, parsedNotif.onlyWear)
+        assertTrue(parsedNotif.isOnlyWearEnabled)
+
+        assertEquals(XiaomiProto.SYS_GET_BASIC_STATUS, XiaomiProto.parseFields(XiaomiProto.buildGetBasicStatus()).first { it.number == 2 }.varint.toInt())
+        assertEquals(XiaomiProto.SYS_GET_WEAR_STATUS, XiaomiProto.parseFields(XiaomiProto.buildGetWearStatus()).first { it.number == 2 }.varint.toInt())
+        val basicOff = XiaomiProto.Writer()
+            .writeVarint(1, XiaomiProto.TYPE_SYSTEM)
+            .writeVarint(2, XiaomiProto.SYS_GET_BASIC_STATUS)
+            .writeMessage(4) { writeMessage(48) { writeBool(1, false); writeBool(3, false) } }
+            .toByteArray()
+        val parsedBasicOff = XiaomiProto.parseWearPacket(basicOff) as XiaomiProto.IncomingCommand.WearStatusReply
+        assertTrue(!parsedBasicOff.isWearing && parsedBasicOff.sourceSubtype == XiaomiProto.SYS_GET_BASIC_STATUS)
+
+        val repOn = XiaomiProto.Writer()
+            .writeVarint(1, XiaomiProto.TYPE_SYSTEM)
+            .writeVarint(2, XiaomiProto.SYS_REPORT_BASIC_STATUS)
+            .writeMessage(4) { writeMessage(49) { writeVarint(2, XiaomiProto.WEARING_ON) } }
+            .toByteArray()
+        val parsedRepOn = XiaomiProto.parseWearPacket(repOn) as XiaomiProto.IncomingCommand.WearStatusReply
+        assertTrue(parsedRepOn.isWearing && parsedRepOn.sourceSubtype == XiaomiProto.SYS_REPORT_BASIC_STATUS)
+
+        val wearOff = XiaomiProto.Writer()
+            .writeVarint(1, XiaomiProto.TYPE_SYSTEM)
+            .writeVarint(2, XiaomiProto.SYS_GET_WEAR_STATUS)
+            .writeMessage(4) { writeVarint(60, XiaomiProto.WEARING_OFF) }
+            .toByteArray()
+        val parsedWearOff = XiaomiProto.parseWearPacket(wearOff) as XiaomiProto.IncomingCommand.WearStatusReply
+        assertTrue(!parsedWearOff.isWearing && parsedWearOff.sourceSubtype == XiaomiProto.SYS_GET_WEAR_STATUS)
+
         val camSet = XiaomiProto.buildSetCameraRemote(true)
         val camResp = XiaomiProto.Writer()
             .writeVarint(1, XiaomiProto.TYPE_SYSTEM)

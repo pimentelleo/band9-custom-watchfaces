@@ -190,6 +190,10 @@ class AppPrefs(context: Context) {
         get() = sp.getBoolean("dnd_sync_enabled", false)
         set(v) = sp.edit().putBoolean("dnd_sync_enabled", v).apply()
 
+    var notifyOnlyWhenWorn: Boolean
+        get() = sp.getBoolean("notify_only_when_worn", false)
+        set(v) = sp.edit().putBoolean("notify_only_when_worn", v).apply()
+
     var mapsNavigationEnabled: Boolean
         get() = sp.getBoolean("feat_maps_nav", false)
         set(v) = sp.edit().putBoolean("feat_maps_nav", v).apply()

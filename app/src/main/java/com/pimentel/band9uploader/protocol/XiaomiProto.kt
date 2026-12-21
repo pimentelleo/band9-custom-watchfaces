@@ -51,7 +51,19 @@ object XiaomiProto {
     const val SYS_SILENT_MODE_GET = 43
     const val SYS_SILENT_MODE_SET_PHONE = 44
     const val SYS_SILENT_MODE_SET_WATCH = 45
+    const val SYS_GET_BASIC_STATUS = 78
+    const val SYS_REPORT_BASIC_STATUS = 79
+    const val SYS_GET_WEAR_STATUS = 93
     const val SYS_REPORT_BATTERY_STATUS = 97
+
+    // OptionalSwitcher (wear_common.proto)
+    const val OPT_NO_FEATURE = 0
+    const val OPT_ON = 1
+    const val OPT_OFF = 2
+
+    // BasicStatus.Wearing (wear_system.proto)
+    const val WEARING_ON = 1
+    const val WEARING_OFF = 2
 
     // TimingMode (wear_system.proto)
     const val TIMING_ALL_DAY_ON = 0
@@ -435,6 +447,54 @@ object XiaomiProto {
                 }
             }
         }
+        .toByteArray()
+
+    data class NotificationSettingConfig(
+        val autoScreen: Int = OPT_ON,
+        val onlyLockscreen: Int = OPT_OFF,
+        val onlyWear: Int = OPT_NO_FEATURE,
+    ) {
+        val isOnlyWearEnabled: Boolean get() = onlyWear == OPT_ON
+    }
+
+    /** Requests native NotificationSetting (auto_screen, only_lockscreen, only_wear) (type=2, sub=14, items=1). */
+    fun buildGetNotificationSetting(): ByteArray = Writer()
+        .writeVarint(1, TYPE_SYSTEM)
+        .writeVarint(2, SYS_SYSTEM_SETTING_GET)
+        .writeMessage(4) { // System
+            writeMessage(34) { // system_setting_request
+                writeVarint(1, 1) // NotificationSetting item
+            }
+        }
+        .toByteArray()
+
+    /** Writes native NotificationSetting including `only_wear` ("Notificar apenas quando estiver no pulso") (type=2, sub=15). */
+    fun buildSetNotificationSetting(cfg: NotificationSettingConfig): ByteArray = Writer()
+        .writeVarint(1, TYPE_SYSTEM)
+        .writeVarint(2, SYS_SYSTEM_SETTING_SET)
+        .writeMessage(4) { // System
+            writeMessage(35) { // system_setting (SystemSetting)
+                writeMessage(1) { // notificaton_setting (NotificationSetting)
+                    writeVarint(1, cfg.autoScreen.coerceIn(OPT_NO_FEATURE, OPT_OFF))
+                    writeVarint(2, cfg.onlyLockscreen.coerceIn(OPT_NO_FEATURE, OPT_OFF))
+                    if (cfg.onlyWear in OPT_ON..OPT_OFF) {
+                        writeVarint(3, cfg.onlyWear)
+                    }
+                }
+            }
+        }
+        .toByteArray()
+
+    /** Queries BasicStatus.Present (charging, battery, is_wearing, is_sleeping) (type=2, sub=78). */
+    fun buildGetBasicStatus(): ByteArray = Writer()
+        .writeVarint(1, TYPE_SYSTEM)
+        .writeVarint(2, SYS_GET_BASIC_STATUS)
+        .toByteArray()
+
+    /** Queries BasicStatus.Wearing (ON=1 / OFF=2) directly (type=2, sub=93). */
+    fun buildGetWearStatus(): ByteArray = Writer()
+        .writeVarint(1, TYPE_SYSTEM)
+        .writeVarint(2, SYS_GET_WEAR_STATUS)
         .toByteArray()
 
     /** Pushes the phone's current DND ON/OFF state to the Band (type=2, sub=23, TimingSetting + timestamp). */
@@ -1221,6 +1281,8 @@ object XiaomiProto {
         data class FindPhone(val start: Boolean) : IncomingCommand()
         data class DisplayItemsReply(val items: List<BandAppItem>) : IncomingCommand()
         data class WristScreenReply(val config: WristScreenConfig) : IncomingCommand()
+        data class NotificationSettingReply(val config: NotificationSettingConfig) : IncomingCommand()
+        data class WearStatusReply(val isWearing: Boolean, val sourceSubtype: Int) : IncomingCommand()
         data class DndSyncStateReply(val enabled: Boolean) : IncomingCommand()
         data class WatchDndStateChanged(val dndOn: Boolean) : IncomingCommand()
         data class CameraRemoteReply(val enabled: Boolean) : IncomingCommand()
@@ -1383,9 +1445,52 @@ object XiaomiProto {
                     }
                     SYS_SYSTEM_SETTING_GET, SYS_SYSTEM_SETTING_REPORT -> {
                         val ssBytes = sys.firstBytes(35) ?: return IncomingCommand.Unknown(type, subtype, topErr)
-                        val dndBytes = parseFields(ssBytes).firstBytes(2) ?: return IncomingCommand.Unknown(type, subtype, topErr)
+                        val ss = parseFields(ssBytes)
+                        val notifBytes = ss.firstBytes(1)
+                        if (notifBytes != null) {
+                            val nf = parseFields(notifBytes)
+                            return IncomingCommand.NotificationSettingReply(
+                                NotificationSettingConfig(
+                                    autoScreen = nf.firstVarint(1, OPT_NO_FEATURE),
+                                    onlyLockscreen = nf.firstVarint(2, OPT_NO_FEATURE),
+                                    onlyWear = nf.firstVarint(3, OPT_NO_FEATURE),
+                                )
+                            )
+                        }
+                        val dndBytes = ss.firstBytes(2) ?: return IncomingCommand.Unknown(type, subtype, topErr)
                         val syncOn = parseFields(dndBytes).firstVarint(1, 0) != 0
                         return IncomingCommand.DndSyncStateReply(enabled = syncOn)
+                    }
+                    SYS_GET_BASIC_STATUS -> {
+                        val bsBytes = sys.firstBytes(48) ?: return IncomingCommand.Unknown(type, subtype, topErr)
+                        val bs = parseFields(bsBytes)
+                        val wearField = bs.firstOrNull { it.number == 3 }
+                        if (wearField != null) {
+                            return IncomingCommand.WearStatusReply(
+                                isWearing = wearField.varint != 0L,
+                                sourceSubtype = subtype,
+                            )
+                        }
+                    }
+                    SYS_REPORT_BASIC_STATUS -> {
+                        val repBytes = sys.firstBytes(49) ?: return IncomingCommand.Unknown(type, subtype, topErr)
+                        val rep = parseFields(repBytes)
+                        val wear = rep.firstVarint(2, 0)
+                        if (wear == WEARING_ON || wear == WEARING_OFF) {
+                            return IncomingCommand.WearStatusReply(
+                                isWearing = wear == WEARING_ON,
+                                sourceSubtype = subtype,
+                            )
+                        }
+                    }
+                    SYS_GET_WEAR_STATUS -> {
+                        val wear = sys.firstVarint(60, 0)
+                        if (wear == WEARING_ON || wear == WEARING_OFF) {
+                            return IncomingCommand.WearStatusReply(
+                                isWearing = wear == WEARING_ON,
+                                sourceSubtype = subtype,
+                            )
+                        }
                     }
                     SYS_QUIET_MODE_SET -> {
                         val qmBytes = sys.firstBytes(11) ?: return IncomingCommand.Unknown(type, subtype, topErr)

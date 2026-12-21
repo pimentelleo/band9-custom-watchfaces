@@ -145,6 +145,8 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
     private lateinit var swBandDndSync: MaterialSwitch
     private lateinit var tvBandDndSyncHint: TextView
     private lateinit var btnGrantDndPolicy: MaterialButton
+    private lateinit var swBandNotifyOnlyWear: MaterialSwitch
+    private lateinit var tvBandNotifyOnlyWearHint: TextView
     private lateinit var swBandCameraRemote: MaterialSwitch
     private lateinit var tvBandCameraHint: TextView
     private lateinit var btnPairCameraHid: MaterialButton
@@ -469,6 +471,8 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         swBandDndSync = findViewById(R.id.swBandDndSync)
         tvBandDndSyncHint = findViewById(R.id.tvBandDndSyncHint)
         btnGrantDndPolicy = findViewById(R.id.btnGrantDndPolicy)
+        swBandNotifyOnlyWear = findViewById(R.id.swBandNotifyOnlyWear)
+        tvBandNotifyOnlyWearHint = findViewById(R.id.tvBandNotifyOnlyWearHint)
         swBandCameraRemote = findViewById(R.id.swBandCameraRemote)
         tvBandCameraHint = findViewById(R.id.tvBandCameraHint)
         btnPairCameraHid = findViewById(R.id.btnPairCameraHid)
@@ -953,6 +957,16 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
             } catch (_: Exception) {
                 toast("Abra Configurações > Acesso a Não Perturbe e libere o Band 9 Companion.")
             }
+        }
+        swBandNotifyOnlyWear.setOnCheckedChangeListener { _, checked ->
+            if (hydratingBandSwitches) return@setOnCheckedChangeListener
+            val svc = service
+            if (svc != null) {
+                svc.setNotifyOnlyWhenWornPreference(checked)
+            } else {
+                prefs.notifyOnlyWhenWorn = checked
+            }
+            renderBandNativeSettings(service)
         }
         swBandCameraRemote.setOnCheckedChangeListener { _, checked ->
             if (hydratingBandSwitches) return@setOnCheckedChangeListener
@@ -1779,11 +1793,39 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         hydratingBandSwitches = true
         try {
             swBandDndSync.isChecked = prefs.dndSyncEnabled
+            swBandNotifyOnlyWear.isChecked = prefs.notifyOnlyWhenWorn
             s?.cameraRemoteEnabled?.let { swBandCameraRemote.isChecked = it }
             s?.stressConfig?.let { swBandStress.isChecked = it.enabled }
             s?.standingReminderConfig?.let { swBandStanding.isChecked = it.enabled }
         } finally {
             hydratingBandSwitches = false
+        }
+
+        val ns = s?.bandNotificationSetting
+        val wearing = s?.bandIsWearing
+        val wearBadge = when (wearing) {
+            true -> "No pulso"
+            false -> "Fora do pulso"
+            null -> null
+        }
+        val nativeStatus = when (ns?.onlyWear) {
+            XiaomiProto.OPT_ON -> "only_wear=ATIVO na pulseira"
+            XiaomiProto.OPT_OFF -> "only_wear=DESATIVADO na pulseira"
+            XiaomiProto.OPT_NO_FEATURE -> "only_wear não reportado pela pulseira"
+            else -> null
+        }
+        tvBandNotifyOnlyWearHint.text = when {
+            !prefs.notifyOnlyWhenWorn -> {
+                val extra = listOfNotNull(wearBadge, nativeStatus).joinToString(" · ")
+                if (extra.isNotEmpty()) "Desativado ($extra)."
+                else "Configura o campo nativo only_wear na pulseira e pausa o envio BLE se ela reportar estar fora do pulso."
+            }
+            wearing == false -> "✓ Ativo · Fora do pulso agora (envio BLE pausado${nativeStatus?.let { " · $it" }.orEmpty()})."
+            else -> {
+                val extra = listOfNotNull(wearBadge, nativeStatus).joinToString(" · ")
+                if (extra.isNotEmpty()) "✓ Ativo ($extra)."
+                else "✓ Ativo · Será sincronizado com a pulseira assim que conectar."
+            }
         }
 
         val nm = getSystemService(android.app.NotificationManager::class.java)

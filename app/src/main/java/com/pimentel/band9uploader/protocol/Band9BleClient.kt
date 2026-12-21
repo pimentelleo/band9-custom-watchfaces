@@ -58,6 +58,8 @@ class Band9BleClient(
         fun onAlarmsUpdated(alarms: List<XiaomiProto.BandAlarm>, maxAlarms: Int)
         fun onDisplayItemsUpdated(items: List<XiaomiProto.BandAppItem>)
         fun onWristScreenUpdated(config: XiaomiProto.WristScreenConfig)
+        fun onNotificationSettingUpdated(config: XiaomiProto.NotificationSettingConfig)
+        fun onWearStatusUpdated(isWearing: Boolean)
         fun onDndSyncSettingUpdated(enabled: Boolean)
         fun onWatchDndStateChanged(dndOn: Boolean)
         fun onCameraRemoteUpdated(enabled: Boolean)
@@ -664,6 +666,9 @@ class Band9BleClient(
     fun requestBandSettings() = sendIfReady(null) {
         sendEncryptedProto(XiaomiProto.buildGetDisplayItems())
         sendEncryptedProto(XiaomiProto.buildGetWristScreen())
+        sendEncryptedProto(XiaomiProto.buildGetNotificationSetting())
+        sendEncryptedProto(XiaomiProto.buildGetBasicStatus())
+        sendEncryptedProto(XiaomiProto.buildGetWearStatus())
         sendEncryptedProto(XiaomiProto.buildGetDndSyncSetting())
         sendEncryptedProto(XiaomiProto.buildGetCameraRemote())
         sendEncryptedProto(XiaomiProto.buildGetHeartRateConfig())
@@ -671,6 +676,22 @@ class Band9BleClient(
         sendEncryptedProto(XiaomiProto.buildGetStressConfig())
         sendEncryptedProto(XiaomiProto.buildGetStandingReminderConfig())
     }
+
+    fun setNotifyOnlyWhenWorn(enabled: Boolean, baseConfig: XiaomiProto.NotificationSettingConfig?) =
+        sendIfReady(if (enabled) "Ativando 'Notificar apenas no pulso' na pulseira..." else "Desativando 'Notificar apenas no pulso' na pulseira...") {
+            val cfg = XiaomiProto.NotificationSettingConfig(
+                autoScreen = baseConfig?.autoScreen?.takeIf { it != XiaomiProto.OPT_NO_FEATURE } ?: XiaomiProto.OPT_ON,
+                onlyLockscreen = baseConfig?.onlyLockscreen ?: XiaomiProto.OPT_NO_FEATURE,
+                onlyWear = if (enabled) XiaomiProto.OPT_ON else XiaomiProto.OPT_OFF,
+            )
+            sendEncryptedProto(XiaomiProto.buildSetNotificationSetting(cfg))
+            bleHandler.postDelayed({
+                if (isAuthenticated) {
+                    sendEncryptedProto(XiaomiProto.buildGetNotificationSetting())
+                    sendEncryptedProto(XiaomiProto.buildGetWearStatus())
+                }
+            }, 450L)
+        }
 
     fun setDisplayItems(items: List<XiaomiProto.BandAppItem>) =
         sendIfReady("Atualizando menu de apps da pulseira (${items.size} itens)...") {
@@ -1242,6 +1263,21 @@ class Band9BleClient(
 
             is XiaomiProto.IncomingCommand.WristScreenReply -> {
                 mainHandler.post { listener.onWristScreenUpdated(cmd.config) }
+            }
+
+            is XiaomiProto.IncomingCommand.NotificationSettingReply -> {
+                val wearLabel = when (cmd.config.onlyWear) {
+                    XiaomiProto.OPT_ON -> "APENAS NO PULSO"
+                    XiaomiProto.OPT_OFF -> "SEMPRE"
+                    else -> "NÃO SUPORTADO (0)"
+                }
+                log("Notificação nativa da pulseira: only_wear=$wearLabel (auto_screen=${cmd.config.autoScreen}, only_lock=${cmd.config.onlyLockscreen})")
+                mainHandler.post { listener.onNotificationSettingUpdated(cmd.config) }
+            }
+
+            is XiaomiProto.IncomingCommand.WearStatusReply -> {
+                log("Sensor de pulso (sub=${cmd.sourceSubtype}): ${if (cmd.isWearing) "NO PULSO" else "FORA DO PULSO"}")
+                mainHandler.post { listener.onWearStatusUpdated(cmd.isWearing) }
             }
 
             is XiaomiProto.IncomingCommand.DndSyncStateReply -> {
