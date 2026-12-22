@@ -25,7 +25,7 @@ object TotpAppBuilder {
 
     const val ASSET_NAME = "band9_totp_app.so"
     const val DEFAULT_FACE_ID = 78
-    const val SPRITE_COUNT = 21
+    const val SPRITE_COUNT = 58
 
     private const val MAGIC_WFT9 = 0x39544657 // "WFT9"
     private const val WFT9_VERSION = 3
@@ -49,12 +49,28 @@ object TotpAppBuilder {
 
     data class Spec(val name: String, val w: Int, val h: Int, val maxColors: Int)
 
-    /** Ultra-lean 21-sprite table: ONLY carousel thumbnail + giant CRT green/red digits!
-     *  Keypad keys, buttons, headers, messages & account labels are all native LVGL (0 KB bitmaps!). */
+    /** Hybrid 58 micro-sprite CRT table: ZERO fullscreen bitmaps, ZERO full-key bitmaps (~120 KB total!). */
     val SPRITE_SPECS: List<Spec> = buildList {
         add(Spec("tp_preview", 124, 222, 64))
         for (d in 0..9) add(Spec("tp_big_$d", 36, 52, 16))
         for (d in 0..9) add(Spec("tp_warn_$d", 36, 52, 16))
+        for (d in 0..9) add(Spec("tp_sm_$d", 9, 13, 16))
+        for (b in 0..2) add(Spec("tp_batt_$b", 22, 12, 16))
+        add(Spec("tp_padlock", 48, 58, 16))
+        add(Spec("tp_cover_lbl", 136, 48, 16))
+        add(Spec("tp_unlock_lbl", 132, 22, 16))
+        for (d in 0..9) add(Spec("tp_kdig_$d", 20, 28, 16))
+        add(Spec("tp_kdel_lbl", 38, 14, 16))
+        add(Spec("tp_kok_lbl", 28, 14, 16))
+        add(Spec("tp_pin_msg_prompt", 156, 16, 16))
+        add(Spec("tp_pin_msg_err", 156, 16, 16))
+        add(Spec("tp_pin_msg_wait", 104, 16, 16))
+        add(Spec("tp_lck_lbl", 34, 12, 16))
+        add(Spec("tp_totp_tag", 56, 10, 16))
+        add(Spec("tp_next_lbl", 46, 14, 16))
+        add(Spec("tp_nav_prev", 44, 16, 16))
+        add(Spec("tp_nav_next", 44, 16, 16))
+        add(Spec("tp_s_lbl", 7, 10, 16))
     }
 
     data class PackedAccount(
@@ -74,12 +90,14 @@ object TotpAppBuilder {
         'G' to listOf("01111", "10000", "10000", "10111", "10001", "10001", "01110"),
         'H' to listOf("10001", "10001", "10001", "11111", "10001", "10001", "10001"),
         'I' to listOf("11111", "00100", "00100", "00100", "00100", "00100", "11111"),
+        'J' to listOf("00111", "00010", "00010", "00010", "10010", "10010", "01100"),
         'K' to listOf("10001", "10010", "10100", "11000", "10100", "10010", "10001"),
         'L' to listOf("10000", "10000", "10000", "10000", "10000", "10000", "11111"),
         'M' to listOf("10001", "11011", "10101", "10101", "10001", "10001", "10001"),
         'N' to listOf("10001", "11001", "10101", "10011", "10001", "10001", "10001"),
         'O' to listOf("01110", "10001", "10001", "10001", "10001", "10001", "01110"),
         'P' to listOf("11110", "10001", "10001", "11110", "10000", "10000", "10000"),
+        'Q' to listOf("01110", "10001", "10001", "10001", "10101", "10010", "01101"),
         'R' to listOf("11110", "10001", "10001", "11110", "10100", "10010", "10001"),
         'S' to listOf("01111", "10000", "10000", "01110", "00001", "00001", "11110"),
         'T' to listOf("11111", "00100", "00100", "00100", "00100", "00100", "00100"),
@@ -88,11 +106,17 @@ object TotpAppBuilder {
         'W' to listOf("10001", "10001", "10001", "10101", "10101", "11011", "10001"),
         'X' to listOf("10001", "10001", "01010", "00100", "01010", "10001", "10001"),
         'Y' to listOf("10001", "10001", "01010", "00100", "00100", "00100", "00100"),
+        'Z' to listOf("11111", "00001", "00010", "00100", "01000", "10000", "11111"),
         '0' to listOf("01110", "10001", "10011", "10101", "11001", "10001", "01110"),
         '1' to listOf("00100", "01100", "00100", "00100", "00100", "00100", "01110"),
         '2' to listOf("01110", "10001", "00001", "00110", "01000", "10000", "11111"),
+        '3' to listOf("11110", "00001", "00001", "01110", "00001", "00001", "11110"),
         '4' to listOf("00010", "00110", "01010", "10010", "11111", "00010", "00010"),
+        '5' to listOf("11111", "10000", "11110", "00001", "00001", "10001", "01110"),
+        '6' to listOf("01110", "10000", "11110", "10001", "10001", "10001", "01110"),
+        '7' to listOf("11111", "00001", "00010", "00100", "01000", "01000", "01000"),
         '8' to listOf("01110", "10001", "10001", "01110", "10001", "10001", "01110"),
+        '9' to listOf("01110", "10001", "10001", "01111", "00001", "00001", "01110"),
         '<' to listOf("00010", "00100", "01000", "10000", "01000", "00100", "00010"),
         '>' to listOf("01000", "00100", "00010", "00001", "00010", "00100", "01000"),
         '[' to listOf("01110", "01000", "01000", "01000", "01000", "01000", "01110"),
@@ -278,7 +302,7 @@ object TotpAppBuilder {
     }
 
     // =========================================================================
-    // Ultra-Lean 21-Sprite Terminal Hacker CRT Verde P1 Renderers
+    // Hybrid 58 Micro-Sprite Terminal Hacker CRT Verde P1 Renderers
     // =========================================================================
 
     private fun renderAllBitmaps(
@@ -308,13 +332,131 @@ object TotpAppBuilder {
                 width = 36,
                 height = 52,
             )
+            map["tp_sm_$d"] = DigitRenderers.renderTimeDigit(
+                style = WatchfaceThemes.DigitStyle.CRT_MONO,
+                digit = d,
+                ink = COL_INK,
+                inkCore = COL_CORE,
+                shadow = COL_GLOW,
+                ghostAll = false,
+                width = 9,
+                height = 13,
+            )
         }
+        for (b in 0..2) {
+            map["tp_batt_$b"] = renderCrtBatteryIcon(b)
+        }
+        map["tp_totp_tag"] = renderCrtTextTag("TOTP 2X", 56, 10, COL_DIM, bgColor = COL_BG)
+        map["tp_next_lbl"] = renderCrtTextTag("NEXT>", 46, 14, COL_DIM)
+        map["tp_nav_prev"] = renderCrtTextTag("[ < ]", 44, 16, COL_INK, shadowColor = COL_GLOW)
+        map["tp_nav_next"] = renderCrtTextTag("[ > ]", 44, 16, COL_INK, shadowColor = COL_GLOW)
+        map["tp_s_lbl"] = renderCrtTextTag("S", 7, 10, COL_DIM)
+
+        if (pinEnabled) {
+            map["tp_padlock"] = renderCrtPadlock()
+            map["tp_cover_lbl"] = renderCoverVaultLabel()
+            map["tp_unlock_lbl"] = renderCrtTextTag("[ DESBLOQUEAR ]", 132, 22, COL_CORE, shadowColor = COL_GLOW)
+            for (d in 0..9) {
+                map["tp_kdig_$d"] = DigitRenderers.renderTimeDigit(
+                    style = WatchfaceThemes.DigitStyle.CRT_MONO,
+                    digit = d,
+                    ink = COL_INK,
+                    inkCore = COL_CORE,
+                    shadow = COL_GLOW,
+                    ghostAll = false,
+                    width = 20,
+                    height = 28,
+                )
+            }
+            map["tp_kdel_lbl"] = renderCrtTextTag("DEL", 38, 14, COL_WARN_CORE, shadowColor = COL_WARN_GLOW)
+            map["tp_kok_lbl"] = renderCrtTextTag("OK", 28, 14, COL_CORE, shadowColor = COL_GLOW)
+            map["tp_pin_msg_prompt"] = renderCrtTextTag("> DIGITE PIN (4-8)", 156, 16, COL_INK)
+            map["tp_pin_msg_err"] = renderCrtTextTag("ERR: PIN INVALIDO", 156, 16, COL_WARN_INK)
+            map["tp_pin_msg_wait"] = renderCrtTextTag("AGUARDE:", 104, 16, COL_WARN_INK, alignRight = true)
+            map["tp_lck_lbl"] = renderCrtTextTag("[LCK]", 34, 12, COL_INK)
+        }
+
         map["tp_preview"] = if (pinEnabled) {
             renderLockedCarouselPreview()
         } else {
             renderUnlockedCarouselPreview(map, accounts[0], nowMs)
         }
         return map
+    }
+
+    private fun renderCrtBatteryIcon(level: Int): Bitmap {
+        val bmp = Bitmap.createBitmap(22, 12, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val col = if (level == 0) COL_WARN_INK else COL_INK
+        val p = Paint().apply { isAntiAlias = false; style = Paint.Style.STROKE; strokeWidth = 1f; color = col }
+        c.drawRect(0.5f, 1.5f, 18.5f, 10.5f, p)
+        p.style = Paint.Style.FILL
+        c.drawRect(19f, 4f, 21f, 8f, p)
+        val bars = (level + 1).coerceIn(1, 3)
+        for (i in 0 until bars) {
+            val bx = 3 + i * 5
+            c.drawRect(bx.toFloat(), 3f, (bx + 3).toFloat(), 9f, p)
+        }
+        return bmp
+    }
+
+    private fun renderCrtPadlock(): Bitmap {
+        val bmp = Bitmap.createBitmap(48, 58, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val p = Paint().apply { isAntiAlias = true }
+        // Shackle arc
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = 3.5f
+        p.color = COL_INK
+        c.drawArc(RectF(11f, 4f, 37f, 30f), 180f, 180f, false, p)
+        c.drawLine(11f, 17f, 11f, 26f, p)
+        c.drawLine(37f, 17f, 37f, 26f, p)
+        // Lock body
+        p.style = Paint.Style.FILL
+        p.color = 0xFF0A2414.toInt()
+        c.drawRoundRect(RectF(4f, 25f, 44f, 55f), 5f, 5f, p)
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = 2.5f
+        p.color = COL_INK
+        c.drawRoundRect(RectF(4f, 25f, 44f, 55f), 5f, 5f, p)
+        // Phosphor keyhole
+        p.style = Paint.Style.FILL
+        p.color = COL_CORE
+        c.drawCircle(24f, 38f, 3.8f, p)
+        c.drawRect(22.4f, 39f, 25.6f, 47f, p)
+        return bmp
+    }
+
+    private fun renderCoverVaultLabel(): Bitmap {
+        val bmp = Bitmap.createBitmap(136, 48, Bitmap.Config.ARGB_8888)
+        val t1 = "VAULT LOCKED"
+        drawPixelText(bmp, t1, (136 - textWidth(t1, 1)) / 2, 2, COL_INK, scale = 1)
+        val t2 = "*** ***"
+        drawPixelText(bmp, t2, (136 - textWidth(t2, 2)) / 2, 16, COL_CORE, scale = 2)
+        val t3 = "PBKDF2-SHA256"
+        drawPixelText(bmp, t3, (136 - textWidth(t3, 1)) / 2, 38, COL_DIM, scale = 1)
+        return bmp
+    }
+
+    private fun renderCrtTextTag(
+        text: String,
+        w: Int,
+        h: Int,
+        color: Int,
+        bgColor: Int = 0,
+        shadowColor: Int = 0,
+        alignRight: Boolean = false,
+    ): Bitmap {
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        if (bgColor != 0) Canvas(bmp).drawColor(bgColor)
+        val tw = textWidth(text, 1)
+        val x = if (alignRight) (w - tw - 2).coerceAtLeast(0) else ((w - tw) / 2).coerceAtLeast(0)
+        val y = ((h - 7) / 2).coerceAtLeast(0)
+        if (shadowColor != 0) {
+            drawPixelText(bmp, text, x + 1, y + 1, shadowColor, scale = 1)
+        }
+        drawPixelText(bmp, text, x, y, color, scale = 1)
+        return bmp
     }
 
     private fun drawCrtBaseWithHeader(bmp: Bitmap, showLockedLabel: Boolean) {

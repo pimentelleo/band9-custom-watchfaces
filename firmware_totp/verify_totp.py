@@ -36,8 +36,25 @@ SPRITE_SPECS = [
     ("tp_preview", 124, 222),
     *[(f"tp_big_{d}", 36, 52) for d in range(10)],
     *[(f"tp_warn_{d}", 36, 52) for d in range(10)],
+    *[(f"tp_sm_{d}", 9, 13) for d in range(10)],
+    *[(f"tp_batt_{b}", 22, 12) for b in range(3)],
+    ("tp_padlock", 48, 58),
+    ("tp_cover_lbl", 136, 48),
+    ("tp_unlock_lbl", 132, 22),
+    *[(f"tp_kdig_{d}", 20, 28) for d in range(10)],
+    ("tp_kdel_lbl", 38, 14),
+    ("tp_kok_lbl", 28, 14),
+    ("tp_pin_msg_prompt", 156, 16),
+    ("tp_pin_msg_err", 156, 16),
+    ("tp_pin_msg_wait", 104, 16),
+    ("tp_lck_lbl", 34, 12),
+    ("tp_totp_tag", 56, 10),
+    ("tp_next_lbl", 46, 14),
+    ("tp_nav_prev", 44, 16),
+    ("tp_nav_next", 44, 16),
+    ("tp_s_lbl", 7, 10),
 ]
-assert len(SPRITE_SPECS) == 21
+assert len(SPRITE_SPECS) == 58
 
 MAGIC_WFT9 = 0x39544657
 MAGIC_IDT9 = 0x39544449
@@ -49,8 +66,8 @@ KEY_COORDS = {
     "7": (2, 175), "8": (59, 175), "9": (116, 175),
     "DEL": (2, 247), "0": (59, 247), "OK": (116, 247),
 }
-UNLOCK_CTA_COORD = (10, 144)
-LOCK_HDR_COORD = (68, 2)
+UNLOCK_CTA_COORD = (10, 198)
+LOCK_HDR_COORD = (56, 2)
 
 
 def py_totp(secret: bytes, unix_utc: int, period: int = 30, algo: str = "sha1") -> int:
@@ -206,11 +223,15 @@ def simulate_totp_bin(
     for shift in range(0, 0x400, 4):
         bad = False
         for off in range(0, p_filesz0 - 2, 2):
-            if ((shift + off) & 0x3FF) == 0x3FE:
-                hw = struct.unpack_from("<H", app_so, off)[0]
-                if (hw & 0xF800) in (0xE800, 0xF000, 0xF800):
-                    bad = True
-                    break
+            pos = (shift + off) & 0x3FF
+            hw = struct.unpack_from("<H", app_so, off)[0]
+            # Avoid Unicorn/QEMU TCG 1KB TB-split bugs on 32-bit Thumb-2 insns & IT blocks
+            if pos == 0x3FE and (hw & 0xF800) in (0xE800, 0xF000, 0xF800):
+                bad = True
+                break
+            if pos >= 0x3F4 and (hw & 0xFF00) == 0xBF00 and (hw & 0x000F) != 0:
+                bad = True
+                break
         if not bad:
             app_base = app_map_base + shift
             break
@@ -522,7 +543,7 @@ def simulate_totp_bin(
                 cover_vis = True
             if o["pos"] == KEY_COORDS["1"] and o["cbs"]:
                 pin_vis = True
-            if o["pos"] == (18, 78) and o["kind"] == "lv_img_create":
+            if o["pos"] == (18, 79) and o["kind"] == "lv_img_create":
                 totp_vis = True
         active = [nm for nm, v in (("cover", cover_vis), ("keypad", pin_vis), ("totp", totp_vis)) if v]
         assert len(active) == 1, f"Expected exactly 1 active screen, got {active}"
@@ -538,51 +559,66 @@ def simulate_totp_bin(
         dots = 0
         echo_dig = ""
         msg_txt = ""
-        cd = ""
+        cd = ["", ""]
         for oid, o in state["objs"].items():
             if not is_obj_effectively_visible(oid):
                 continue
             x, y = o["pos"]
-            if o["kind"] == "lv_obj_create" and y == 8 and o["size"] == (12, 12):
+            if o["kind"] == "lv_obj_create" and y == 9 and o["size"] == (10, 10):
                 dots += 1
-            elif o["kind"] == "lv_label_create" and y == 4 and o["size"][0] == 16:
-                echo_dig = o["text"]
-            elif o["kind"] == "lv_label_create" and y == 5 and x == 4:
-                msg_txt = o["text"]
-                if msg_txt.startswith("AGUARDE ") and msg_txt.endswith("s"):
-                    cd = msg_txt[8:-1]
-        return dots, echo_dig, msg_txt, cd
+            elif o["kind"] == "lv_img_create":
+                idx = dsc_addr_to_idx.get(o["src"], -1)
+                if y == 7 and 21 <= idx <= 30:
+                    if x == 122:
+                        cd[0] = str(idx - 21)
+                    elif x == 133:
+                        cd[1] = str(idx - 21)
+                    else:
+                        echo_dig = str(idx - 21)
+                elif y == 6 and idx == 49:
+                    msg_txt = "DIGITE PIN (4-8)"
+                elif y == 6 and idx == 50:
+                    msg_txt = "PIN INVALIDO"
+                elif y == 6 and idx == 51:
+                    msg_txt = "AGUARDE"
+        cd_str = "".join(cd)
+        if msg_txt == "AGUARDE" and len(cd_str) == 2:
+            msg_txt = f"AGUARDE {cd_str}s"
+        return dots, echo_dig, msg_txt, cd_str
 
     def read_displayed_code() -> tuple[str, bool, str, str, int]:
-        code_coords = ((18, 78), (68, 78), (118, 78), (18, 140), (68, 140), (118, 140))
+        code_coords = ((18, 79), (68, 79), (118, 79), (18, 141), (68, 141), (118, 141))
+        next_coords = ((76, 236), (87, 236), (98, 236), (116, 236), (127, 236), (138, 236))
+        rem_coords  = ((135, 209), (145, 209))
         cd = ["?"] * 6
         is_warn = False
-        nxt = ""
-        rem = ""
+        nxt = ["?"] * 6
+        rem = ["?"] * 2
         acc_idx = -1
         for oid, o in state["objs"].items():
             if not is_obj_effectively_visible(oid):
                 continue
             x, y = o["pos"]
-            if o["kind"] == "lv_img_create" and (x, y) in code_coords:
+            if o["kind"] == "lv_img_create":
                 idx = dsc_addr_to_idx.get(o["src"], -1)
-                pos = code_coords.index((x, y))
-                if 1 <= idx <= 10:
-                    cd[pos] = str(idx - 1)
-                elif 11 <= idx <= 20:
-                    cd[pos] = str(idx - 11)
-                    is_warn = True
+                if (x, y) in code_coords:
+                    pos = code_coords.index((x, y))
+                    if 1 <= idx <= 10:
+                        cd[pos] = str(idx - 1)
+                    elif 11 <= idx <= 20:
+                        cd[pos] = str(idx - 11)
+                        is_warn = True
+                elif (x, y) in next_coords and 21 <= idx <= 30:
+                    nxt[next_coords.index((x, y))] = str(idx - 21)
+                elif (x, y) in rem_coords and 21 <= idx <= 30:
+                    rem[rem_coords.index((x, y))] = str(idx - 21)
             elif o["kind"] == "lv_label_create":
                 txt = o["text"]
-                if y == 235 and x == 16 and txt.startswith("NEXT> "):
-                    nxt = txt[6:].replace(" ", "")
-                elif y == 207 and x == 130 and txt.endswith("s"):
-                    rem = txt[:-1]
-                elif y == 5 and x == 2 and txt.startswith("["):
+                if txt.startswith("["):
                     slash = txt.find("/")
                     if slash > 1:
                         acc_idx = int(txt[1:slash]) - 1
-        return "".join(cd), is_warn, nxt, rem, acc_idx
+        return "".join(cd), is_warn, "".join(nxt), "".join(rem), acc_idx
 
     def tap_button_at(x_pos, y_pos, long_press=False, max_insns=2_000_000, event_mode="both"):
         # Hit-test using real screen point (center of expected target) through Band 9 LVGL z-order & flags!
@@ -671,17 +707,17 @@ def simulate_totp_bin(
     assert len(state["live_timers"]) == 1, "Single persistent timer must start on app_on_start"
 
     if pin_protected:
-        # 1. Locked on boot: ultra-lean native LVGL VAULT LOCKED cover (0 bitmaps at all!)
+        # 1. Locked on boot: polished CRT VAULT LOCKED cover (0 fullscreen bitmaps!)
         assert active_screen_mode() == "cover", "PIN-protected vault must start on VAULT LOCKED cover!"
         n_obj_c, n_cb_c, n_img_c = count_screen_footprint()
-        assert n_obj_c <= 16 and n_cb_c <= 5 and n_img_c == 0, f"Cover too heavy: objs={n_obj_c} cbs={n_cb_c} imgs={n_img_c}"
+        assert n_obj_c <= 24 and n_cb_c <= 5 and n_img_c <= 12, f"Cover too heavy: objs={n_obj_c} cbs={n_cb_c} imgs={n_img_c}"
         assert_secrets_wiped_in_ram()
 
         # Tap centered [ DESBLOQUEAR ] with click_only (7U ONLY, no 1U!) -> must work on VERY FIRST tap!
         tap_button_at(*UNLOCK_CTA_COORD, event_mode="click_only")
         assert active_screen_mode() == "keypad"
         n_obj_k, n_cb_k, n_img_k = count_screen_footprint()
-        assert n_obj_k <= 50 and n_cb_k <= 27 and n_img_k == 0, f"Keypad too heavy: objs={n_obj_k} cbs={n_cb_k} imgs={n_img_k}"
+        assert n_obj_k <= 54 and n_cb_k <= 27 and n_img_k <= 18, f"Keypad too heavy: objs={n_obj_k} cbs={n_cb_k} imgs={n_img_k}"
         dots, echo, msg, cd = read_pin_ui()
         assert dots == 0 and echo == "" and msg == "DIGITE PIN (4-8)" and cd == ""
 
@@ -757,9 +793,9 @@ def simulate_totp_bin(
         insns_ok = enter_pin_and_ok(expected_pin, unlock_ts, event_mode="click_only")
         assert active_screen_mode() == "totp", "Correct PIN (7U-only) must unlock vault!"
         _, _, n_img_t = count_screen_footprint()
-        assert n_img_t == 6, f"SCREEN_TOTP must allocate ONLY 6 lv_img digits, got {n_img_t}"
+        assert n_img_t <= 32, f"SCREEN_TOTP too many lv_img widgets: {n_img_t}"
         assert len(state["live_timers"]) == 1
-        print(f"  [OK] PBKDF2-HMAC-SHA256 ({kdf_iters} iters) unlock in {insns_ok:,} ARM insns (~{insns_ok/96_000:.1f}ms @ 96MHz); TOTP screen uses only {n_img_t} lv_img sprites!")
+        print(f"  [OK] PBKDF2-HMAC-SHA256 ({kdf_iters} iters) unlock in {insns_ok:,} ARM insns (~{insns_ok/96_000:.1f}ms @ 96MHz); TOTP screen uses {n_img_t} lightweight CRT micro-sprites!")
 
         # 6. Verify auto-lock behavior (AND 0 timers when screen sleeps!)
         if auto_lock_sec == 0:
@@ -870,7 +906,7 @@ def simulate_totp_bin(
             assert nxt == exp_nxt, f"Next-window code fail @ {ts}: got {nxt}, expected {exp_nxt}"
         print("  [OK] RFC 6238 Appendix B SHA-1 test vectors (5/5 exact in stacked Layout B!)")
 
-        tap_button_at(90, 266)
+        tap_button_at(90, 264)
         rfc_sha256 = [
             (59,         "119246"),
             (1111111109, "084774"),
@@ -884,7 +920,7 @@ def simulate_totp_bin(
             assert got == expected, f"RFC 6238 SHA-256 fail @ {ts}: got {got}, expected {expected}"
         print("  [OK] RFC 6238 Appendix B SHA-256 test vectors (4/4 exact!)")
 
-        tap_button_at(10, 266)
+        tap_button_at(8, 264)
         _, _, _, _, acc_i = read_displayed_code()
         assert acc_i == 0
 
@@ -914,15 +950,15 @@ def simulate_totp_bin(
 
     # Verify account switching in PIN mode too (Account 1 SHA-256!)
     if len(baked_accounts) >= 2:
-        tap_button_at(90, 266)
+        tap_button_at(90, 264)
         sec1, algo1, per1 = baked_accounts[1]
         exp1 = f"{py_totp(sec1, ts_2026_roll, per1, 'sha256' if algo1 == 1 else 'sha1'):06d}"
         got1, _, _, _, acc_i1 = read_displayed_code()
         assert acc_i1 == 1 and got1 == exp1, f"Account 1 fail: acc={acc_i1} got={got1} exp={exp1}"
-        tap_button_at(10, 266)
+        tap_button_at(8, 264)
 
     # Long-press on [ > ] opens "dial" WITHOUT switching account!
-    tap_button_at(90, 266, long_press=True)
+    tap_button_at(90, 264, long_press=True)
     assert state["switched_apps"] == [("dial", 5)], f"Expected [('dial', 5)], got {state['switched_apps']}"
     _, _, _, _, acc_after_lp = read_displayed_code()
     assert acc_after_lp == 0, "Long press must NOT trigger button click!"
