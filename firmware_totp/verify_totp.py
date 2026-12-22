@@ -740,9 +740,21 @@ def simulate_totp_bin(
         else:
             call(on_stop, app_struct)
             assert len(state["live_timers"]) == 0, "0 timers while screen off!"
-            state["rtc"] = make_rtc_from_utc(unlock_ts + auto_lock_sec // 2, utc_off, "full")
+            state["rtc"] = make_rtc_from_utc(unlock_ts + auto_lock_sec // 3, utc_off, "full")
             call(on_start, app_struct)
             assert active_screen_mode() == "totp", "Must remain unlocked before auto_lock_sec deadline!"
+            assert len(state["live_timers"]) == 1
+
+            # Simulate incoming notification destroying & recreating watchface UI before auto_lock_sec expires!
+            state["rtc"] = make_rtc_from_utc(unlock_ts + auto_lock_sec // 2, utc_off, "full")
+            call(on_stop, app_struct)
+            call(on_destroy, app_struct)
+            assert len(state["live_allocs"]) == 0 and len(state["live_timers"]) == 0
+            call(on_prepare, app_struct)
+            root_ret2, _ = call(on_create, app_struct)
+            state["app_root_oid"] = root_ret2
+            call(on_start, app_struct)
+            assert active_screen_mode() == "totp", "Unlocked vault must survive notification on_destroy before timeout!"
             assert len(state["live_timers"]) == 1
 
             # Also verify IN-SESSION live auto-lock via timer tick (no self-delete, no app->root clean!)
@@ -751,18 +763,48 @@ def simulate_totp_bin(
             assert len(state["live_timers"]) == 1
             assert_secrets_wiped_in_ram()
 
-            # Re-unlock and test manual [LCK] header button (x=58, y=3)
-            unlock_ts2 = unlock_ts + auto_lock_sec + 1
-            enter_pin_and_ok(expected_pin, unlock_ts2)
-            assert active_screen_mode() == "totp"
+            # Simulate notification arriving mid-PIN-entry within 20s grace window -> preserves partial PIN!
+            mid_ts = unlock_ts + auto_lock_sec + 1
+            state["rtc"] = make_rtc_from_utc(mid_ts, utc_off, "full")
+            tap_button_at(*UNLOCK_CTA_COORD)
+            assert active_screen_mode() == "keypad"
+            tap_button_at(*KEY_COORDS[expected_pin[0]], event_mode="both")
+            tap_button_at(*KEY_COORDS[expected_pin[1]], event_mode="both")
+            state["rtc"] = make_rtc_from_utc(mid_ts + 5, utc_off, "full")
+            call(on_stop, app_struct)
+            call(on_destroy, app_struct)
+            call(on_prepare, app_struct)
+            root_ret3, _ = call(on_create, app_struct)
+            state["app_root_oid"] = root_ret3
+            call(on_start, app_struct)
+            assert active_screen_mode() == "keypad", "Mid-PIN entry must survive notification within 20s grace!"
+            dots, echo, _, _ = read_pin_ui()
+            assert dots == 2 and echo == "", f"Expected 2 masked dots preserved after notification, got dots={dots} echo={echo}"
+            # Finish typing remaining digits -> unlocks seamlessly!
+            for ch in expected_pin[2:]:
+                tap_button_at(*KEY_COORDS[ch], event_mode="both")
+            tap_button_at(*KEY_COORDS["OK"], max_insns=25_000_000, event_mode="both")
+            assert active_screen_mode() == "totp", "Finishing PIN after notification interruption must unlock!"
+
+            # Test manual [LCK] header button (x=58, y=3)
             tap_button_at(58, 3)
             assert active_screen_mode() == "cover", "Manual [LCK] tap must lock back to cover immediately!"
             assert_secrets_wiped_in_ram()
 
+            # Simulate abandoned keypad >20s later -> partial PIN wiped and returns cleanly to cover!
+            abandoned_ts = mid_ts + 10
+            state["rtc"] = make_rtc_from_utc(abandoned_ts, utc_off, "full")
+            tap_button_at(*UNLOCK_CTA_COORD)
+            tap_button_at(*KEY_COORDS["1"], event_mode="both")
+            call(on_stop, app_struct)
+            state["rtc"] = make_rtc_from_utc(abandoned_ts + 25, utc_off, "full")
+            call(on_start, app_struct)
+            assert active_screen_mode() == "cover", "Abandoned keypad >20s must wipe partial PIN & return to cover!"
+
             # Re-unlock for RFC / 2026 TOTP verification below
             enter_pin_and_ok(expected_pin, base_ts)
             assert active_screen_mode() == "totp"
-            print(f"  [OK] auto_lock_sec={auto_lock_sec}s live & sleep expiry, manual [LCK], 0 runtime app->root cleans & 0 self-deleted timers verified!")
+            print(f"  [OK] auto_lock_sec={auto_lock_sec}s notification survival (vault + mid-PIN 20s grace), expiry, manual [LCK] & 0 leaks verified!")
     else:
         assert active_screen_mode() == "totp"
         # Re-create while timer is live must NOT leak timer
@@ -849,15 +891,17 @@ def simulate_totp_bin(
     _, _, _, _, acc_after_lp = read_displayed_code()
     assert acc_after_lp == 0, "Long press must NOT trigger button click!"
 
-    # Clean teardown: 0 heap leaks, 0 timer leaks, 0 unaligned accesses, RAM wiped!
+    # Clean teardown: 0 heap leaks, 0 timer leaks, 0 unaligned accesses; dl_cleanup ALWAYS wipes RAM!
     call(on_stop, app_struct)
     assert len(state["live_timers"]) == 0
     call(on_destroy, app_struct)
     assert len(state["live_allocs"]) == 0
-    if pin_protected:
+    if pin_protected and auto_lock_sec == 0:
         assert_secrets_wiped_in_ram()
     ret, _ = call(dl_cleanup)
     assert ret == 0
+    if pin_protected:
+        assert_secrets_wiped_in_ram()
     assert len(unaligned) == 0, f"UNALIGNED ACCESSES DETECTED: {unaligned[:5]}"
     print(f"  PASS! Layout B CRT, UTC offset ({utc_off}s), 4 year modes, <=5s warn, rollover, long-press, 0 unaligned & 0 leaks verified!")
 

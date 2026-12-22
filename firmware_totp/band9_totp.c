@@ -446,6 +446,7 @@ static tp_crypto_scratch_t g_crypto;
 static totp_account_t      g_dec_accounts[TOTP_MAX_ACCOUNTS];
 static uint32_t            g_unlocked = 0U;
 static uint32_t            g_keypad_open = 0U;
+static uint32_t            g_keypad_deadline_utc = 0U;
 static uint32_t            g_pending_rebuild = 0U;
 static uint32_t            g_unlock_start_utc = 0U;
 static uint32_t            g_unlock_deadline_utc = 0U;
@@ -925,15 +926,23 @@ static void request_screen_rebuild(void) {
     g_pending_rebuild = 1U;
 }
 
-static void lock_and_wipe_vault(void) {
-    g_unlocked = 0U;
+#define TOTP_KEYPAD_GRACE_SEC 20U
+
+static void wipe_keypad_state(void) {
     g_keypad_open = 0U;
-    g_unlock_start_utc = 0U;
-    g_unlock_deadline_utc = 0U;
+    g_keypad_deadline_utc = 0U;
     g_pin_len = 0U;
     g_pin_reveal_active = 0U;
     g_pin_reveal_deadline_utc = 0U;
+    g_pin_err_flag = 0U;
     secure_zero(g_pin_buf, TOTP_PIN_MAX_LEN);
+}
+
+static void lock_and_wipe_vault(void) {
+    g_unlocked = 0U;
+    g_unlock_start_utc = 0U;
+    g_unlock_deadline_utc = 0U;
+    wipe_keypad_state();
     secure_zero((volatile uint8_t *)g_dec_accounts, (uint32_t)sizeof(g_dec_accounts));
     secure_zero((volatile uint8_t *)&g_crypto, (uint32_t)sizeof(g_crypto));
 }
@@ -1107,6 +1116,28 @@ static void check_auto_lock_expired(const totp_cfg_t *cfg, uint32_t now_utc) {
         g_pin_err_flag = 0U;
         lock_and_wipe_vault();
     }
+}
+
+static void check_keypad_grace_expired(const totp_cfg_t *cfg, uint32_t now_utc) {
+    if (!is_pin_protected(cfg) || g_keypad_open == 0U) return;
+    if (cfg->auto_lock_sec == 0U ||
+        now_utc >= g_keypad_deadline_utc ||
+        now_utc + 60U < g_keypad_deadline_utc) {
+        wipe_keypad_state();
+    }
+}
+
+static void enforce_background_lock(void) {
+    const totp_cfg_t *cfg = get_cfg();
+    if (!is_pin_protected(cfg)) return;
+    if (cfg->auto_lock_sec == 0U) {
+        lock_and_wipe_vault();
+        return;
+    }
+    F(ADL_GetRtcTime)(&g_rtc);
+    uint32_t now_utc = rtc_to_unix_utc(cfg);
+    check_auto_lock_expired(cfg, now_utc);
+    check_keypad_grace_expired(cfg, now_utc);
 }
 
 static void refresh_pin_ui(uint32_t now_utc) {
@@ -1384,12 +1415,11 @@ static void on_unlock_cover_click(void *evt) {
     if (g_suppress_click) { g_suppress_click = 0U; return; }
     const totp_cfg_t *cfg = get_cfg();
     if (is_vault_open(cfg)) return;
+    F(ADL_GetRtcTime)(&g_rtc);
+    uint32_t now_utc = rtc_to_unix_utc(cfg);
+    wipe_keypad_state();
     g_keypad_open = 1U;
-    g_pin_err_flag = 0U;
-    g_pin_len = 0U;
-    g_pin_reveal_active = 0U;
-    g_pin_reveal_deadline_utc = 0U;
-    secure_zero(g_pin_buf, TOTP_PIN_MAX_LEN);
+    g_keypad_deadline_utc = now_utc + TOTP_KEYPAD_GRACE_SEC;
     request_screen_rebuild();
 }
 
@@ -1433,6 +1463,7 @@ static void handle_pin_digit_evt(void *evt, uint32_t key_id, uint8_t ascii_digit
     }
 
     g_pin_err_flag = 0U;
+    g_keypad_deadline_utc = now_utc + TOTP_KEYPAD_GRACE_SEC;
     if (g_pin_len < TOTP_PIN_MAX_LEN) {
         g_pin_buf[g_pin_len++] = ascii_digit;
         g_pin_reveal_active = 1U;
@@ -1469,11 +1500,11 @@ static void on_key_del(void *evt) {
         g_pin_len--;
         g_pin_buf[g_pin_len] = 0U;
         g_pin_err_flag = 0U;
+        g_keypad_deadline_utc = now_utc + TOTP_KEYPAD_GRACE_SEC;
         refresh_pin_ui(now_utc);
     } else {
         /* Always let user escape back to VAULT LOCKED cover to switch watchface! */
-        g_pin_err_flag = 0U;
-        g_keypad_open = 0U;
+        wipe_keypad_state();
         request_screen_rebuild();
     }
 }
@@ -1484,12 +1515,7 @@ static void on_key_del_long(void *evt) {
     const totp_cfg_t *cfg = get_cfg();
     if (is_vault_open(cfg) || g_keypad_open == 0U) return;
     g_last_press_key = 11U;
-    g_pin_len = 0U;
-    g_pin_reveal_active = 0U;
-    g_pin_reveal_deadline_utc = 0U;
-    g_pin_err_flag = 0U;
-    g_keypad_open = 0U;
-    secure_zero(g_pin_buf, TOTP_PIN_MAX_LEN);
+    wipe_keypad_state();
     request_screen_rebuild();
 }
 
@@ -1511,6 +1537,7 @@ static void on_key_ok(void *evt) {
 
     if (g_pin_len < TOTP_PIN_MIN_LEN) {
         g_pin_err_flag = 1U;
+        g_keypad_deadline_utc = now_utc + TOTP_KEYPAD_GRACE_SEC;
         refresh_pin_ui(now_utc);
         return;
     }
@@ -1522,6 +1549,7 @@ static void on_key_ok(void *evt) {
     if (ok) {
         g_unlocked = 1U;
         g_keypad_open = 0U;
+        g_keypad_deadline_utc = 0U;
         g_fail_count = 0U;
         g_pin_err_flag = 0U;
         g_cooldown_until_utc = 0U;
@@ -1536,6 +1564,7 @@ static void on_key_ok(void *evt) {
         else if (g_fail_count == 3U) penalty = 8U;
         else                         penalty = 15U;
         g_cooldown_until_utc = now_utc + penalty;
+        g_keypad_deadline_utc = now_utc + penalty + TOTP_KEYPAD_GRACE_SEC;
         g_pin_err_flag = 1U;
         refresh_pin_ui(now_utc);
     }
@@ -1756,6 +1785,11 @@ static void *app_on_create(ams_app_t *app) {
     F(lv_obj_add_flag)(stage, LV_FLAG_CLICKABLE);
     F(lv_obj_set_scrollbar_mode)(stage, 0U);
 
+    /* Enforce keypad grace expiry on re-entry after notification/screen-off */
+    const totp_cfg_t *cfg = get_cfg();
+    F(ADL_GetRtcTime)(&g_rtc);
+    check_keypad_grace_expired(cfg, rtc_to_unix_utc(cfg));
+
     build_stage_screen();
     return app->root;
 }
@@ -1766,6 +1800,9 @@ static void app_on_start(ams_app_t *app) {
     if (!ctx || !ctx->stage) return;
 
     g_pending_rebuild = 0U;
+    const totp_cfg_t *cfg = get_cfg();
+    F(ADL_GetRtcTime)(&g_rtc);
+    check_keypad_grace_expired(cfg, rtc_to_unix_utc(cfg));
     refresh_ui();
     const uint8_t *us = F(USER_GetState)();
     if (us) update_battery_ui((uint32_t)us[0x3eU]);
@@ -1780,22 +1817,20 @@ static void app_on_stop(ams_app_t *app) {
     stop_active_timer();
     g_pending_rebuild = 0U;
     g_last_press_key = 0U;
-    g_keypad_open = 0U;
-    g_pin_len = 0U;
     g_pin_reveal_active = 0U;
     g_pin_reveal_deadline_utc = 0U;
-    secure_zero(g_pin_buf, TOTP_PIN_MAX_LEN);
-    const totp_cfg_t *cfg = get_cfg();
-    if (is_pin_protected(cfg) && cfg->auto_lock_sec == 0U && g_unlocked != 0U) {
-        g_pin_err_flag = 0U;
-        lock_and_wipe_vault();
-    }
+    enforce_background_lock();
 }
 
 static void *app_on_destroy(ams_app_t *app) {
     stop_active_timer();
     g_pending_rebuild = 0U;
-    lock_and_wipe_vault();
+    g_last_press_key = 0U;
+    g_pin_reveal_active = 0U;
+    g_pin_reveal_deadline_utc = 0U;
+    /* Preserve unlocked session across notification overlays while auto_lock_sec > 0 and unexpired!
+     * Always wipes immediately when auto_lock_sec == 0, deadline expired, or dlmodule_cleanup() runs. */
+    enforce_background_lock();
     if (app && app->root) {
         F(GUI_ObjClean)(app->root);
     }
