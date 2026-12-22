@@ -28,6 +28,49 @@ object WatchfaceThemes {
         STENCIL_MIL("Stencil Militar"),
     }
 
+    enum class WeatherIconStyle(val label: String) {
+        AUTO("Auto (fonte)"),
+        SOLID("Clássico"),
+        LINE_NEON("Linear / Neon"),
+        PIXEL("Pixel 8-Bit"),
+        DOT_MATRIX("Dot-Matrix");
+
+        fun resolveFor(digitStyle: DigitStyle): WeatherIconStyle = when (this) {
+            AUTO -> when (digitStyle) {
+                DigitStyle.PIXEL_8BIT,
+                DigitStyle.PET_PIXEL,
+                DigitStyle.CRT_MONO,
+                DigitStyle.CLASSIC_7SEG -> PIXEL
+                DigitStyle.DOT_MATRIX -> DOT_MATRIX
+                DigitStyle.CYBER_ANGULAR,
+                DigitStyle.PORTAL_NEON,
+                DigitStyle.NIXIE_TUBE,
+                DigitStyle.COCKPIT_TECH,
+                DigitStyle.SYNTH_CHROME,
+                DigitStyle.DECO_DOUBLE -> LINE_NEON
+                DigitStyle.BAUHAUS_SANS,
+                DigitStyle.BOLD_SPORT,
+                DigitStyle.POCKET_ROUND,
+                DigitStyle.COMIC_BOLD,
+                DigitStyle.FLIP_CARD,
+                DigitStyle.RACING_ITALIC,
+                DigitStyle.STENCIL_MIL -> SOLID
+            }
+            else -> this
+        }
+    }
+
+    enum class WeatherColorMode(val label: String) {
+        COLORFUL("Colorido"),
+        MONO_INK("Cor do relógio"),
+    }
+
+    enum class WeatherSizePreset(val label: String, val px: Int) {
+        SMALL("P (20px)", 20),
+        MEDIUM("M (24px)", 24),
+        LARGE("G (32px)", 32),
+    }
+
     data class ColorPalette(
         val id: String,
         val displayName: String,

@@ -12,6 +12,8 @@ import com.pimentel.band9uploader.n69.WatchfaceThemes.BarMode
 import com.pimentel.band9uploader.n69.WatchfaceThemes.ColorPalette
 import com.pimentel.band9uploader.n69.WatchfaceThemes.ThemeLayoutSpec
 import com.pimentel.band9uploader.n69.WatchfaceThemes.ThemeStyle
+import com.pimentel.band9uploader.n69.WatchfaceThemes.WeatherColorMode
+import com.pimentel.band9uploader.n69.WatchfaceThemes.WeatherIconStyle
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -454,32 +456,133 @@ object AnalogWeatherThemes {
      *   4 = Rain (cloud + raindrops)
      *   5 = Thunderstorm (dark cloud + lightning bolt)
      *   6 = Snow (crisp 6-arm snowflake)
+     *
+     * Supports 4 distinct art styles (`SOLID`, `LINE_NEON`, `PIXEL`, `DOT_MATRIX`),
+     * 2 color modes (`COLORFUL` vs `MONO_INK` matching the clock's exact ink),
+     * plus synchronized drop shadow or crisp outline for maximum legibility over GIFs.
      */
     fun renderWeatherIcon(
         index: Int,
         size: Int,
         darkBackground: Boolean = true,
+        iconStyle: WeatherIconStyle = WeatherIconStyle.SOLID,
+        colorMode: WeatherColorMode = WeatherColorMode.COLORFUL,
+        inkArgb: Int = 0xFFFFFFFF.toInt(),
+        inkCoreArgb: Int = inkArgb,
+        shadowArgb: Int? = null,
+        outlineArgb: Int? = null,
     ): Bitmap {
-        val s = size.coerceIn(20, 64)
-        val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
+        val s = size.coerceIn(18, 64)
+        val resolvedStyle = if (iconStyle == WeatherIconStyle.AUTO) WeatherIconStyle.SOLID else iconStyle
+        val mono = colorMode == WeatherColorMode.MONO_INK
+
+        val sunYellow = if (mono) inkArgb else 0xFFFBBF24.toInt()
+        val sunCore = if (mono) inkCoreArgb else 0xFFFEF08A.toInt()
+        val moonGold = if (mono) inkArgb else if (darkBackground) 0xFFFDE68A.toInt() else 0xFFD97706.toInt()
+        val cloudFront = if (mono) inkArgb else if (darkBackground) 0xFFF1F5F9.toInt() else 0xFF475569.toInt()
+        val cloudBack = if (mono) blendArgb(inkArgb, 0xFF000000.toInt(), 0.30f) else 0xFF94A3B8.toInt()
+        val stormCloud = if (mono) inkArgb else if (darkBackground) 0xFFCBD5E1.toInt() else 0xFF334155.toInt()
+        val rainBlue = if (mono) inkCoreArgb else 0xFF38BDF8.toInt()
+        val boltYellow = if (mono) inkCoreArgb else 0xFFFACC15.toInt()
+        val snowCyan = if (mono) inkArgb else if (darkBackground) 0xFF7DD3FC.toInt() else 0xFF0284C7.toInt()
+
+        // Reserve 1px edge pad when outline or drop shadow is active so edges never clip
+        val pad = if (outlineArgb != null || shadowArgb != null) 1 else 0
+        val innerSize = (s - pad * 2).coerceAtLeast(16)
+
+        val coreBmp = when (resolvedStyle) {
+            WeatherIconStyle.PIXEL -> renderPixelWeather(
+                index = index, size = innerSize,
+                sun = sunYellow, moon = moonGold, cloud = cloudFront, back = cloudBack,
+                rain = rainBlue, bolt = boltYellow, snow = snowCyan,
+            )
+            WeatherIconStyle.DOT_MATRIX -> renderDotMatrixWeather(
+                index = index, size = innerSize,
+                sun = sunYellow, moon = moonGold, cloud = cloudFront, back = cloudBack,
+                rain = rainBlue, bolt = boltYellow, snow = snowCyan,
+            )
+            WeatherIconStyle.LINE_NEON -> renderLineNeonWeather(
+                index = index, size = innerSize,
+                sun = sunYellow, core = sunCore, moon = moonGold, cloud = cloudFront,
+                rain = rainBlue, bolt = boltYellow, snow = snowCyan,
+            )
+            else -> renderSolidWeather(
+                index = index, size = innerSize,
+                sun = sunYellow, core = sunCore, moon = moonGold, cloud = cloudFront,
+                back = cloudBack, storm = stormCloud, rain = rainBlue, bolt = boltYellow, snow = snowCyan,
+            )
+        }
+
+        val padded = if (pad == 0) {
+            coreBmp
+        } else {
+            Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888).also { out ->
+                Canvas(out).drawBitmap(coreBmp, pad.toFloat(), pad.toFloat(), null)
+            }
+        }
+
+        if (outlineArgb != null) {
+            return DigitRenderers.applyCrispOutline(padded, outlineArgb, 1)
+        }
+        if (shadowArgb != null) {
+            return applyDropShadow(padded, shadowArgb)
+        }
+        return padded
+    }
+
+    private fun blendArgb(a: Int, b: Int, ratio: Float): Int {
+        val t = ratio.coerceIn(0f, 1f)
+        val r = (((a ushr 16) and 0xFF) * (1f - t) + ((b ushr 16) and 0xFF) * t).toInt().coerceIn(0, 255)
+        val g = (((a ushr 8) and 0xFF) * (1f - t) + ((b ushr 8) and 0xFF) * t).toInt().coerceIn(0, 255)
+        val bl = ((a and 0xFF) * (1f - t) + (b and 0xFF) * t).toInt().coerceIn(0, 255)
+        return (0xFF shl 24) or (r shl 16) or (g shl 8) or bl
+    }
+
+    private fun applyDropShadow(src: Bitmap, shadowArgb: Int): Bitmap {
+        val w = src.width
+        val h = src.height
+        val pix = IntArray(w * h)
+        src.getPixels(pix, 0, w, 0, 0, w, h)
+        val out = IntArray(w * h)
+        val shRgb = shadowArgb and 0x00FFFFFF
+        for (y in 0 until h) {
+            for (x in 0 until w) {
+                val p = pix[y * w + x]
+                val a = (p ushr 24) and 0xFF
+                if (a > 40 && x + 1 < w && y + 1 < h) {
+                    val shA = ((a * 190) / 255).coerceIn(0, 255)
+                    out[(y + 1) * w + (x + 1)] = (shA shl 24) or shRgb
+                }
+            }
+        }
+        for (i in pix.indices) {
+            if (((pix[i] ushr 24) and 0xFF) > 20) out[i] = pix[i]
+        }
+        return Bitmap.createBitmap(out, w, h, Bitmap.Config.ARGB_8888)
+    }
+
+    private fun renderSolidWeather(
+        index: Int,
+        size: Int,
+        sun: Int,
+        core: Int,
+        moon: Int,
+        cloud: Int,
+        back: Int,
+        storm: Int,
+        rain: Int,
+        bolt: Int,
+        snow: Int,
+    ): Bitmap {
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val p = Paint().apply { isAntiAlias = true; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
-        val u = s / 32f
-
-        val sunYellow = 0xFFFBBF24.toInt()
-        val sunCore = 0xFFFEF08A.toInt()
-        val moonGold = if (darkBackground) 0xFFFDE68A.toInt() else 0xFFD97706.toInt()
-        val cloudFront = if (darkBackground) 0xFFF1F5F9.toInt() else 0xFF475569.toInt()
-        val cloudBack = if (darkBackground) 0xFF94A3B8.toInt() else 0xFF94A3B8.toInt()
-        val stormCloud = if (darkBackground) 0xFFCBD5E1.toInt() else 0xFF334155.toInt()
-        val rainBlue = 0xFF38BDF8.toInt()
-        val boltYellow = 0xFFFACC15.toInt()
-        val snowCyan = if (darkBackground) 0xFF7DD3FC.toInt() else 0xFF0284C7.toInt()
+        val u = size / 32f
 
         fun drawSun(cx: Float, cy: Float, r: Float, rayInner: Float, rayOuter: Float) {
             p.style = Paint.Style.STROKE
-            p.strokeWidth = (2.2f * u).coerceAtLeast(1.6f)
-            p.color = sunYellow
+            p.strokeWidth = (2.2f * u).coerceAtLeast(1.5f)
+            p.color = sun
             for (k in 0 until 8) {
                 val a = Math.toRadians(k * 45.0)
                 val ca = cos(a).toFloat()
@@ -487,9 +590,9 @@ object AnalogWeatherThemes {
                 c.drawLine(cx + ca * rayInner, cy + sa * rayInner, cx + ca * rayOuter, cy + sa * rayOuter, p)
             }
             p.style = Paint.Style.FILL
-            p.color = sunYellow
+            p.color = sun
             c.drawCircle(cx, cy, r, p)
-            p.color = sunCore
+            p.color = core
             c.drawCircle(cx - r * 0.18f, cy - r * 0.18f, r * 0.58f, p)
         }
 
@@ -507,53 +610,43 @@ object AnalogWeatherThemes {
         }
 
         when (index) {
-            0 -> {
-                // 0: Clear Sunny Day
-                drawSun(16f * u, 16f * u, 6.6f * u, 9.6f * u, 13.0f * u)
-            }
+            0 -> drawSun(16f * u, 16f * u, 6.6f * u, 9.6f * u, 13.0f * u)
             1 -> {
-                // 1: Clear Night (Crescent Moon + crisp stars)
-                val moonBmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
+                val moonBmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
                 val mc = Canvas(moonBmp)
                 val mp = Paint().apply { isAntiAlias = true; style = Paint.Style.FILL }
-                mp.color = moonGold
+                mp.color = moon
                 mc.drawCircle(15f * u, 16.5f * u, 9.4f * u, mp)
                 mp.xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR)
                 mc.drawCircle(20.5f * u, 13.0f * u, 8.2f * u, mp)
                 c.drawBitmap(moonBmp, 0f, 0f, null)
-                // Two crisp little stars
                 p.style = Paint.Style.FILL
-                p.color = sunCore
+                p.color = core
                 c.drawCircle(23.5f * u, 8.5f * u, 1.7f * u, p)
                 c.drawCircle(26.5f * u, 15.0f * u, 1.2f * u, p)
             }
             2 -> {
-                // 2: Partly Cloudy (Sun peeking behind crisp cloud)
                 drawSun(20.5f * u, 11.0f * u, 5.0f * u, 7.2f * u, 9.6f * u)
-                drawCloud(1.0f * u, 9.5f * u, 0.96f, cloudFront)
+                drawCloud(1.0f * u, 9.5f * u, 0.96f, cloud)
             }
             3 -> {
-                // 3: Cloudy / Overcast (layered clouds)
-                drawCloud(5.5f * u, 4.5f * u, 0.85f, cloudBack)
-                drawCloud(0.5f * u, 9.5f * u, 1.0f, cloudFront)
+                drawCloud(5.5f * u, 4.5f * u, 0.85f, back)
+                drawCloud(0.5f * u, 9.5f * u, 1.0f, cloud)
             }
             4 -> {
-                // 4: Rain (cloud + 3 slanted blue raindrops)
-                drawCloud(1.0f * u, 3.0f * u, 0.96f, cloudFront)
+                drawCloud(1.0f * u, 3.0f * u, 0.96f, cloud)
                 p.style = Paint.Style.STROKE
-                p.strokeWidth = (2.3f * u).coerceAtLeast(1.8f)
-                p.color = rainBlue
-                val drops = floatArrayOf(10.5f, 16.0f, 21.5f)
-                for (dx in drops) {
+                p.strokeWidth = (2.3f * u).coerceAtLeast(1.6f)
+                p.color = rain
+                for (dx in floatArrayOf(10.5f, 16.0f, 21.5f)) {
                     c.drawLine(dx * u, 21.5f * u, (dx - 2.0f) * u, 27.5f * u, p)
                 }
             }
             5 -> {
-                // 5: Thunderstorm (cloud + sharp golden lightning bolt)
-                drawCloud(1.0f * u, 2.0f * u, 0.96f, stormCloud)
+                drawCloud(1.0f * u, 2.0f * u, 0.96f, storm)
                 p.style = Paint.Style.FILL
-                p.color = boltYellow
-                val bolt = Path().apply {
+                p.color = bolt
+                val boltPath = Path().apply {
                     moveTo(17.5f * u, 16.5f * u)
                     lineTo(12.2f * u, 23.0f * u)
                     lineTo(16.0f * u, 23.0f * u)
@@ -562,21 +655,19 @@ object AnalogWeatherThemes {
                     lineTo(16.8f * u, 21.5f * u)
                     close()
                 }
-                c.drawPath(bolt, p)
+                c.drawPath(boltPath, p)
             }
             else -> {
-                // 6: Snow (crisp 6-branch ice snowflake)
                 val cx = 16f * u
                 val cy = 16f * u
                 p.style = Paint.Style.STROKE
-                p.strokeWidth = (2.0f * u).coerceAtLeast(1.5f)
-                p.color = snowCyan
+                p.strokeWidth = (2.0f * u).coerceAtLeast(1.4f)
+                p.color = snow
                 for (k in 0 until 6) {
                     val a = Math.toRadians(k * 60.0)
                     val ca = cos(a).toFloat()
                     val sa = sin(a).toFloat()
                     c.drawLine(cx, cy, cx + ca * 11.5f * u, cy + sa * 11.5f * u, p)
-                    // Little V-branches on each arm
                     val bx = cx + ca * 7.2f * u
                     val by = cy + sa * 7.2f * u
                     val a1 = Math.toRadians(k * 60.0 + 38.0)
@@ -585,8 +676,430 @@ object AnalogWeatherThemes {
                     c.drawLine(bx, by, bx + cos(a2).toFloat() * 3.4f * u, by + sin(a2).toFloat() * 3.4f * u, p)
                 }
                 p.style = Paint.Style.FILL
-                p.color = 0xFFE0F2FE.toInt()
-                c.drawCircle(cx, cy, 2.5f * u, p)
+                p.color = core
+                c.drawCircle(cx, cy, 2.4f * u, p)
+            }
+        }
+        return bmp
+    }
+
+    private fun renderLineNeonWeather(
+        index: Int,
+        size: Int,
+        sun: Int,
+        core: Int,
+        moon: Int,
+        cloud: Int,
+        rain: Int,
+        bolt: Int,
+        snow: Int,
+    ): Bitmap {
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val u = size / 32f
+        val sw = (2.0f * u).coerceAtLeast(1.5f)
+        val p = Paint().apply {
+            isAntiAlias = true
+            style = Paint.Style.STROKE
+            strokeWidth = sw
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+
+        fun drawNeonCloud(ox: Float, oy: Float, sc: Float, col: Int) {
+            val path = Path().apply {
+                moveTo(ox + 7.5f * sc, oy + 16.5f * sc)
+                lineTo(ox + 23.0f * sc, oy + 16.5f * sc)
+                quadTo(ox + 27.2f * sc, oy + 16.5f * sc, ox + 26.8f * sc, oy + 12.2f * sc)
+                quadTo(ox + 26.4f * sc, oy + 8.6f * sc, ox + 22.0f * sc, oy + 8.6f * sc)
+                quadTo(ox + 20.8f * sc, oy + 3.2f * sc, ox + 15.2f * sc, oy + 3.6f * sc)
+                quadTo(ox + 10.2f * sc, oy + 4.0f * sc, ox + 9.6f * sc, oy + 8.8f * sc)
+                quadTo(ox + 4.8f * sc, oy + 9.0f * sc, ox + 4.8f * sc, oy + 12.8f * sc)
+                quadTo(ox + 4.8f * sc, oy + 16.5f * sc, ox + 7.5f * sc, oy + 16.5f * sc)
+                close()
+            }
+            p.color = col
+            p.strokeWidth = sw
+            c.drawPath(path, p)
+        }
+
+        when (index) {
+            0 -> {
+                val cx = 16f * u
+                val cy = 16f * u
+                p.color = sun
+                c.drawCircle(cx, cy, 6.2f * u, p)
+                for (k in 0 until 8) {
+                    val a = Math.toRadians(k * 45.0)
+                    c.drawLine(cx + cos(a).toFloat() * 9.5f * u, cy + sin(a).toFloat() * 9.5f * u, cx + cos(a).toFloat() * 13.0f * u, cy + sin(a).toFloat() * 13.0f * u, p)
+                }
+                p.strokeWidth = (sw * 0.45f).coerceAtLeast(0.8f)
+                p.color = core
+                c.drawCircle(cx, cy, 6.2f * u, p)
+            }
+            1 -> {
+                p.color = moon
+                val path = Path().apply {
+                    addArc(RectF(6.5f * u, 6.5f * u, 24.5f * u, 24.5f * u), -65f, 250f)
+                    quadTo(12.0f * u, 16.5f * u, 19.2f * u, 7.2f * u)
+                }
+                c.drawPath(path, p)
+                p.color = core
+                c.drawLine(22.5f * u, 9f * u, 26.5f * u, 9f * u, p)
+                c.drawLine(24.5f * u, 7f * u, 24.5f * u, 11f * u, p)
+            }
+            2 -> {
+                val sx = 21.5f * u
+                val sy = 10.5f * u
+                p.color = sun
+                c.drawCircle(sx, sy, 4.4f * u, p)
+                for (k in intArrayOf(0, 1, 5, 6, 7)) {
+                    val a = Math.toRadians(k * 45.0)
+                    c.drawLine(sx + cos(a).toFloat() * 6.8f * u, sy + sin(a).toFloat() * 6.8f * u, sx + cos(a).toFloat() * 9.0f * u, sy + sin(a).toFloat() * 9.0f * u, p)
+                }
+                drawNeonCloud(0.5f * u, 10.0f * u, u * 0.94f, cloud)
+            }
+            3 -> {
+                drawNeonCloud(0.5f * u, 8.0f * u, u * 1.0f, cloud)
+            }
+            4 -> {
+                drawNeonCloud(0.5f * u, 2.5f * u, u * 0.96f, cloud)
+                p.color = rain
+                for (dx in floatArrayOf(10.5f, 16.0f, 21.5f)) {
+                    c.drawLine(dx * u, 21.5f * u, (dx - 2.0f) * u, 27.5f * u, p)
+                }
+            }
+            5 -> {
+                drawNeonCloud(0.5f * u, 1.5f * u, u * 0.96f, cloud)
+                p.color = bolt
+                val bp = Path().apply {
+                    moveTo(17.5f * u, 18.0f * u)
+                    lineTo(13.2f * u, 23.2f * u)
+                    lineTo(17.2f * u, 23.2f * u)
+                    lineTo(14.0f * u, 29.2f * u)
+                }
+                c.drawPath(bp, p)
+            }
+            else -> {
+                val cx = 16f * u
+                val cy = 16f * u
+                p.color = snow
+                for (k in 0 until 6) {
+                    val a = Math.toRadians(k * 60.0)
+                    val ca = cos(a).toFloat()
+                    val sa = sin(a).toFloat()
+                    c.drawLine(cx, cy, cx + ca * 11.5f * u, cy + sa * 11.5f * u, p)
+                    val bx = cx + ca * 7.5f * u
+                    val by = cy + sa * 7.5f * u
+                    val a1 = Math.toRadians(k * 60.0 + 40.0)
+                    val a2 = Math.toRadians(k * 60.0 - 40.0)
+                    c.drawLine(bx, by, bx + cos(a1).toFloat() * 3.2f * u, by + sin(a1).toFloat() * 3.2f * u, p)
+                    c.drawLine(bx, by, bx + cos(a2).toFloat() * 3.2f * u, by + sin(a2).toFloat() * 3.2f * u, p)
+                }
+            }
+        }
+        return bmp
+    }
+
+    private val PIXEL_14_ICONS = arrayOf(
+        // 0: Sun
+        arrayOf(
+            "......S.......",
+            "..S...S...S...",
+            "...S.....S....",
+            ".....SSS......",
+            "....SSSSS.....",
+            "...SSSSSSS....",
+            "SS.SSSSSSS..SS",
+            "...SSSSSSS....",
+            "....SSSSS.....",
+            ".....SSS......",
+            "...S.....S....",
+            "..S...S...S...",
+            "......S.......",
+            "..............",
+        ),
+        // 1: Moon
+        arrayOf(
+            "..............",
+            ".....MMMM...S.",
+            "...MMMMMM.....",
+            "..MMMMM.......",
+            "..MMMM........",
+            ".MMMMM.....S..",
+            ".MMMMM........",
+            ".MMMMM........",
+            "..MMMM........",
+            "..MMMMM.......",
+            "...MMMMMMM....",
+            ".....MMMMM....",
+            "..............",
+            "..............",
+        ),
+        // 2: Partly Cloudy
+        arrayOf(
+            ".........S....",
+            "......S..S..S.",
+            "........SSS...",
+            ".......SSSSS..",
+            "....CC.SSSSS.S",
+            "...CCCCSSSS...",
+            "..CCCCCCSS....",
+            ".CCCCCCCCCC...",
+            ".CCCCCCCCCCC..",
+            ".CCCCCCCCCCC..",
+            "..CCCCCCCCCC..",
+            "..............",
+            "..............",
+            "..............",
+        ),
+        // 3: Cloudy
+        arrayOf(
+            "..............",
+            "......BBBB....",
+            ".....BBBBBB...",
+            "....BBBBBBBB..",
+            "...CCCBBBBBB..",
+            "..CCCCCBBBB...",
+            ".CCCCCCCCCC...",
+            ".CCCCCCCCCCC..",
+            ".CCCCCCCCCCC..",
+            ".CCCCCCCCCCC..",
+            "..CCCCCCCCCC..",
+            "..............",
+            "..............",
+            "..............",
+        ),
+        // 4: Rain
+        arrayOf(
+            "..............",
+            ".....CCCC.....",
+            "....CCCCCC....",
+            "..CCCCCCCCCC..",
+            ".CCCCCCCCCCCC.",
+            ".CCCCCCCCCCCC.",
+            "..CCCCCCCCCC..",
+            "..............",
+            "...R...R...R..",
+            "..R...R...R...",
+            "..R...R...R...",
+            ".R...R...R....",
+            "..............",
+            "..............",
+        ),
+        // 5: Thunderstorm
+        arrayOf(
+            "..............",
+            ".....BBBB.....",
+            "....BBBBBB....",
+            "..BBBBBBBBBB..",
+            ".BBBBBBBBBBBB.",
+            ".BBBBBBBBBBBB.",
+            "..BBBB..BBBB..",
+            "......SS......",
+            ".....SSS......",
+            "....SSSSSS....",
+            "......SSS.....",
+            ".....SS.......",
+            "....S.........",
+            "..............",
+        ),
+        // 6: Snow
+        arrayOf(
+            "......W.......",
+            "..W...W...W...",
+            "...W.WWW.W....",
+            "....WWWWW.....",
+            "..W..WWW..W...",
+            ".WWWWWWWWWWW..",
+            "....WWWWW.....",
+            "..W..WWW..W...",
+            "....WWWWW.....",
+            "...W.WWW.W....",
+            "..W...W...W...",
+            "......W.......",
+            "..............",
+            "..............",
+        ),
+    )
+
+    private val DOT_11_ICONS = arrayOf(
+        // 0: Sun
+        arrayOf(
+            ".....S.....",
+            ".S...S...S.",
+            "....SSS....",
+            "...SSSSS...",
+            "..SSSSSSS..",
+            "SS.SSSSS.SS",
+            "..SSSSSSS..",
+            "...SSSSS...",
+            "....SSS....",
+            ".S...S...S.",
+            ".....S.....",
+        ),
+        // 1: Moon
+        arrayOf(
+            "....MMM..S.",
+            "..MMMMM....",
+            ".MMMM......",
+            ".MMMM...S..",
+            ".MMMM......",
+            ".MMMM......",
+            ".MMMM......",
+            ".MMMMM.....",
+            "..MMMMMM...",
+            "....MMMM...",
+            "...........",
+        ),
+        // 2: Partly Cloudy
+        arrayOf(
+            ".......S...",
+            ".....S.S.S.",
+            "......SSS..",
+            "...CC.SSSS.",
+            "..CCCCSSS..",
+            ".CCCCCCCC..",
+            ".CCCCCCCCC.",
+            ".CCCCCCCCC.",
+            "..CCCCCCCC.",
+            "...........",
+            "...........",
+        ),
+        // 3: Cloudy
+        arrayOf(
+            "...........",
+            "....BBB....",
+            "...BBBBB...",
+            "..CCBBBBB..",
+            ".CCCCCCCB..",
+            ".CCCCCCCCC.",
+            ".CCCCCCCCC.",
+            ".CCCCCCCCC.",
+            "..CCCCCCCC.",
+            "...........",
+            "...........",
+        ),
+        // 4: Rain
+        arrayOf(
+            "....CCC....",
+            "...CCCCC...",
+            ".CCCCCCCCC.",
+            ".CCCCCCCCC.",
+            "..CCCCCCC..",
+            "...........",
+            "..R..R..R..",
+            ".R..R..R...",
+            ".R..R..R...",
+            "R..R..R....",
+            "...........",
+        ),
+        // 5: Thunderstorm
+        arrayOf(
+            "....BBB....",
+            "...BBBBB...",
+            ".BBBBBBBBB.",
+            ".BBBBBBBBB.",
+            "..BB...BB..",
+            ".....SS....",
+            "....SSSS...",
+            ".....SS....",
+            "....SS.....",
+            "...S.......",
+            "...........",
+        ),
+        // 6: Snow
+        arrayOf(
+            ".....W.....",
+            ".W...W...W.",
+            "..W.WWW.W..",
+            "...WWWWW...",
+            "..W..W..W..",
+            "WWWWWWWWWWW",
+            "..W..W..W..",
+            "...WWWWW...",
+            "..W.WWW.W..",
+            ".W...W...W.",
+            ".....W.....",
+        ),
+    )
+
+    private fun colorForGridChar(
+        ch: Char,
+        sun: Int,
+        moon: Int,
+        cloud: Int,
+        back: Int,
+        rain: Int,
+        bolt: Int,
+        snow: Int,
+        isStorm: Boolean,
+    ): Int? = when (ch) {
+        'S' -> if (isStorm) bolt else sun
+        'M' -> moon
+        'C' -> cloud
+        'B' -> back
+        'R' -> rain
+        'W' -> snow
+        else -> null
+    }
+
+    private fun renderPixelWeather(
+        index: Int,
+        size: Int,
+        sun: Int,
+        moon: Int,
+        cloud: Int,
+        back: Int,
+        rain: Int,
+        bolt: Int,
+        snow: Int,
+    ): Bitmap {
+        val grid = PIXEL_14_ICONS[index.coerceIn(0, 6)]
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val p = Paint().apply { isAntiAlias = false; style = Paint.Style.FILL }
+        val n = grid.size
+        val step = size.toFloat() / n
+        for (row in 0 until n) {
+            val line = grid[row]
+            for (col in 0 until line.length) {
+                val color = colorForGridChar(line[col], sun, moon, cloud, back, rain, bolt, snow, index == 5) ?: continue
+                p.color = color
+                val x0 = kotlin.math.floor(col * step).toFloat()
+                val y0 = kotlin.math.floor(row * step).toFloat()
+                val x1 = kotlin.math.ceil((col + 1) * step).toFloat()
+                val y1 = kotlin.math.ceil((row + 1) * step).toFloat()
+                c.drawRect(x0, y0, x1, y1, p)
+            }
+        }
+        return bmp
+    }
+
+    private fun renderDotMatrixWeather(
+        index: Int,
+        size: Int,
+        sun: Int,
+        moon: Int,
+        cloud: Int,
+        back: Int,
+        rain: Int,
+        bolt: Int,
+        snow: Int,
+    ): Bitmap {
+        val grid = DOT_11_ICONS[index.coerceIn(0, 6)]
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val p = Paint().apply { isAntiAlias = true; style = Paint.Style.FILL }
+        val n = grid.size
+        val step = size.toFloat() / n
+        val radius = (step * 0.39f).coerceAtLeast(0.8f)
+        for (row in 0 until n) {
+            val line = grid[row]
+            for (col in 0 until line.length) {
+                val color = colorForGridChar(line[col], sun, moon, cloud, back, rain, bolt, snow, index == 5) ?: continue
+                p.color = color
+                c.drawCircle((col + 0.5f) * step, (row + 0.5f) * step, radius, p)
             }
         }
         return bmp

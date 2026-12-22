@@ -34,6 +34,8 @@ object RetroLcdGenerator {
         val enableAnimation: Boolean = true,
         val showStepsKcal: Boolean = !theme.defaultHideStepsKcal,
         val showWeather: Boolean = theme.defaultShowWeather,
+        val weatherIconStyle: WatchfaceThemes.WeatherIconStyle = WatchfaceThemes.WeatherIconStyle.AUTO,
+        val weatherColorMode: WatchfaceThemes.WeatherColorMode = WatchfaceThemes.WeatherColorMode.COLORFUL,
         val stepsGoal: Int = 8000,
         val dateDmy: Boolean = true,
         val digitStyleOverride: DigitStyle? = null,
@@ -383,11 +385,21 @@ object RetroLcdGenerator {
             } else {
                 PhotoLayoutConfig.relativeLuma(p.panelBase) < 130.0
             }
+            val requestedWxStyle = if (isPhoto) pl.weatherIconStyle else cfg.weatherIconStyle
+            val resolvedWxStyle = requestedWxStyle.resolveFor(style)
+            val resolvedWxColor = if (isPhoto) pl.weatherColorMode else cfg.weatherColorMode
+            val wxShadow = if (digitOutline == null && useDrop && isPhoto) dropColor else null
             for (wxIdx in 0 until 7) {
                 frames["wf_wx_$wxIdx"] = AnalogWeatherThemes.renderWeatherIcon(
                     index = wxIdx,
                     size = effectiveLayout.weatherSize,
                     darkBackground = isDarkBg,
+                    iconStyle = resolvedWxStyle,
+                    colorMode = resolvedWxColor,
+                    inkArgb = inkColor,
+                    inkCoreArgb = coreColor,
+                    shadowArgb = wxShadow,
+                    outlineArgb = digitOutline,
                 )
             }
         }

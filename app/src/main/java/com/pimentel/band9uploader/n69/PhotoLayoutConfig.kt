@@ -2,11 +2,14 @@ package com.pimentel.band9uploader.n69
 
 import com.pimentel.band9uploader.n69.WatchfaceThemes.BarMode
 import com.pimentel.band9uploader.n69.WatchfaceThemes.ThemeLayoutSpec
+import com.pimentel.band9uploader.n69.WatchfaceThemes.WeatherColorMode
+import com.pimentel.band9uploader.n69.WatchfaceThemes.WeatherIconStyle
+import com.pimentel.band9uploader.n69.WatchfaceThemes.WeatherSizePreset
 
 /**
  * Pure-Kotlin customizable layout model for Watchface Studio Photo & GIF Watchfaces (172x320).
  * Every widget coordinate is strictly clamped to stay 100% inside the Band 9 Active LCD
- * and maps directly onto Clean-Room ARMv8-M Engine v3 (`WFB9` v3) without firmware changes.
+ * and maps directly onto Clean-Room ARMv8-M Engine v4 (`WFB9` v4) without firmware changes.
  */
 data class PhotoLayoutConfig(
     val clockStyle: ClockStyle = ClockStyle.HORIZONTAL,
@@ -24,8 +27,12 @@ data class PhotoLayoutConfig(
     val showSteps: Boolean = false,
     val showKcal: Boolean = false,
     val showWeather: Boolean = false,
-    val weatherX: Int = 134,
-    val weatherY: Int = 14,
+    val weatherAutoPos: Boolean = true,
+    val weatherX: Int = 108,
+    val weatherY: Int = 285,
+    val weatherSize: WeatherSizePreset = WeatherSizePreset.MEDIUM,
+    val weatherIconStyle: WeatherIconStyle = WeatherIconStyle.AUTO,
+    val weatherColorMode: WeatherColorMode = WeatherColorMode.COLORFUL,
     val stepsX: Int = 56,
     val stepsY: Int = 148,
     val barMode: PhotoBarMode = PhotoBarMode.OFF,
@@ -155,6 +162,113 @@ data class PhotoLayoutConfig(
     fun resolvedStepsX(): Int = if (showKcal) 13 else stepsX.coerceIn(6, maxStepsX())
     fun resolvedStepsY(): Int = stepsY.coerceIn(6, 266)
 
+    fun maxWeatherX(): Int = (172 - weatherSize.px - 6).coerceAtLeast(6)
+    fun maxWeatherY(): Int = (320 - weatherSize.px - 6).coerceAtLeast(6)
+
+    /**
+     * Collision-free smart Auto-Placement that anchors the live weather icon right beside/near
+     * the clock (and off the animated GIF stage in Rodapé layouts!) without overlapping any widget.
+     */
+    fun computeAutoWeatherPos(): Pair<Int, Int> {
+        val sz = weatherSize.px
+        val cx = resolvedClockX()
+        val cy = resolvedClockY()
+        val bw = clockStyle.blockW
+        val bh = clockStyle.blockH
+        val dx = resolvedDateX()
+        val dy = resolvedDateY()
+        val bx = resolvedBattX()
+        val by = resolvedBattY()
+        val sx = resolvedStepsX()
+        val sy = resolvedStepsY()
+
+        data class RectI(val x0: Int, val y0: Int, val x1: Int, val y1: Int)
+        val occupied = ArrayList<RectI>(8)
+        occupied += RectI(cx, cy, cx + bw, cy + bh)
+        if (showDate || showWday) {
+            occupied += RectI(dx, dy, dx + dateBlockWidth(), dy + 14)
+        }
+        if (showBattery) {
+            occupied += RectI(bx, by, bx + battBlockWidth(), by + 14)
+        }
+        if (showSteps) {
+            occupied += RectI(sx, sy, sx + 60, sy + 42)
+            if (showKcal) occupied += RectI(112, sy, 160, sy + 42)
+        }
+        if (barMode != PhotoBarMode.OFF) {
+            val brX = resolvedBarX()
+            val brY = resolvedBarY()
+            occupied += RectI(brX, brY, brX + 118, brY + 6)
+        }
+        if (captionText.isNotBlank()) {
+            val capY = resolvedCaptionY()
+            occupied += RectI(12, capY, 160, capY + 8)
+        }
+
+        fun fitsCleanly(x: Int, y: Int): Boolean {
+            if (x < 6 || y < 6 || x + sz > 166 || y + sz > 314) return false
+            val pad = 2
+            for (r in occupied) {
+                if (x - pad < r.x1 && x + sz + pad > r.x0 && y - pad < r.y1 && y + sz + pad > r.y0) {
+                    return false
+                }
+            }
+            return true
+        }
+
+        val candidates = ArrayList<Pair<Int, Int>>(16)
+
+        // 1. Directly beside the clock (ideal for Compact & Stacked XXL clocks)
+        candidates += (cx + bw + 6) to (cy + (bh - sz) / 2)
+        candidates += (cx + bw + 6) to (cy + 4)
+        candidates += (cx - sz - 6) to (cy + (bh - sz) / 2)
+
+        // 2. Neatly centered between Date & Battery when that row hugs the clock (ideal for GIF + Rodapé!)
+        val footerNearClock = kotlin.math.abs(dy - (cy + bh)) <= 36 || kotlin.math.abs(cy - (dy + 14)) <= 36
+        if (footerNearClock && (showDate || showWday) && showBattery && kotlin.math.abs(dy - by) <= 8) {
+            val gapLeft = dx + dateBlockWidth()
+            val gapRight = bx
+            if (gapRight - gapLeft >= sz + 4) {
+                candidates += ((gapLeft + gapRight - sz) / 2) to (dy + 7 - sz / 2)
+            }
+        }
+
+        // 3. Hugging immediately below the clock (or right below a progress bar under the clock!)
+        candidates += (cx + bw - sz) to (cy + bh + 6)
+        candidates += (cx + (bw - sz) / 2) to (cy + bh + 6)
+        candidates += cx to (cy + bh + 6)
+        if (barMode != PhotoBarMode.OFF) {
+            val brY = resolvedBarY()
+            candidates += (cx + bw - sz) to (brY + 10)
+            candidates += (cx + (bw - sz) / 2) to (brY + 10)
+            candidates += (cx + bw - sz) to (brY - sz - 6)
+        }
+
+        // 4. Hugging immediately above the clock (ideal for Bottom layouts with large icon / Batt %)
+        candidates += (cx + bw - sz) to (cy - sz - 4)
+        candidates += (cx + (bw - sz) / 2) to (cy - sz - 4)
+        candidates += cx to (cy - sz - 4)
+
+        // 5. Fallback open zones (corners & mid-edges)
+        candidates += (172 - sz - 8) to 12
+        candidates += 8 to 12
+        candidates += (172 - sz - 8) to (320 - sz - 8)
+        candidates += 8 to (320 - sz - 8)
+        candidates += (172 - sz - 8) to ((320 - sz) / 2)
+        candidates += 8 to ((320 - sz) / 2)
+
+        for ((candX, candY) in candidates) {
+            if (fitsCleanly(candX, candY)) return candX to candY
+        }
+        return (172 - sz - 8).coerceIn(6, maxWeatherX()) to 12.coerceIn(6, maxWeatherY())
+    }
+
+    fun resolvedWeatherPos(): Pair<Int, Int> = if (weatherAutoPos) {
+        computeAutoWeatherPos()
+    } else {
+        weatherX.coerceIn(6, maxWeatherX()) to weatherY.coerceIn(6, maxWeatherY())
+    }
+
     /** Resolves foreground ink, highlight core, shadow/outline, and accent color for digits/icons over the photo/GIF. */
     fun resolveColors(palette: WatchfaceThemes.ColorPalette): ResolvedColors {
         val explicit = customInkArgb?.let { it or 0xFF000000.toInt() }
@@ -278,6 +392,7 @@ data class PhotoLayoutConfig(
         val stepsLblXPos = if (showKcal) 18 else (sx + 5).coerceAtMost(122)
 
         val hasBar = barMode != PhotoBarMode.OFF
+        val (wxX, wxY) = resolvedWeatherPos()
         return ThemeLayoutSpec(
             label = "Foto · ${clockStyle.label}",
             timeW = clockStyle.digitW,
@@ -322,9 +437,9 @@ data class PhotoLayoutConfig(
             warnH = if (showBattery) 3 else 0,
             showBarCaption = false,
             hasStepsArea = true,
-            weatherX = weatherX.coerceIn(6, 138),
-            weatherY = weatherY.coerceIn(6, 286),
-            weatherSize = 28,
+            weatherX = wxX,
+            weatherY = wxY,
+            weatherSize = weatherSize.px,
         )
     }
 
@@ -363,6 +478,7 @@ data class PhotoLayoutConfig(
                 showBattery = true, battX = if (current.showBattPercent) 98 else 134, battY = 290,
                 stepsX = 56, stepsY = 152,
                 barY = 278,
+                weatherAutoPos = true,
             )
             Preset.TOP -> current.copy(
                 clockStyle = ClockStyle.HORIZONTAL,
@@ -371,6 +487,7 @@ data class PhotoLayoutConfig(
                 showBattery = true, battX = if (current.showBattPercent) 98 else 134, battY = 290,
                 stepsX = 56, stepsY = 228,
                 barY = 86,
+                weatherAutoPos = true,
             )
             Preset.EDITORIAL -> current.copy(
                 clockStyle = ClockStyle.STACKED_XXL,
@@ -379,6 +496,7 @@ data class PhotoLayoutConfig(
                 showBattery = true, battX = if (current.showBattPercent) 98 else 134, battY = 290,
                 stepsX = 56, stepsY = 222,
                 barY = 190,
+                weatherAutoPos = true,
             )
             Preset.CENTER -> current.copy(
                 clockStyle = ClockStyle.HORIZONTAL,
@@ -387,6 +505,7 @@ data class PhotoLayoutConfig(
                 showBattery = true, battX = if (current.showBattPercent) 98 else 134, battY = 290,
                 stepsX = 56, stepsY = 208,
                 barY = 194,
+                weatherAutoPos = true,
             )
         }
     }

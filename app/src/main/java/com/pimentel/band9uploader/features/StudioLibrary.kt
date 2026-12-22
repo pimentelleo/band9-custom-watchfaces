@@ -44,6 +44,8 @@ object StudioLibrary {
         val ghosts: Boolean = true,
         val showStepsKcal: Boolean = true,
         val showWeather: Boolean = false,
+        val weatherStyle: String = WatchfaceThemes.WeatherIconStyle.AUTO.name,
+        val weatherColor: String = WatchfaceThemes.WeatherColorMode.COLORFUL.name,
         val dateDmy: Boolean = true,
         val fontOverride: String = "",
         val customFontFileName: String = "",
@@ -239,6 +241,8 @@ object StudioLibrary {
         append("\"ghosts\":").append(w.ghosts).append(',')
         append("\"showStepsKcal\":").append(w.showStepsKcal).append(',')
         append("\"showWeather\":").append(w.showWeather).append(',')
+        append("\"weatherStyle\":\"").append(esc(w.weatherStyle)).append("\",")
+        append("\"weatherColor\":\"").append(esc(w.weatherColor)).append("\",")
         append("\"dateDmy\":").append(w.dateDmy).append(',')
         append("\"fontOverride\":\"").append(esc(w.fontOverride)).append("\",")
         append("\"customFontFile\":\"").append(esc(w.customFontFileName)).append("\",")
@@ -264,6 +268,12 @@ object StudioLibrary {
         append("\"showSteps\":").append(pl.showSteps).append(',')
         append("\"showKcal\":").append(pl.showKcal).append(',')
         append("\"showWeather\":").append(pl.showWeather).append(',')
+        append("\"weatherAutoPos\":").append(pl.weatherAutoPos).append(',')
+        append("\"weatherX\":").append(pl.weatherX).append(',')
+        append("\"weatherY\":").append(pl.weatherY).append(',')
+        append("\"weatherSize\":\"").append(pl.weatherSize.name).append("\",")
+        append("\"weatherStyle\":\"").append(pl.weatherIconStyle.name).append("\",")
+        append("\"weatherColor\":\"").append(pl.weatherColorMode.name).append("\",")
         append("\"stepsX\":").append(pl.stepsX).append(',')
         append("\"stepsY\":").append(pl.stepsY).append(',')
         append("\"barMode\":\"").append(pl.barMode.name).append("\",")
@@ -318,6 +328,12 @@ object StudioLibrary {
                 showSteps = (plMap["showSteps"] as? Boolean) ?: false,
                 showKcal = (plMap["showKcal"] as? Boolean) ?: false,
                 showWeather = (plMap["showWeather"] as? Boolean) ?: false,
+                weatherAutoPos = (plMap["weatherAutoPos"] as? Boolean) ?: true,
+                weatherX = (plMap["weatherX"] as? Number)?.toInt() ?: 108,
+                weatherY = (plMap["weatherY"] as? Number)?.toInt() ?: 285,
+                weatherSize = enumOrDefault(plMap["weatherSize"] as? String, WatchfaceThemes.WeatherSizePreset.MEDIUM),
+                weatherIconStyle = enumOrDefault(plMap["weatherStyle"] as? String, WatchfaceThemes.WeatherIconStyle.AUTO),
+                weatherColorMode = enumOrDefault(plMap["weatherColor"] as? String, WatchfaceThemes.WeatherColorMode.COLORFUL),
                 stepsX = (plMap["stepsX"] as? Number)?.toInt() ?: 56,
                 stepsY = (plMap["stepsY"] as? Number)?.toInt() ?: 148,
                 barMode = enumOrDefault(plMap["barMode"] as? String, PhotoLayoutConfig.PhotoBarMode.OFF),
@@ -354,6 +370,10 @@ object StudioLibrary {
             ghosts = (m["ghosts"] as? Boolean) ?: true,
             showStepsKcal = (m["showStepsKcal"] as? Boolean) ?: true,
             showWeather = (m["showWeather"] as? Boolean) ?: false,
+            weatherStyle = (m["weatherStyle"] as? String)?.ifBlank { WatchfaceThemes.WeatherIconStyle.AUTO.name }
+                ?: WatchfaceThemes.WeatherIconStyle.AUTO.name,
+            weatherColor = (m["weatherColor"] as? String)?.ifBlank { WatchfaceThemes.WeatherColorMode.COLORFUL.name }
+                ?: WatchfaceThemes.WeatherColorMode.COLORFUL.name,
             dateDmy = dateDmy,
             fontOverride = (m["fontOverride"] as? String).orEmpty(),
             customFontFileName = (m["customFontFile"] as? String).orEmpty(),

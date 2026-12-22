@@ -1130,6 +1130,88 @@ class N69CleanRoomBuilderTest {
         }
     }
 
+    @Test
+    fun weatherIconAutoStyleAndSmartPositionStayNearClockWithoutOverlaps() {
+        // 1. Every DigitStyle resolves AUTO to a concrete art style matching its aesthetic
+        for (ds in WatchfaceThemes.DigitStyle.entries) {
+            val resolved = WatchfaceThemes.WeatherIconStyle.AUTO.resolveFor(ds)
+            assertNotEquals("AUTO must resolve concretely for ${ds.name}", WatchfaceThemes.WeatherIconStyle.AUTO, resolved)
+        }
+        assertEquals(WatchfaceThemes.WeatherIconStyle.PIXEL, WatchfaceThemes.WeatherIconStyle.AUTO.resolveFor(WatchfaceThemes.DigitStyle.PIXEL_8BIT))
+        assertEquals(WatchfaceThemes.WeatherIconStyle.DOT_MATRIX, WatchfaceThemes.WeatherIconStyle.AUTO.resolveFor(WatchfaceThemes.DigitStyle.DOT_MATRIX))
+        assertEquals(WatchfaceThemes.WeatherIconStyle.LINE_NEON, WatchfaceThemes.WeatherIconStyle.AUTO.resolveFor(WatchfaceThemes.DigitStyle.CYBER_ANGULAR))
+        assertEquals(WatchfaceThemes.WeatherIconStyle.SOLID, WatchfaceThemes.WeatherIconStyle.AUTO.resolveFor(WatchfaceThemes.DigitStyle.BAUHAUS_SANS))
+
+        // 2. Default GIF Rodapé (clock at bottom y=214) tucks weather cleanly between Date & Battery under the clock!
+        val bottomDefault = PhotoLayoutConfig.forPreset(PhotoLayoutConfig.Preset.BOTTOM).copy(showWeather = true)
+        val (bx, by) = bottomDefault.resolvedWeatherPos()
+        assertTrue("Bottom preset weather X=$bx should sit between date(106) and batt(134)", bx in 106..112)
+        assertTrue("Bottom preset weather Y=$by should sit near bottom clock (>=276), not top-right corner", by >= 276)
+
+        // 3. Bottom preset with large 32px icon or Batt% hugs directly above clock (never stranded at y=12!)
+        val bottomLarge = bottomDefault.copy(weatherSize = WatchfaceThemes.WeatherSizePreset.LARGE, showBattPercent = true, battX = 98)
+        val (_, byLarge) = bottomLarge.resolvedWeatherPos()
+        assertTrue("Bottom large weather Y=$byLarge should hug directly above clock (~178)", byLarge in 170..190)
+
+        // 4. Exhaustive collision-free verification across all presets, sizes & manual override
+        val configs = buildList {
+            for (preset in PhotoLayoutConfig.Preset.entries) {
+                for (sz in WatchfaceThemes.WeatherSizePreset.entries) {
+                    add(PhotoLayoutConfig.forPreset(preset).copy(showWeather = true, weatherSize = sz))
+                    add(PhotoLayoutConfig.forPreset(preset).copy(showWeather = true, weatherSize = sz, showBattPercent = true, battX = 98))
+                    add(PhotoLayoutConfig.forPreset(preset).copy(showWeather = true, weatherSize = sz, barMode = PhotoLayoutConfig.PhotoBarMode.BATTERY))
+                }
+            }
+            add(PhotoLayoutConfig(clockStyle = PhotoLayoutConfig.ClockStyle.COMPACT, clockX = 16, clockY = 214, showWeather = true))
+        }
+        for (pl in configs) {
+            val (wx, wy) = pl.resolvedWeatherPos()
+            val sz = pl.weatherSize.px
+            assertTrue("Weather X out of bounds: $wx..${wx + sz}", wx >= 6 && wx + sz <= 166)
+            assertTrue("Weather Y out of bounds: $wy..${wy + sz}", wy >= 6 && wy + sz <= 314)
+            // Must never overlap the clock block!
+            val cx = pl.resolvedClockX()
+            val cy = pl.resolvedClockY()
+            val overlapsClock = wx < cx + pl.clockStyle.blockW && wx + sz > cx && wy < cy + pl.clockStyle.blockH && wy + sz > cy
+            assertFalse("Weather ($wx,$wy ${sz}px) overlapped clock ($cx,$cy) in $pl", overlapsClock)
+        }
+
+        // 5. Manual mode respects user-chosen X/Y and clamps safely inside 172x320
+        val manual = bottomDefault.copy(weatherAutoPos = false, weatherX = 24, weatherY = 180)
+        assertEquals(24 to 180, manual.resolvedWeatherPos())
+
+        // 6. StudioLibrary JSON round-trip preserves all weather style/color/size/position fields
+        val saved = com.pimentel.band9uploader.features.StudioLibrary.SavedWatchface(
+            id = "wx_test_1",
+            name = "GIF Clima Pixel",
+            kind = com.pimentel.band9uploader.features.StudioLibrary.Kind.GIF,
+            createdAtMs = 123456L,
+            themeName = WatchfaceThemes.ThemeStyle.PIXEL_ARCADE.name,
+            paletteId = WatchfaceThemes.ThemeStyle.PIXEL_ARCADE.palettes.first().id,
+            showWeather = true,
+            weatherStyle = WatchfaceThemes.WeatherIconStyle.PIXEL.name,
+            weatherColor = WatchfaceThemes.WeatherColorMode.MONO_INK.name,
+            photoLayout = manual.copy(
+                weatherSize = WatchfaceThemes.WeatherSizePreset.SMALL,
+                weatherIconStyle = WatchfaceThemes.WeatherIconStyle.LINE_NEON,
+                weatherColorMode = WatchfaceThemes.WeatherColorMode.MONO_INK,
+            ),
+        )
+        val decoded = com.pimentel.band9uploader.features.StudioLibrary.decodeMeta(
+            com.pimentel.band9uploader.features.StudioLibrary.encodeMeta(saved),
+        )!!
+        assertTrue(decoded.showWeather)
+        assertEquals(WatchfaceThemes.WeatherIconStyle.PIXEL.name, decoded.weatherStyle)
+        assertEquals(WatchfaceThemes.WeatherColorMode.MONO_INK.name, decoded.weatherColor)
+        assertTrue(decoded.photoLayout.showWeather)
+        assertFalse(decoded.photoLayout.weatherAutoPos)
+        assertEquals(24, decoded.photoLayout.weatherX)
+        assertEquals(180, decoded.photoLayout.weatherY)
+        assertEquals(WatchfaceThemes.WeatherSizePreset.SMALL, decoded.photoLayout.weatherSize)
+        assertEquals(WatchfaceThemes.WeatherIconStyle.LINE_NEON, decoded.photoLayout.weatherIconStyle)
+        assertEquals(WatchfaceThemes.WeatherColorMode.MONO_INK, decoded.photoLayout.weatherColorMode)
+    }
+
     private fun verifyElf32Abi(elf: ByteArray, expectedPhdrCount: Int) {
         val bb = ByteBuffer.wrap(elf).order(ByteOrder.LITTLE_ENDIAN)
         assertEquals(0x7F.toByte(), elf[0])

@@ -184,6 +184,16 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
     private lateinit var swPhotoSteps: MaterialSwitch
     private lateinit var swPhotoKcal: MaterialSwitch
     private lateinit var swPhotoWeather: MaterialSwitch
+    private lateinit var boxPhotoWeatherControls: View
+    private lateinit var chipGroupPhotoWeatherStyle: ChipGroup
+    private lateinit var chipGroupPhotoWeatherColor: ChipGroup
+    private lateinit var chipGroupPhotoWeatherSize: ChipGroup
+    private lateinit var chipGroupPhotoWeatherPosMode: ChipGroup
+    private lateinit var boxPhotoWeatherSliders: View
+    private lateinit var tvPhotoWeatherYVal: TextView
+    private lateinit var sliderPhotoWeatherY: Slider
+    private lateinit var tvPhotoWeatherXVal: TextView
+    private lateinit var sliderPhotoWeatherX: Slider
     private lateinit var boxPhotoStepsSliders: View
     private lateinit var tvPhotoStepsYVal: TextView
     private lateinit var sliderPhotoStepsY: Slider
@@ -205,6 +215,9 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
     private lateinit var swStudioAnim: MaterialSwitch
     private lateinit var swStudioStepsKcal: MaterialSwitch
     private lateinit var swStudioWeather: MaterialSwitch
+    private lateinit var boxStudioWeatherStyle: View
+    private lateinit var chipGroupStudioWeatherStyle: ChipGroup
+    private lateinit var chipGroupStudioWeatherColor: ChipGroup
     private lateinit var swStudioGhosts: MaterialSwitch
     private lateinit var swStudioDateMdy: MaterialSwitch
     private lateinit var etStudioTitle: TextInputEditText
@@ -231,6 +244,8 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
     private var customFontName: String? = null
     private var customInkArgbOverride: Int? = null
     private var digitEffectOverride: PhotoLayoutConfig.TextEffect? = null
+    private var themeWeatherStyle: WatchfaceThemes.WeatherIconStyle = WatchfaceThemes.WeatherIconStyle.AUTO
+    private var themeWeatherColor: WatchfaceThemes.WeatherColorMode = WatchfaceThemes.WeatherColorMode.COLORFUL
     private var dateDmy: Boolean = true
     private var customPhoto: Bitmap? = null
     private var rawPhotoSource: Bitmap? = null
@@ -455,6 +470,16 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         swPhotoSteps = findViewById(R.id.swPhotoSteps)
         swPhotoKcal = findViewById(R.id.swPhotoKcal)
         swPhotoWeather = findViewById(R.id.swPhotoWeather)
+        boxPhotoWeatherControls = findViewById(R.id.boxPhotoWeatherControls)
+        chipGroupPhotoWeatherStyle = findViewById(R.id.chipGroupPhotoWeatherStyle)
+        chipGroupPhotoWeatherColor = findViewById(R.id.chipGroupPhotoWeatherColor)
+        chipGroupPhotoWeatherSize = findViewById(R.id.chipGroupPhotoWeatherSize)
+        chipGroupPhotoWeatherPosMode = findViewById(R.id.chipGroupPhotoWeatherPosMode)
+        boxPhotoWeatherSliders = findViewById(R.id.boxPhotoWeatherSliders)
+        tvPhotoWeatherYVal = findViewById(R.id.tvPhotoWeatherYVal)
+        sliderPhotoWeatherY = findViewById(R.id.sliderPhotoWeatherY)
+        tvPhotoWeatherXVal = findViewById(R.id.tvPhotoWeatherXVal)
+        sliderPhotoWeatherX = findViewById(R.id.sliderPhotoWeatherX)
         boxPhotoStepsSliders = findViewById(R.id.boxPhotoStepsSliders)
         tvPhotoStepsYVal = findViewById(R.id.tvPhotoStepsYVal)
         sliderPhotoStepsY = findViewById(R.id.sliderPhotoStepsY)
@@ -476,6 +501,9 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         swStudioAnim = findViewById(R.id.swStudioAnim)
         swStudioStepsKcal = findViewById(R.id.swStudioStepsKcal)
         swStudioWeather = findViewById(R.id.swStudioWeather)
+        boxStudioWeatherStyle = findViewById(R.id.boxStudioWeatherStyle)
+        chipGroupStudioWeatherStyle = findViewById(R.id.chipGroupStudioWeatherStyle)
+        chipGroupStudioWeatherColor = findViewById(R.id.chipGroupStudioWeatherColor)
         swStudioGhosts = findViewById(R.id.swStudioGhosts)
         swStudioDateMdy = findViewById(R.id.swStudioDateMdy)
         etStudioTitle = findViewById(R.id.etStudioTitle)
@@ -598,6 +626,8 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         swStudioStepsKcal.isChecked = hasSteps && !theme.defaultHideStepsKcal
         swStudioWeather.visibility = if (!hasCustomMedia) View.VISIBLE else View.GONE
         swStudioWeather.isChecked = theme.defaultShowWeather
+        boxStudioWeatherStyle.visibility = if (!hasCustomMedia && theme.defaultShowWeather) View.VISIBLE else View.GONE
+        hydrateThemeWeatherChips()
         val isAnalog = theme.layoutSpec.analogHands
         swStudioLiveArm.visibility = if ((theme.isCasioChronoStyle || isAnalog) && !hasCustomMedia) View.VISIBLE else View.GONE
         if (isAnalog) {
@@ -939,7 +969,11 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         swStudioLiveArm.setOnCheckedChangeListener { _, _ -> if (!programmaticTextUpdate) renderLivePreview() }
         swStudioAnim.setOnCheckedChangeListener { _, _ -> if (!programmaticTextUpdate) renderLivePreview() }
         swStudioStepsKcal.setOnCheckedChangeListener { _, _ -> if (!programmaticTextUpdate) renderLivePreview() }
-        swStudioWeather.setOnCheckedChangeListener { _, _ -> if (!programmaticTextUpdate) renderLivePreview() }
+        swStudioWeather.setOnCheckedChangeListener { _, checked ->
+            boxStudioWeatherStyle.visibility = if (checked && !hasCustomMedia) View.VISIBLE else View.GONE
+            if (!programmaticTextUpdate) renderLivePreview()
+        }
+        setupThemeWeatherChips()
         swStudioGhosts.setOnCheckedChangeListener { _, _ -> if (!programmaticTextUpdate) renderLivePreview() }
         swStudioDateMdy.setOnCheckedChangeListener { _, checked ->
             if (!programmaticTextUpdate) {
@@ -1679,9 +1713,138 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         swPhotoWeather.setOnCheckedChangeListener { _, checked ->
             if (hydratingPhotoControls) return@setOnCheckedChangeListener
             photoLayout = photoLayout.copy(showWeather = checked)
+            hydratePhotoEditorControls()
             renderLivePreview()
         }
+
+        // Photo/GIF Weather icon style chips (Auto matching font + manual styles)
+        chipGroupPhotoWeatherStyle.removeAllViews()
+        WatchfaceThemes.WeatherIconStyle.entries.forEach { ws ->
+            chipGroupPhotoWeatherStyle.addView(Chip(this).apply {
+                id = View.generateViewId()
+                tag = ws
+                text = ws.label
+                isCheckable = true
+                setOnClickListener {
+                    if (hydratingPhotoControls) return@setOnClickListener
+                    photoLayout = photoLayout.copy(weatherIconStyle = ws)
+                    renderLivePreview()
+                }
+            })
+        }
+
+        // Photo/GIF Weather color mode chips (Colorful vs Match Clock Ink)
+        chipGroupPhotoWeatherColor.removeAllViews()
+        WatchfaceThemes.WeatherColorMode.entries.forEach { wc ->
+            chipGroupPhotoWeatherColor.addView(Chip(this).apply {
+                id = View.generateViewId()
+                tag = wc
+                text = wc.label
+                isCheckable = true
+                setOnClickListener {
+                    if (hydratingPhotoControls) return@setOnClickListener
+                    photoLayout = photoLayout.copy(weatherColorMode = wc)
+                    renderLivePreview()
+                }
+            })
+        }
+
+        // Photo/GIF Weather size chips (P 20px / M 24px / G 32px)
+        chipGroupPhotoWeatherSize.removeAllViews()
+        WatchfaceThemes.WeatherSizePreset.entries.forEach { sz ->
+            chipGroupPhotoWeatherSize.addView(Chip(this).apply {
+                id = View.generateViewId()
+                tag = sz
+                text = sz.label
+                isCheckable = true
+                setOnClickListener {
+                    if (hydratingPhotoControls) return@setOnClickListener
+                    photoLayout = photoLayout.copy(weatherSize = sz)
+                    hydratePhotoEditorControls()
+                    renderLivePreview()
+                }
+            })
+        }
+
+        // Photo/GIF Weather position mode chips: Auto (near clock) vs Manual (X / Y sliders)
+        chipGroupPhotoWeatherPosMode.removeAllViews()
+        listOf(true to "Auto (perto da hora)", false to "Manual (X / Y)").forEach { (isAuto, lbl) ->
+            chipGroupPhotoWeatherPosMode.addView(Chip(this).apply {
+                id = View.generateViewId()
+                tag = isAuto
+                text = lbl
+                isCheckable = true
+                setOnClickListener {
+                    if (hydratingPhotoControls) return@setOnClickListener
+                    if (isAuto) {
+                        photoLayout = photoLayout.copy(weatherAutoPos = true)
+                    } else {
+                        // Seed manual sliders from the smart auto spot so fine-tuning starts right where it was!
+                        val (ax, ay) = photoLayout.resolvedWeatherPos()
+                        photoLayout = photoLayout.copy(weatherAutoPos = false, weatherX = ax, weatherY = ay)
+                    }
+                    hydratePhotoEditorControls()
+                    renderLivePreview()
+                }
+            })
+        }
+
+        sliderPhotoWeatherY.addOnChangeListener { _, v, fromUser ->
+            if (!fromUser || hydratingPhotoControls) return@addOnChangeListener
+            tvPhotoWeatherYVal.text = "${v.toInt()} px"
+            photoLayout = photoLayout.copy(weatherAutoPos = false, weatherY = v.toInt())
+            scheduleFastPreview()
+        }
+        sliderPhotoWeatherX.addOnChangeListener { _, v, fromUser ->
+            if (!fromUser || hydratingPhotoControls) return@addOnChangeListener
+            tvPhotoWeatherXVal.text = "${v.toInt()} px"
+            photoLayout = photoLayout.copy(weatherAutoPos = false, weatherX = v.toInt())
+            scheduleFastPreview()
+        }
         hydratePhotoEditorControls()
+    }
+
+    private fun setupThemeWeatherChips() {
+        chipGroupStudioWeatherStyle.removeAllViews()
+        WatchfaceThemes.WeatherIconStyle.entries.forEach { ws ->
+            chipGroupStudioWeatherStyle.addView(Chip(this).apply {
+                id = View.generateViewId()
+                tag = ws
+                text = ws.label
+                isCheckable = true
+                setOnClickListener {
+                    if (programmaticTextUpdate) return@setOnClickListener
+                    themeWeatherStyle = ws
+                    renderLivePreview()
+                }
+            })
+        }
+        chipGroupStudioWeatherColor.removeAllViews()
+        WatchfaceThemes.WeatherColorMode.entries.forEach { wc ->
+            chipGroupStudioWeatherColor.addView(Chip(this).apply {
+                id = View.generateViewId()
+                tag = wc
+                text = wc.label
+                isCheckable = true
+                setOnClickListener {
+                    if (programmaticTextUpdate) return@setOnClickListener
+                    themeWeatherColor = wc
+                    renderLivePreview()
+                }
+            })
+        }
+        hydrateThemeWeatherChips()
+    }
+
+    private fun hydrateThemeWeatherChips() {
+        for (i in 0 until chipGroupStudioWeatherStyle.childCount) {
+            val c = chipGroupStudioWeatherStyle.getChildAt(i) as? Chip ?: continue
+            c.isChecked = c.tag == themeWeatherStyle
+        }
+        for (i in 0 until chipGroupStudioWeatherColor.childCount) {
+            val c = chipGroupStudioWeatherColor.getChildAt(i) as? Chip ?: continue
+            c.isChecked = c.tag == themeWeatherColor
+        }
     }
 
     private fun hydratePhotoEditorControls() {
@@ -1783,6 +1946,31 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
             swPhotoSteps.isChecked = pl.showSteps
             swPhotoKcal.isChecked = pl.showKcal
             swPhotoWeather.isChecked = pl.showWeather
+            boxPhotoWeatherControls.visibility = if (pl.showWeather) View.VISIBLE else View.GONE
+            if (pl.showWeather) {
+                for (i in 0 until chipGroupPhotoWeatherStyle.childCount) {
+                    val c = chipGroupPhotoWeatherStyle.getChildAt(i) as? Chip ?: continue
+                    c.isChecked = c.tag == pl.weatherIconStyle
+                }
+                for (i in 0 until chipGroupPhotoWeatherColor.childCount) {
+                    val c = chipGroupPhotoWeatherColor.getChildAt(i) as? Chip ?: continue
+                    c.isChecked = c.tag == pl.weatherColorMode
+                }
+                for (i in 0 until chipGroupPhotoWeatherSize.childCount) {
+                    val c = chipGroupPhotoWeatherSize.getChildAt(i) as? Chip ?: continue
+                    c.isChecked = c.tag == pl.weatherSize
+                }
+                for (i in 0 until chipGroupPhotoWeatherPosMode.childCount) {
+                    val c = chipGroupPhotoWeatherPosMode.getChildAt(i) as? Chip ?: continue
+                    c.isChecked = c.tag == pl.weatherAutoPos
+                }
+                boxPhotoWeatherSliders.visibility = if (pl.weatherAutoPos) View.GONE else View.VISIBLE
+                val (wx, wy) = pl.resolvedWeatherPos()
+                setSliderRangeAndValue(sliderPhotoWeatherY, 6, pl.maxWeatherY(), wy)
+                tvPhotoWeatherYVal.text = "${sliderPhotoWeatherY.value.toInt()} px"
+                setSliderRangeAndValue(sliderPhotoWeatherX, 6, pl.maxWeatherX(), wx)
+                tvPhotoWeatherXVal.text = "${sliderPhotoWeatherX.value.toInt()} px"
+            }
             swPhotoKcal.visibility = if (pl.showSteps) View.VISIBLE else View.GONE
             boxPhotoStepsSliders.visibility = if (pl.showSteps) View.VISIBLE else View.GONE
             boxPhotoStepsX.visibility = if (pl.showSteps && !pl.showKcal) View.VISIBLE else View.GONE
@@ -1865,6 +2053,8 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
             enableAnimation = swStudioAnim.isChecked && !hasCustomMedia,
             showStepsKcal = swStudioStepsKcal.isChecked && !hasCustomMedia,
             showWeather = if (hasCustomMedia) photoLayout.showWeather else swStudioWeather.isChecked,
+            weatherIconStyle = if (hasCustomMedia) photoLayout.weatherIconStyle else themeWeatherStyle,
+            weatherColorMode = if (hasCustomMedia) photoLayout.weatherColorMode else themeWeatherColor,
             stepsGoal = prefs.dailyStepsGoal,
             dateDmy = dateDmy,
             digitStyleOverride = digitStyleOverride,
@@ -2013,6 +2203,8 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
                 ghosts = swStudioGhosts.isChecked,
                 showStepsKcal = swStudioStepsKcal.isChecked,
                 showWeather = swStudioWeather.isChecked,
+                weatherStyle = themeWeatherStyle.name,
+                weatherColor = themeWeatherColor.name,
                 dateDmy = dateDmy,
                 fontOverride = digitStyleOverride?.name.orEmpty(),
                 customFontFileName = existing?.customFontFileName.orEmpty(),
@@ -2183,6 +2375,12 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
                     swStudioStepsKcal.isChecked = saved.showStepsKcal && theme.layoutSpec.hasStepsArea
                     swStudioWeather.visibility = if (!hasCustomMedia) View.VISIBLE else View.GONE
                     swStudioWeather.isChecked = saved.showWeather
+                    themeWeatherStyle = WatchfaceThemes.WeatherIconStyle.entries.firstOrNull { it.name == saved.weatherStyle }
+                        ?: WatchfaceThemes.WeatherIconStyle.AUTO
+                    themeWeatherColor = WatchfaceThemes.WeatherColorMode.entries.firstOrNull { it.name == saved.weatherColor }
+                        ?: WatchfaceThemes.WeatherColorMode.COLORFUL
+                    boxStudioWeatherStyle.visibility = if (!hasCustomMedia && saved.showWeather) View.VISIBLE else View.GONE
+                    hydrateThemeWeatherChips()
                     swStudioGhosts.isEnabled = theme.supportsGhosts
                     swStudioLiveArm.visibility = if ((theme.isCasioChronoStyle || theme.layoutSpec.analogHands) && !hasCustomMedia) View.VISIBLE else View.GONE
                     swStudioAnim.visibility = if (theme.animMode != 0 && !hasCustomMedia) View.VISIBLE else View.GONE
@@ -2381,6 +2579,10 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
                                         enableAnimation = entry.saved.anim && theme.animMode != 0,
                                         showStepsKcal = entry.saved.showStepsKcal,
                                         showWeather = entry.saved.showWeather,
+                                        weatherIconStyle = WatchfaceThemes.WeatherIconStyle.entries.firstOrNull { it.name == entry.saved.weatherStyle }
+                                            ?: WatchfaceThemes.WeatherIconStyle.AUTO,
+                                        weatherColorMode = WatchfaceThemes.WeatherColorMode.entries.firstOrNull { it.name == entry.saved.weatherColor }
+                                            ?: WatchfaceThemes.WeatherColorMode.COLORFUL,
                                         dateDmy = entry.saved.dateDmy,
                                         digitStyleOverride = WatchfaceThemes.DigitStyle.entries.firstOrNull { it.name == entry.saved.fontOverride },
                                         customInkArgbOverride = if (entry.saved.inkOverride != 0) entry.saved.inkOverride else null,
