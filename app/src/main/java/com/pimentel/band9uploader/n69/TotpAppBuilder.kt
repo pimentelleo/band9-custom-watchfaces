@@ -332,16 +332,7 @@ object TotpAppBuilder {
                 width = 36,
                 height = 52,
             )
-            map["tp_sm_$d"] = DigitRenderers.renderTimeDigit(
-                style = WatchfaceThemes.DigitStyle.CRT_MONO,
-                digit = d,
-                ink = COL_INK,
-                inkCore = COL_CORE,
-                shadow = COL_GLOW,
-                ghostAll = false,
-                width = 9,
-                height = 13,
-            )
+            map["tp_sm_$d"] = renderSmallCrtDigit(d)
         }
         for (b in 0..2) {
             map["tp_batt_$b"] = renderCrtBatteryIcon(b)
@@ -357,16 +348,7 @@ object TotpAppBuilder {
             map["tp_cover_lbl"] = renderCoverVaultLabel()
             map["tp_unlock_lbl"] = renderCrtTextTag("[ DESBLOQUEAR ]", 132, 22, COL_CORE, shadowColor = COL_GLOW)
             for (d in 0..9) {
-                map["tp_kdig_$d"] = DigitRenderers.renderTimeDigit(
-                    style = WatchfaceThemes.DigitStyle.CRT_MONO,
-                    digit = d,
-                    ink = COL_INK,
-                    inkCore = COL_CORE,
-                    shadow = COL_GLOW,
-                    ghostAll = false,
-                    width = 20,
-                    height = 28,
-                )
+                map["tp_kdig_$d"] = renderKeypadCrtDigit(d)
             }
             map["tp_kdel_lbl"] = renderCrtTextTag("DEL", 38, 14, COL_WARN_CORE, shadowColor = COL_WARN_GLOW)
             map["tp_kok_lbl"] = renderCrtTextTag("OK", 28, 14, COL_CORE, shadowColor = COL_GLOW)
@@ -382,6 +364,64 @@ object TotpAppBuilder {
             renderUnlockedCarouselPreview(map, accounts[0], nowMs)
         }
         return map
+    }
+
+    /**
+     * Crisp 9x13 small CRT digit for header clock, battery %, countdown & NEXT> (uses proven
+     * 10x14 pixel-exact date digit geometry whose active ink occupies x=1..7, y=1..11, shadow x=2..8, y=2..12).
+     */
+    private fun renderSmallCrtDigit(d: Int): Bitmap {
+        val raw = DigitRenderers.renderDateDigit(
+            style = WatchfaceThemes.DigitStyle.CRT_MONO,
+            digit = d,
+            ink = COL_INK,
+            shadow = COL_GLOW,
+        )
+        val out = Bitmap.createBitmap(raw, 0, 0, 9, 13)
+        raw.recycle()
+        return out
+    }
+
+    /**
+     * Crisp 20x28 CRT phosphor keypad digit (0..9) rendered on an exact integer 3x3 pixel grid
+     * from 5x7 monospace glyphs (15x21 active pixels centered cleanly with bright phosphor core).
+     */
+    private fun renderKeypadCrtDigit(d: Int): Bitmap {
+        val bmp = Bitmap.createBitmap(20, 28, Bitmap.Config.ARGB_8888)
+        val grid = FONT_5X7[('0'.code + d.coerceIn(0, 9)).toChar()]!!
+        val ox = 2 // 5 * 3 = 15px centered in 20px (x=2..16, shadow up to 17)
+        val oy = 3 // 7 * 3 = 21px centered in 28px (y=3..23, shadow up to 24)
+        // 1px CRT glow shadow pass
+        for (r in grid.indices) {
+            val row = grid[r]
+            for (c in row.indices) {
+                if (row[c] != '1') continue
+                val bx = ox + c * 3
+                val by = oy + r * 3
+                for (dy in 0..3) {
+                    for (dx in 0..3) {
+                        val px = bx + dx
+                        val py = by + dy
+                        if (px in 0 until 20 && py in 0 until 28) bmp.setPixel(px, py, COL_GLOW)
+                    }
+                }
+            }
+        }
+        // Solid CRT green body + bright phosphor center pixel per block
+        for (r in grid.indices) {
+            val row = grid[r]
+            for (c in row.indices) {
+                if (row[c] != '1') continue
+                val bx = ox + c * 3
+                val by = oy + r * 3
+                for (dy in 0 until 3) {
+                    for (dx in 0 until 3) {
+                        bmp.setPixel(bx + dx, by + dy, if (dx == 1 && dy == 1) COL_CORE else COL_INK)
+                    }
+                }
+            }
+        }
+        return bmp
     }
 
     private fun renderCrtBatteryIcon(level: Int): Bitmap {
