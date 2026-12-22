@@ -573,9 +573,9 @@ class ProtocolUnitTest {
         val goalProf = XiaomiProto.parseFields(goalFit.first { it.number == 1 }.bytes!!)
         assertEquals(10_000L, goalProf.first { it.number == 7 }.varint)
 
-        // 9. All 39 Watchface Studio themes have >=4 palettes & valid customAnimRects (0 or 5 in-bounds entries)
+        // 9. All 44 Watchface Studio themes have >=4 palettes & valid customAnimRects (0 or 5 in-bounds entries)
         val themes = com.pimentel.band9uploader.n69.WatchfaceThemes.ThemeStyle.values()
-        assertEquals(39, themes.size)
+        assertEquals(44, themes.size)
         for (t in themes) {
             assertTrue("${t.name} must have >=4 palettes", t.palettes.size >= 4)
             assertTrue(
@@ -667,13 +667,13 @@ class ProtocolUnitTest {
     }
 
     @Test
-    fun watchfaceStudioCatalogHasThirtyNineThemesAndUniquePalettes() {
+    fun watchfaceStudioCatalogHasFortyFourThemesAndUniquePalettes() {
         val themes = com.pimentel.band9uploader.n69.WatchfaceThemes.ThemeStyle.entries
-        assertEquals(39, themes.size)
+        assertEquals(44, themes.size)
         assertTrue("Expected >= 18 distinct digit styles", themes.map { it.digitStyle }.toSet().size >= 18)
 
         val allPalettes = themes.flatMap { it.palettes }
-        assertTrue("Expected >= 158 palettes across 39 themes", allPalettes.size >= 158)
+        assertTrue("Expected >= 178 palettes across 44 themes", allPalettes.size >= 178)
         assertEquals(allPalettes.size, allPalettes.map { it.id }.toSet().size)
         for (pal in allPalettes) {
             val rgb565 = com.pimentel.band9uploader.n69.Dial15LiveHook.argbToRgb565(pal.liveBarInk)

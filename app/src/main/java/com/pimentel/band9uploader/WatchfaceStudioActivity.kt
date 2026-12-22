@@ -183,6 +183,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
     private lateinit var sliderPhotoBattX: Slider
     private lateinit var swPhotoSteps: MaterialSwitch
     private lateinit var swPhotoKcal: MaterialSwitch
+    private lateinit var swPhotoWeather: MaterialSwitch
     private lateinit var boxPhotoStepsSliders: View
     private lateinit var tvPhotoStepsYVal: TextView
     private lateinit var sliderPhotoStepsY: Slider
@@ -203,6 +204,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
     private lateinit var swStudioLiveArm: MaterialSwitch
     private lateinit var swStudioAnim: MaterialSwitch
     private lateinit var swStudioStepsKcal: MaterialSwitch
+    private lateinit var swStudioWeather: MaterialSwitch
     private lateinit var swStudioGhosts: MaterialSwitch
     private lateinit var swStudioDateMdy: MaterialSwitch
     private lateinit var etStudioTitle: TextInputEditText
@@ -452,6 +454,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         sliderPhotoBattX = findViewById(R.id.sliderPhotoBattX)
         swPhotoSteps = findViewById(R.id.swPhotoSteps)
         swPhotoKcal = findViewById(R.id.swPhotoKcal)
+        swPhotoWeather = findViewById(R.id.swPhotoWeather)
         boxPhotoStepsSliders = findViewById(R.id.boxPhotoStepsSliders)
         tvPhotoStepsYVal = findViewById(R.id.tvPhotoStepsYVal)
         sliderPhotoStepsY = findViewById(R.id.sliderPhotoStepsY)
@@ -472,6 +475,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         swStudioLiveArm = findViewById(R.id.swStudioLiveArm)
         swStudioAnim = findViewById(R.id.swStudioAnim)
         swStudioStepsKcal = findViewById(R.id.swStudioStepsKcal)
+        swStudioWeather = findViewById(R.id.swStudioWeather)
         swStudioGhosts = findViewById(R.id.swStudioGhosts)
         swStudioDateMdy = findViewById(R.id.swStudioDateMdy)
         etStudioTitle = findViewById(R.id.etStudioTitle)
@@ -592,7 +596,16 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         val hasSteps = theme.layoutSpec.hasStepsArea && !hasCustomMedia
         swStudioStepsKcal.visibility = if (hasSteps) View.VISIBLE else View.GONE
         swStudioStepsKcal.isChecked = hasSteps && !theme.defaultHideStepsKcal
-        swStudioLiveArm.visibility = if (theme.isCasioChronoStyle && !hasCustomMedia) View.VISIBLE else View.GONE
+        swStudioWeather.visibility = if (!hasCustomMedia) View.VISIBLE else View.GONE
+        swStudioWeather.isChecked = theme.defaultShowWeather
+        val isAnalog = theme.layoutSpec.analogHands
+        swStudioLiveArm.visibility = if ((theme.isCasioChronoStyle || isAnalog) && !hasCustomMedia) View.VISIBLE else View.GONE
+        if (isAnalog) {
+            swStudioLiveArm.text = "Ponteiro de segundos ao vivo (desligue p/ 1 Hz Eco)"
+            swStudioLiveArm.isChecked = true
+        } else {
+            swStudioLiveArm.text = "Cronógrafo 60s + Segundos (desligue p/ 1 Hz + DOM..SÁB)"
+        }
         swStudioAnim.visibility = if (theme.animMode != 0 && !hasCustomMedia) View.VISIBLE else View.GONE
         if (theme.animMode != 0) {
             swStudioAnim.text = theme.animLabel.ifBlank {
@@ -926,6 +939,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         swStudioLiveArm.setOnCheckedChangeListener { _, _ -> if (!programmaticTextUpdate) renderLivePreview() }
         swStudioAnim.setOnCheckedChangeListener { _, _ -> if (!programmaticTextUpdate) renderLivePreview() }
         swStudioStepsKcal.setOnCheckedChangeListener { _, _ -> if (!programmaticTextUpdate) renderLivePreview() }
+        swStudioWeather.setOnCheckedChangeListener { _, _ -> if (!programmaticTextUpdate) renderLivePreview() }
         swStudioGhosts.setOnCheckedChangeListener { _, _ -> if (!programmaticTextUpdate) renderLivePreview() }
         swStudioDateMdy.setOnCheckedChangeListener { _, checked ->
             if (!programmaticTextUpdate) {
@@ -1662,6 +1676,11 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
             hydratePhotoEditorControls()
             renderLivePreview()
         }
+        swPhotoWeather.setOnCheckedChangeListener { _, checked ->
+            if (hydratingPhotoControls) return@setOnCheckedChangeListener
+            photoLayout = photoLayout.copy(showWeather = checked)
+            renderLivePreview()
+        }
         hydratePhotoEditorControls()
     }
 
@@ -1763,6 +1782,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
 
             swPhotoSteps.isChecked = pl.showSteps
             swPhotoKcal.isChecked = pl.showKcal
+            swPhotoWeather.isChecked = pl.showWeather
             swPhotoKcal.visibility = if (pl.showSteps) View.VISIBLE else View.GONE
             boxPhotoStepsSliders.visibility = if (pl.showSteps) View.VISIBLE else View.GONE
             boxPhotoStepsX.visibility = if (pl.showSteps && !pl.showKcal) View.VISIBLE else View.GONE
@@ -1844,6 +1864,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
             liveArmMode = swStudioLiveArm.isChecked && !hasCustomMedia,
             enableAnimation = swStudioAnim.isChecked && !hasCustomMedia,
             showStepsKcal = swStudioStepsKcal.isChecked && !hasCustomMedia,
+            showWeather = if (hasCustomMedia) photoLayout.showWeather else swStudioWeather.isChecked,
             stepsGoal = prefs.dailyStepsGoal,
             dateDmy = dateDmy,
             digitStyleOverride = digitStyleOverride,
@@ -1898,7 +1919,8 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
         val isFastTimer = pack.activeAnimMode != 0 ||
             pack.barMode == WatchfaceThemes.BarMode.SEC60 ||
             pack.wdayMode == WatchfaceThemes.WdayMode.CASIO_RULER ||
-            pack.blinkColon
+            pack.blinkColon ||
+            pack.analogShowSec
         when {
             isGifActive -> {
                 tvStudioPowerBadge.text = "🎞 ${customGifFrames.size}q · $gifPeriodMs ms"
@@ -1990,6 +2012,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
                 anim = swStudioAnim.isChecked,
                 ghosts = swStudioGhosts.isChecked,
                 showStepsKcal = swStudioStepsKcal.isChecked,
+                showWeather = swStudioWeather.isChecked,
                 dateDmy = dateDmy,
                 fontOverride = digitStyleOverride?.name.orEmpty(),
                 customFontFileName = existing?.customFontFileName.orEmpty(),
@@ -2158,8 +2181,10 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
                     swStudioDateMdy.isChecked = !dateDmy
                     swStudioStepsKcal.visibility = if (theme.layoutSpec.hasStepsArea && !hasCustomMedia) View.VISIBLE else View.GONE
                     swStudioStepsKcal.isChecked = saved.showStepsKcal && theme.layoutSpec.hasStepsArea
+                    swStudioWeather.visibility = if (!hasCustomMedia) View.VISIBLE else View.GONE
+                    swStudioWeather.isChecked = saved.showWeather
                     swStudioGhosts.isEnabled = theme.supportsGhosts
-                    swStudioLiveArm.visibility = if (theme.isCasioChronoStyle && !hasCustomMedia) View.VISIBLE else View.GONE
+                    swStudioLiveArm.visibility = if ((theme.isCasioChronoStyle || theme.layoutSpec.analogHands) && !hasCustomMedia) View.VISIBLE else View.GONE
                     swStudioAnim.visibility = if (theme.animMode != 0 && !hasCustomMedia) View.VISIBLE else View.GONE
                     programmaticTextUpdate = false
 
@@ -2333,9 +2358,10 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
                                     title = theme.defaultTitle,
                                     subtitle = theme.defaultSubtitle,
                                     showGhosts = theme.supportsGhosts,
-                                    liveArmMode = theme.isCasioChronoStyle,
+                                    liveArmMode = theme.isCasioChronoStyle || theme.layoutSpec.analogHands,
                                     enableAnimation = theme.animMode != 0,
                                     showStepsKcal = !theme.defaultHideStepsKcal,
+                                    showWeather = theme.defaultShowWeather,
                                 )
                                 val full = RetroLcdGenerator.generate(cfg).preview
                                 Bitmap.createScaledBitmap(full, 86, 160, false)
@@ -2354,6 +2380,7 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
                                         liveArmMode = entry.saved.liveArm,
                                         enableAnimation = entry.saved.anim && theme.animMode != 0,
                                         showStepsKcal = entry.saved.showStepsKcal,
+                                        showWeather = entry.saved.showWeather,
                                         dateDmy = entry.saved.dateDmy,
                                         digitStyleOverride = WatchfaceThemes.DigitStyle.entries.firstOrNull { it.name == entry.saved.fontOverride },
                                         customInkArgbOverride = if (entry.saved.inkOverride != 0) entry.saved.inkOverride else null,

@@ -33,6 +33,7 @@ object RetroLcdGenerator {
         val liveArmMode: Boolean = true,
         val enableAnimation: Boolean = true,
         val showStepsKcal: Boolean = !theme.defaultHideStepsKcal,
+        val showWeather: Boolean = theme.defaultShowWeather,
         val stepsGoal: Int = 8000,
         val dateDmy: Boolean = true,
         val digitStyleOverride: DigitStyle? = null,
@@ -71,6 +72,10 @@ object RetroLcdGenerator {
         val gifFrameCount: Int = 0,
         val gifPeriodMs: Int = 0,
         val gifViewport: GifFrameExtractor.GifViewport = GifFrameExtractor.GifViewport(0, 0, 172, 320),
+        val showWeather: Boolean = false,
+        val analogHands: Boolean = false,
+        val analogShowSec: Boolean = false,
+        val hideTimeDigits: Boolean = false,
     )
 
     private const val CASE_BEVEL = 0xFF383D44.toInt()
@@ -197,7 +202,18 @@ object RetroLcdGenerator {
         val hideBattIcon = if (isPhoto) !pl.showBattery else false
         val hideLeadingZeros = isPhoto || cfg.theme.defaultHideLeadingZeros
         val hideBattNum = if (isPhoto) (!pl.showBattery || !pl.showBattPercent) else layout.hideBattNum
-        val blinkColon = layout.showColon && !layout.forceStaticColon && !isPhoto && (cfg.liveArmMode || barMode == BarMode.SEC60)
+        val showWeather = if (isPhoto) pl.showWeather else cfg.showWeather
+        val analogHands = !isPhoto && layout.analogHands
+        val analogShowSec = analogHands && layout.analogShowSec && cfg.liveArmMode
+        val hideTimeDigits = !isPhoto && layout.hideTimeDigits
+        val blinkColon = !hideTimeDigits && layout.showColon && !layout.forceStaticColon && !isPhoto && (cfg.liveArmMode || barMode == BarMode.SEC60)
+
+        // Avoid overlapping top-right Kcal when the user enables live weather on a legacy theme with steps/kcal
+        val effectiveLayout = if (showWeather && !isPhoto && !cfg.theme.defaultShowWeather && !hideKcal && layout.kcalY < 48) {
+            layout.copy(weatherX = 76, weatherY = 14, weatherSize = 24)
+        } else {
+            layout
+        }
 
         val frames = LinkedHashMap<String, Bitmap>()
 
@@ -325,18 +341,20 @@ object RetroLcdGenerator {
 
         val digitShadow = if (digitOutline == null && (useDrop || (!isPhoto && (style == DigitStyle.FLIP_CARD || style == DigitStyle.DECO_DOUBLE)))) dropColor else null
         for (d in 0..9) {
-            frames["dl15_time_$d"] = DigitRenderers.renderTimeDigit(
-                style = style,
-                digit = d,
-                ink = inkColor,
-                inkCore = coreColor,
-                shadow = digitShadow,
-                ghostAll = false,
-                width = layout.timeW,
-                height = layout.timeH,
-                outline = digitOutline,
-                customTypeface = customTf,
-            )
+            if (!hideTimeDigits) {
+                frames["dl15_time_$d"] = DigitRenderers.renderTimeDigit(
+                    style = style,
+                    digit = d,
+                    ink = inkColor,
+                    inkCore = coreColor,
+                    shadow = digitShadow,
+                    ghostAll = false,
+                    width = effectiveLayout.timeW,
+                    height = effectiveLayout.timeH,
+                    outline = digitOutline,
+                    customTypeface = customTf,
+                )
+            }
             frames["dl15_steps_$d"] = DigitRenderers.renderStepsDigit(
                 style = style,
                 digit = d,
@@ -357,6 +375,38 @@ object RetroLcdGenerator {
             )
         }
         frames["dl15_date_10"] = renderDateSlash(inkColor, digitShadow)
+
+        // Engine v4: 7 live weather condition icon sprites (Sun, Moon, Partly, Cloudy, Rain, Storm, Snow)
+        if (showWeather) {
+            val isDarkBg = if (isPhoto) {
+                photoColors?.isLightInk != false
+            } else {
+                PhotoLayoutConfig.relativeLuma(p.panelBase) < 130.0
+            }
+            for (wxIdx in 0 until 7) {
+                frames["wf_wx_$wxIdx"] = AnalogWeatherThemes.renderWeatherIcon(
+                    index = wxIdx,
+                    size = effectiveLayout.weatherSize,
+                    darkBackground = isDarkBg,
+                )
+            }
+        }
+
+        // Engine v4: Real rotating analog hands (vertical 12 o'clock sprites for lv_img_set_pivot/angle)
+        if (analogHands) {
+            val handKeys = arrayOf("wf_hand_h", "wf_hand_m", "wf_hand_s")
+            for (hi in 0 until 3) {
+                frames[handKeys[hi]] = AnalogWeatherThemes.renderAnalogHand(
+                    theme = cfg.theme,
+                    handIndex = hi,
+                    width = effectiveLayout.handW[hi],
+                    height = effectiveLayout.handH[hi],
+                    pivotX = effectiveLayout.handPx[hi],
+                    pivotY = effectiveLayout.handPy[hi],
+                    palette = p,
+                )
+            }
+        }
 
         // 7 themed PT-BR weekday sprites (DOM..SÁB) for Engine v3
         val wdayAccent = photoColors?.accent ?: themeInkOverride?.accent ?: p.accentPrimary
@@ -408,9 +458,38 @@ object RetroLcdGenerator {
                 c.drawBitmap(lblKcal, layout.kcalLblX.toFloat(), layout.kcalLblY.toFloat(), null)
             }
 
-            // Main time digits (10:35)
-            "1035".forEachIndexed { i, ch ->
-                c.drawBitmap(frames["dl15_time_$ch"]!!, layout.timeX[i].toFloat(), layout.timeY[i].toFloat(), null)
+            // Main time digits (10:35) — skipped in pure analog faces
+            if (!hideTimeDigits) {
+                "1035".forEachIndexed { i, ch ->
+                    c.drawBitmap(frames["dl15_time_$ch"]!!, effectiveLayout.timeX[i].toFloat(), effectiveLayout.timeY[i].toFloat(), null)
+                }
+            }
+
+            // Live weather icon preview (drawn below analog hands!)
+            if (showWeather) {
+                frames["wf_wx_0"]?.let { wxBmp ->
+                    c.drawBitmap(wxBmp, effectiveLayout.weatherX.toFloat(), effectiveLayout.weatherY.toFloat(), null)
+                }
+            }
+
+            // Real rotating analog hands preview (classic horological 10:10:28 pose!)
+            if (analogHands) {
+                val handPaint = Paint().apply { isAntiAlias = true; isFilterBitmap = true }
+                val angles = floatArrayOf(305f, 60f, 168f) // 10:10:28
+                val keys = arrayOf("wf_hand_h", "wf_hand_m", "wf_hand_s")
+                val count = if (analogShowSec) 3 else 2
+                for (hi in 0 until count) {
+                    val hBmp = frames[keys[hi]] ?: continue
+                    c.save()
+                    c.rotate(angles[hi], effectiveLayout.analogCx.toFloat(), effectiveLayout.analogCy.toFloat())
+                    c.drawBitmap(
+                        hBmp,
+                        (effectiveLayout.analogCx - effectiveLayout.handPx[hi]).toFloat(),
+                        (effectiveLayout.analogCy - effectiveLayout.handPy[hi]).toFloat(),
+                        handPaint,
+                    )
+                    c.restore()
+                }
             }
 
             // Date (DD/MM -> 06/12, or MM/DD -> 12/06)
@@ -535,7 +614,7 @@ object RetroLcdGenerator {
             liveInkArgb = liveBarColor,
             animArgb = animColor,
             warnArgb = warnColor,
-            layoutSpec = layout,
+            layoutSpec = effectiveLayout,
             layoutMode = layoutMode,
             activeAnimMode = activeAnim,
             wdayMode = wdayMode,
@@ -554,6 +633,10 @@ object RetroLcdGenerator {
             gifFrameCount = if (isGif) gifList.size else 0,
             gifPeriodMs = if (isGif) cfg.gifPeriodMs.coerceIn(GifFrameExtractor.MIN_PERIOD_MS, GifFrameExtractor.MAX_PERIOD_MS) else 0,
             gifViewport = vp,
+            showWeather = showWeather,
+            analogHands = analogHands,
+            analogShowSec = analogShowSec,
+            hideTimeDigits = hideTimeDigits,
         )
     }
 
@@ -639,7 +722,8 @@ object RetroLcdGenerator {
             }
         } else {
             canvas.drawColor(p.bgOuter)
-            val handledBespoke = MinimalEditorialThemes.drawBackground(bmp, canvas, theme, p, cfg, barMode, hideSteps) ||
+            val handledBespoke = AnalogWeatherThemes.drawBackground(bmp, canvas, theme, p, cfg, barMode) ||
+                MinimalEditorialThemes.drawBackground(bmp, canvas, theme, p, cfg, barMode, hideSteps) ||
                 RetroLcdThemes.drawBackground(bmp, canvas, theme, p, cfg, hideSteps) ||
                 StageArtThemes.drawBackground(bmp, canvas, theme, p, cfg) ||
                 InstrumentTacticalThemes.drawBackground(bmp, canvas, theme, p, cfg, hideSteps) ||

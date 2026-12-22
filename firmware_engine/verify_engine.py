@@ -20,8 +20,16 @@ from unicorn.arm_const import (
     UC_ARM_REG_SP, UC_ARM_REG_LR, UC_ARM_REG_PC,
 )
 
-# Exact 63 sprites in g_imgs.dsc order (v3: 52 base + 11 optional GIF background frames wf_gif_1..11)
-def make_sprite_specs(time_w: int = 32, time_h: int = 76, gif_frames: int = 0, gif_w: int = 172, gif_h: int = 320):
+# Exact 73 sprites in g_imgs.dsc order (v4: 52 base + 11 GIF + 7 weather + 3 analog hands)
+def make_sprite_specs(
+    time_w: int = 32,
+    time_h: int = 76,
+    gif_frames: int = 0,
+    gif_w: int = 172,
+    gif_h: int = 320,
+    wx_size: int = 0,
+    analog_hands: bool = False,
+):
     specs = [
         ("wf_bg",        172, 320),
         ("wf_preview",   124, 222),
@@ -36,8 +44,15 @@ def make_sprite_specs(time_w: int = 32, time_h: int = 76, gif_frames: int = 0, g
             (f"wf_gif_{idx}", gif_w if idx < gif_frames else 2, gif_h if idx < gif_frames else 2)
             for idx in range(1, 12)
         ],
+        *[
+            (f"wf_wx_{idx}", wx_size if wx_size > 2 else 2, wx_size if wx_size > 2 else 2)
+            for idx in range(7)
+        ],
+        ("wf_hand_h", 12 if analog_hands else 2, 54 if analog_hands else 2),
+        ("wf_hand_m", 10 if analog_hands else 2, 74 if analog_hands else 2),
+        ("wf_hand_s",  6 if analog_hands else 2, 82 if analog_hands else 2),
     ]
-    assert len(specs) == 63
+    assert len(specs) == 73
     return specs
 
 SPRITE_SPECS = make_sprite_specs(32, 76)
@@ -241,10 +256,15 @@ def patch_engine_app_so(
     gif_frames: int = 0,
     gif_period_ms: int = 0,
     gif_pos: tuple[int, int] = (0, 0),
+    flags2: int = 0,
+    weather_pos: tuple[int, int] = (132, 16),
+    analog_center: tuple[int, int] = (86, 148),
+    hand_px: tuple[int, int, int] = (6, 5, 3),
+    hand_py: tuple[int, int, int] = (44, 62, 68),
 ) -> bytes:
     buf = bytearray(app_template)
-    # Locate WFB9 v3 config block (164 bytes = 0xA4)
-    cfg_off = buf.index(struct.pack('<II', 0x39424657, 3))
+    # Locate WFB9 v4 config block (184 bytes = 0xB8)
+    cfg_off = buf.index(struct.pack('<II', 0x39424657, 4))
     ams = f"dial_{face_id:02d}".encode('ascii')
     buf[cfg_off + 0x08:cfg_off + 0x18] = ams.ljust(16, b'\x00')
     buf[cfg_off + 0x18:cfg_off + 0x38] = title.encode('ascii')[:31].ljust(32, b'\x00')
@@ -261,9 +281,19 @@ def patch_engine_app_so(
     buf[cfg_off + 0x8F] = gif_frames & 0xFF
     if gif_frames > 1:
         struct.pack_into('<HH', buf, cfg_off + 0x90, gif_pos[0] & 0xFFFF, gif_pos[1] & 0xFFFF)
+    # v4 extension (+0xA4..+0xB7)
+    struct.pack_into('<HH', buf, cfg_off + 0xA4, weather_pos[1] & 0xFFFF, analog_center[1] & 0xFFFF)
+    buf[cfg_off + 0xA8] = weather_pos[0] & 0xFF
+    buf[cfg_off + 0xA9] = analog_center[0] & 0xFF
+    buf[cfg_off + 0xAA] = flags2 & 0xFF
+    buf[cfg_off + 0xAB] = 0
+    buf[cfg_off + 0xAC:cfg_off + 0xAF] = bytes(hand_px)
+    buf[cfg_off + 0xAF] = 0
+    buf[cfg_off + 0xB0:cfg_off + 0xB3] = bytes(hand_py)
+    buf[cfg_off + 0xB3] = 0
 
-    # Locate IDB9 lv_img_dsc_t table and patch exact header + data_size for all 63 sprites
-    idb_off = buf.index(struct.pack('<II', 0x39424449, 63))
+    # Locate IDB9 lv_img_dsc_t table and patch exact header + data_size for all 73 sprites
+    idb_off = buf.index(struct.pack('<II', 0x39424449, 73))
     dsc_base = idb_off + 8
     for i, (name, w, h, blob) in enumerate(sprites):
         hdr = 25 | (w << 10) | (h << 21)
@@ -397,6 +427,9 @@ def run_strict_simulation(
     expect_style_colors: tuple[int, ...] = (0, 0x07E0, 0xF800, 0xFD20),
     expect_gif_frames: int = 0,
     expect_gif_stage: tuple[int, int, int, int] | None = None,
+    expect_weather: bool = False,
+    expect_analog: bool = False,
+    expect_analog_sec: bool = False,
 ):
     print(f"\n================ SIMULATING: {label} ================")
     # Unpack directly from N69 container (verifies container header, offsets, CRCs & footer!)
@@ -459,6 +492,7 @@ def run_strict_simulation(
         "root_event_cb": None,
         "root_event_filter": None,
         "wrist_locked": 0,
+        "weather_code": 0,
         "stack_misaligned": [],
     }
     # Initialize USER_GetState buffer: batt=85 at +0x3e, is24h=1 at +0x16e
@@ -488,11 +522,13 @@ def run_strict_simulation(
         "UX_DialWfGetName", "UX_DialWfGetTitle", "UX_DialWfGetThumbnail",
         "ADL_GetRtcTime", "USER_GetState", "USER_24To12Hour",
         "USER_PreferencesCarpalDetachmentLockState", "UX_VitalityGetCurAppData",
+        "ADL_WeatherClimateData",
         "lv_obj_create", "GUI_ObjClean", "lv_obj_set_pos", "lv_obj_set_size",
         "lv_obj_add_style", "lv_obj_add_flag", "lv_obj_clear_flag",
         "lv_obj_set_scrollbar_mode", "lv_obj_add_event_cb", "lv_event_get_code",
         "lv_img_create", "lv_img_set_src", "lv_img_set_src_cache_flag",
-        "lv_img_set_antialias", "lv_style_init", "lv_style_reset",
+        "lv_img_set_antialias", "lv_img_set_pivot", "lv_img_set_angle",
+        "lv_style_init", "lv_style_reset",
         "lv_style_set_bg_color", "lv_style_set_bg_opa", "lv_style_set_border_width",
         "lv_style_set_radius", "lv_style_set_pad_top", "lv_style_set_pad_bottom",
         "lv_style_set_pad_left", "lv_style_set_pad_right",
@@ -509,7 +545,7 @@ def run_strict_simulation(
 
     # Load resource.so FIRST, then app.so linking against resource.so + fw_syms!
     res_syms = load_elf_phdr_only(mu, res_so, RES_BASE, {})
-    assert len(res_syms) == 126, f"Expected 126 exported symbols in resource.so, got {len(res_syms)}"
+    assert len(res_syms) == 146, f"Expected 146 exported symbols in resource.so, got {len(res_syms)}"
     all_ext = {**fw_syms, **res_syms}
     app_syms = load_elf_phdr_only(mu, app_so, APP_BASE, all_ext)
     assert "dlmodule_init" in app_syms and "dlmodule_cleanup" in app_syms
@@ -563,6 +599,8 @@ def run_strict_simulation(
             uc.reg_write(UC_ARM_REG_R0, 12 if h == 0 else h)
         elif nm == "UX_VitalityGetCurAppData":
             uc.reg_write(UC_ARM_REG_R0, state["vitality_addr"])
+        elif nm == "ADL_WeatherClimateData":
+            uc.reg_write(UC_ARM_REG_R0, state["weather_code"])
         elif nm == "AMS_GetCurApp":
             uc.reg_write(UC_ARM_REG_R0, state["cur_app_addr"])
         elif nm == "AMS_SwitchRunApp":
@@ -610,6 +648,12 @@ def run_strict_simulation(
             assert (hdr & 0x1F) == 25 and dsz > 0 and RES_BASE <= dptr < RES_BASE + len(res_so), \
                 f"Invalid lv_img_dsc_t at 0x{r1:x}: hdr=0x{hdr:x} dsz={dsz} dptr=0x{dptr:x}"
             state["objs"][r0]["src"] = (r1, dptr, dsz)
+        elif nm == "lv_img_set_pivot":
+            state["lvgl_calls"] += 1
+            state["objs"][r0]["pivot"] = (r1, r2)
+        elif nm == "lv_img_set_angle":
+            state["lvgl_calls"] += 1
+            state["objs"][r0]["angle"] = r1
         elif nm == "lv_obj_add_event_cb":
             state["lvgl_calls"] += 1
             state["root_event_cb"] = r1
@@ -688,6 +732,16 @@ def run_strict_simulation(
         sized = [o.get("size") for o in state["objs"].values() if o.get("kind") == "img"]
         assert sized.count(expect_time_size) == 4, \
             f"Expected 4 dynamically sized time digits of {expect_time_size}, got {sized}"
+    if expect_analog:
+        hands = [o for o in state["objs"].values() if "pivot" in o]
+        expected_n = 3 if expect_analog_sec else 2
+        assert len(hands) == expected_n, f"Expected {expected_n} rotating analog hands, got {len(hands)}"
+        # At initial RTC 10:35:28: h_ang = 10*300 + 35*5 = 3175; m_ang = 35*60 + (28 if sec else 0)
+        assert hands[0].get("angle") == 3175, f"Hour hand angle mismatch: {hands[0].get('angle')}"
+        assert hands[1].get("angle") == (2128 if expect_analog_sec else 2100), f"Minute hand angle mismatch: {hands[1].get('angle')}"
+        if expect_analog_sec:
+            assert hands[2].get("angle") == 1680, f"Second hand angle mismatch: {hands[2].get('angle')}"
+        print(f"  Analog hands verified (n={expected_n}): angles={[h.get('angle') for h in hands]}, pivots={[h.get('pivot') for h in hands]}")
 
     # 4. APP_OnStart
     call_arm(on_start, (app_struct,))
@@ -751,7 +805,8 @@ def run_strict_simulation(
     state["lvgl_calls"] = 0
     call_arm(timer_cb, (0,))
     print(f"  Midnight rollover LVGL calls: {state['lvgl_calls']}")
-    assert state["lvgl_calls"] >= 8  # H1, H2, M1, M2, D0..D3 updated!
+    min_midnight = 6 if expect_time_size is None else 8
+    assert state["lvgl_calls"] >= min_midnight  # Date + Wday + Time/Hands updated!
 
     # 6. Event-driven battery (including <=20% low-battery transition!) & vitality + duplicate suppression
     evt_addr = HEAP_BASE + 0x900
@@ -780,6 +835,42 @@ def run_strict_simulation(
     call_arm(on_event, (evt_addr,))  # Duplicate vitality -> MUST BE 0!
     assert state["lvgl_calls"] == 0, "Duplicate vitality event was not dirty-tracked!"
 
+    # 6b. Live Weather condition icon tests (all codes + day/night Sun<->Moon + 0x1036 event!)
+    if expect_weather:
+        wx_map_addrs = [res_syms[f"wf_wx_{k}_map"] for k in range(7)]
+        wx_objs = [o for o in state["objs"].values() if o.get("src") and o["src"][1] in wx_map_addrs]
+        assert len(wx_objs) == 1, f"Expected 1 live weather icon widget, got {len(wx_objs)}"
+        wx_obj = wx_objs[0]
+        # Verify day/night + all condition mappings via live 0x1036 event
+        cases = [
+            (10, 0,  0),  # 10:00 clear -> Sun
+            (22, 0,  1),  # 22:00 clear -> Moon
+            (12, 16, 1),  # explicit clear night -> Moon
+            (12, 1,  2),  # partly cloudy -> Partly
+            (12, 2,  3),  # overcast -> Cloudy
+            (12, 3,  4),  # rain -> Rain
+            (12, 8,  4),  # heavy rain -> Rain
+            (12, 4,  5),  # thunder -> Storm
+            (12, 10, 6),  # snow -> Snow
+            (12, 99, 3),  # unknown/out-of-range -> Cloudy fallback
+        ]
+        for hr, wcode, exp_idx in cases:
+            state["rtc"][2] = hr
+            state["weather_code"] = wcode
+            mu.mem_write(evt_addr, struct.pack('<4I', 0, 0x1036, 0, 0))
+            call_arm(on_event, (evt_addr,))
+            # Also sync g_rtc.hour for day/night flip
+            state["rtc"][1] = (state["rtc"][1] + 1) % 60
+            call_arm(timer_cb, (0,))
+            got_ptr = wx_obj["src"][1]
+            assert got_ptr == wx_map_addrs[exp_idx], \
+                f"Weather mismatch for hr={hr}, code={wcode}: expected wf_wx_{exp_idx}, got {wx_map_addrs.index(got_ptr)}"
+        # Duplicate 0x1036 with same weather code -> 0 LVGL calls!
+        state["lvgl_calls"] = 0
+        call_arm(on_event, (evt_addr,))
+        assert state["lvgl_calls"] == 0, f"Duplicate weather 0x1036 event was not dirty-tracked! calls={state['lvgl_calls']}"
+        print("  Live Weather Icon verified (day Sun, night Moon, Partly, Cloudy, Rain, Storm, Snow, fallback + 0x1036 dirty-tracking)!")
+
     # 7. OS Gesture (swipe -> desktop) & Long-Press (-> dial)
     gptr = HEAP_BASE + 0x980
     mu.mem_write(gptr, struct.pack('<I', 0x0C02))
@@ -796,7 +887,8 @@ def run_strict_simulation(
     state["lvgl_calls"] = 0
     call_arm(on_start, (app_struct,))
     assert len(state["timers"]) == 1, "Timer not recreated on wake!"
-    assert state["lvgl_calls"] >= 2, f"Wake after +1h same min:sec failed to update hour digits! calls={state['lvgl_calls']}"
+    min_wake = 1 if expect_time_size is None else 2
+    assert state["lvgl_calls"] >= min_wake, f"Wake after +1h same min:sec failed to update hour! calls={state['lvgl_calls']}"
 
     # 9. Final APP_OnStop + APP_OnDestroy + dlmodule_cleanup -> ZERO LEAKS!
     call_arm(on_stop, (app_struct,))
@@ -865,12 +957,31 @@ def main():
     assert len(bin6) < 512 * 1024, f"12-frame stage GIF exceeded 512 KB! ({len(bin6)} B)"
     run_strict_simulation(bin6, "12-FRAME CROPPED STAGE GIF (172x184 @ 60ms)", expect_period=60, expect_face_id=86, expect_title="GIF Stage 12q", expect_time_size=(28, 58), expect_vitality_updates=False, expect_gif_frames=12, expect_gif_stage=(0, 12, 172, 184))
 
+    # Test 7: Live Weather Icon + 1 Hz Eco Digital (1000ms)
+    sprites_wx = [(nm, w, h, make_dummy_cf25(w, h)) for nm, w, h in make_sprite_specs(48, 82, wx_size=36)]
+    res_wx = build_clean_resource_so(sprites_wx)
+    app7 = patch_engine_app_so(app_tpl, sprites_wx, face_id=43, title="Sky Weather", flags=0x1E, wday_mode=2, bar_mode=3, anim_mode=0, flags2=0x01, weather_pos=(120, 20))
+    bin7 = build_n69_container(app7, res_wx, face_id=43)
+    run_strict_simulation(bin7, "LIVE WEATHER ICON + 1Hz ECO (1000ms)", expect_period=1000, expect_face_id=43, expect_title="Sky Weather", expect_time_size=(48, 82), expect_vitality_updates=False, expect_weather=True)
+
+    # Test 8: Real Rotating Analog Hands (H+M+S) + Live Weather Icon + Hidden Digital Time (500ms)
+    sprites_ana = [(nm, w, h, make_dummy_cf25(w, h)) for nm, w, h in make_sprite_specs(2, 2, wx_size=28, analog_hands=True)]
+    res_ana = build_clean_resource_so(sprites_ana)
+    app8 = patch_engine_app_so(app_tpl, sprites_ana, face_id=44, title="Chrono Analog", flags=0x1E, wday_mode=2, bar_mode=0, anim_mode=0, flags2=0x0F, weather_pos=(72, 204), analog_center=(86, 134))
+    bin8 = build_n69_container(app8, res_ana, face_id=44)
+    run_strict_simulation(bin8, "REAL ROTATING ANALOG HANDS (H+M+S) + WEATHER (500ms)", expect_period=500, expect_face_id=44, expect_title="Chrono Analog", expect_time_size=None, expect_vitality_updates=False, expect_weather=True, expect_analog=True, expect_analog_sec=True)
+
+    # Test 9: Eco 1 Hz Analog Hands (H+M only, no seconds) + Live Weather Icon (1000ms!)
+    app9 = patch_engine_app_so(app_tpl, sprites_ana, face_id=45, title="Bauhaus Analog", flags=0x1E, wday_mode=2, bar_mode=0, anim_mode=0, flags2=0x0B, weather_pos=(128, 16), analog_center=(86, 140))
+    bin9 = build_n69_container(app9, res_ana, face_id=45)
+    run_strict_simulation(bin9, "ECO 1Hz ANALOG HANDS (H+M) + WEATHER (1000ms)", expect_period=1000, expect_face_id=45, expect_title="Bauhaus Analog", expect_time_size=None, expect_vitality_updates=False, expect_weather=True, expect_analog=True, expect_analog_sec=False)
+
     # Optional CLI arg: verify a Kotlin-generated N69 .bin directly!
     if len(sys.argv) > 1 and pathlib.Path(sys.argv[1]).exists():
         kbin = pathlib.Path(sys.argv[1]).read_bytes()
         run_strict_simulation(kbin, f"KOTLIN-GENERATED N69 ({pathlib.Path(sys.argv[1]).name})", expect_period=80, expect_face_id=89, expect_title="GIF Stage", expect_time_size=(28, 58), expect_vitality_updates=False, expect_style_colors=(0,), expect_gif_frames=12, expect_gif_stage=(0, 12, 172, 184))
 
-    print("\nALL CLEAN-ROOM ENGINE v3 VERIFICATIONS PASSED 100%!")
+    print("\nALL CLEAN-ROOM ENGINE v4 VERIFICATIONS PASSED 100%!")
 
 
 if __name__ == "__main__":

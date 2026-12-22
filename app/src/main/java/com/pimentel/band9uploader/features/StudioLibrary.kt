@@ -43,6 +43,7 @@ object StudioLibrary {
         val anim: Boolean = false,
         val ghosts: Boolean = true,
         val showStepsKcal: Boolean = true,
+        val showWeather: Boolean = false,
         val dateDmy: Boolean = true,
         val fontOverride: String = "",
         val customFontFileName: String = "",
@@ -237,6 +238,7 @@ object StudioLibrary {
         append("\"anim\":").append(w.anim).append(',')
         append("\"ghosts\":").append(w.ghosts).append(',')
         append("\"showStepsKcal\":").append(w.showStepsKcal).append(',')
+        append("\"showWeather\":").append(w.showWeather).append(',')
         append("\"dateDmy\":").append(w.dateDmy).append(',')
         append("\"fontOverride\":\"").append(esc(w.fontOverride)).append("\",")
         append("\"customFontFile\":\"").append(esc(w.customFontFileName)).append("\",")
@@ -261,6 +263,7 @@ object StudioLibrary {
         append("\"battY\":").append(pl.battY).append(',')
         append("\"showSteps\":").append(pl.showSteps).append(',')
         append("\"showKcal\":").append(pl.showKcal).append(',')
+        append("\"showWeather\":").append(pl.showWeather).append(',')
         append("\"stepsX\":").append(pl.stepsX).append(',')
         append("\"stepsY\":").append(pl.stepsY).append(',')
         append("\"barMode\":\"").append(pl.barMode.name).append("\",")
@@ -314,6 +317,7 @@ object StudioLibrary {
                 battY = (plMap["battY"] as? Number)?.toInt() ?: 290,
                 showSteps = (plMap["showSteps"] as? Boolean) ?: false,
                 showKcal = (plMap["showKcal"] as? Boolean) ?: false,
+                showWeather = (plMap["showWeather"] as? Boolean) ?: false,
                 stepsX = (plMap["stepsX"] as? Number)?.toInt() ?: 56,
                 stepsY = (plMap["stepsY"] as? Number)?.toInt() ?: 148,
                 barMode = enumOrDefault(plMap["barMode"] as? String, PhotoLayoutConfig.PhotoBarMode.OFF),
@@ -349,6 +353,7 @@ object StudioLibrary {
             anim = (m["anim"] as? Boolean) ?: false,
             ghosts = (m["ghosts"] as? Boolean) ?: true,
             showStepsKcal = (m["showStepsKcal"] as? Boolean) ?: true,
+            showWeather = (m["showWeather"] as? Boolean) ?: false,
             dateDmy = dateDmy,
             fontOverride = (m["fontOverride"] as? String).orEmpty(),
             customFontFileName = (m["customFontFile"] as? String).orEmpty(),

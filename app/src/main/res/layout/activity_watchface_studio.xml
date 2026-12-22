@@ -49,7 +49,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:letterSpacing="0.08"
-                android:text="39 TEMAS · 158 PALETAS · ENGINE ARM v3"
+                android:text="44 TEMAS · 178 PALETAS · ENGINE ARM v4"
                 android:textColor="@color/brand_mint"
                 android:textSize="9sp"
                 android:textStyle="bold" />
@@ -1364,6 +1364,15 @@
                             android:textColor="@color/text_primary"
                             android:visibility="gone" />
 
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/swPhotoWeather"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:checked="false"
+                            android:text="Exibir ícone de clima ao vivo (Sol, Chuva, etc.)"
+                            android:textColor="@color/text_primary" />
+
                         <LinearLayout
                             android:id="@+id/boxPhotoStepsSliders"
                             android:layout_width="match_parent"
@@ -1666,6 +1675,15 @@
                             android:layout_marginTop="2dp"
                             android:checked="true"
                             android:text="Exibir passos e calorias (ocultar economiza RAM)"
+                            android:textColor="@color/text_primary" />
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/swStudioWeather"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:checked="false"
+                            android:text="Ícone de clima ao vivo (Sol, Nublado, Chuva, etc.)"
                             android:textColor="@color/text_primary" />
 
                         <com.google.android.material.materialswitch.MaterialSwitch

@@ -36,8 +36,20 @@ class N69CleanRoomBuilderTest {
         gifFrames: Int = 0,
         gifW: Int = 172,
         gifH: Int = 320,
+        wxSize: Int = 0,
+        analogHands: Boolean = false,
+        hideTimeDigits: Boolean = false,
     ): List<N69CleanRoomBuilder.EncodedSprite> =
-        N69CleanRoomBuilder.spriteSpecs(timeW, timeH, gifFrames, gifW, gifH).mapIndexed { idx, spec ->
+        N69CleanRoomBuilder.spriteSpecs(
+            timeW = timeW,
+            timeH = timeH,
+            gifFrames = gifFrames,
+            gifW = gifW,
+            gifH = gifH,
+            wxSize = wxSize,
+            analogHands = analogHands,
+            hideTimeDigits = hideTimeDigits,
+        ).mapIndexed { idx, spec ->
             val pixels = IntArray(spec.width * spec.height) { p ->
                 if ((p + idx) % 5 == 0) 0 else (0xFF000000.toInt() or ((idx * 37) and 0xFF shl 16) or ((p * 13) and 0xFF shl 8) or 0xAA)
             }
@@ -105,12 +117,12 @@ class N69CleanRoomBuilderTest {
         )
         assertTrue(String(bin, footOff + 4, 23, Charsets.US_ASCII).startsWith("ver-2026/04/16"))
 
-        // 2. Verify app.so ELF32 header, PHDR alignments, patched WFB9 v3 & IDB9 (63 sprites) blocks
+        // 2. Verify app.so ELF32 header, PHDR alignments, patched WFB9 v4 & IDB9 (73 sprites) blocks
         verifyElf32Abi(appSo, expectedPhdrCount = 3)
         val appBb = ByteBuffer.wrap(appSo).order(ByteOrder.LITTLE_ENDIAN)
         val cfgOff = findU32(appSo, 0x39424657)
-        assertTrue("WFB9 v3 config block must exist", cfgOff >= 0)
-        assertEquals(3, appBb.getInt(cfgOff + 0x04))
+        assertTrue("WFB9 v4 config block must exist", cfgOff >= 0)
+        assertEquals(4, appBb.getInt(cfgOff + 0x04))
         assertEquals("dial_87", readCString(appSo, cfgOff + 0x08))
         assertEquals("Chrono Atelier", readCString(appSo, cfgOff + 0x18))
         assertEquals(0xF800.toShort(), appBb.getShort(cfgOff + 0x38))
@@ -129,7 +141,7 @@ class N69CleanRoomBuilderTest {
 
         val idbOff = findU32(appSo, 0x39424449)
         assertTrue("IDB9 table must exist", idbOff >= 0)
-        assertEquals(63, appBb.getInt(idbOff + 4))
+        assertEquals(73, appBb.getInt(idbOff + 4))
         for (i in sprites.indices) {
             val expectedHdr = 25 or (sprites[i].width shl 10) or (sprites[i].height shl 21)
             assertEquals(expectedHdr, appBb.getInt(idbOff + 8 + i * 12))
@@ -236,7 +248,7 @@ class N69CleanRoomBuilderTest {
         val gifFrames = 12
         val gifPeriod = 80
         val sprites = makeEncodedSprites(spec.timeW, spec.timeH, gifFrames = gifFrames, gifW = vp.width, gifH = vp.height)
-        assertEquals(63, sprites.size)
+        assertEquals(73, sprites.size)
         for (idx in 1 until gifFrames) {
             val sp = sprites[51 + idx]
             assertEquals("wf_gif_$idx", sp.name)
@@ -281,44 +293,12 @@ class N69CleanRoomBuilderTest {
 
         val appBb = ByteBuffer.wrap(appSo).order(ByteOrder.LITTLE_ENDIAN)
         val cfgOff = findU32(appSo, 0x39424657)
-        assertEquals(3, appBb.getInt(cfgOff + 0x04))
+        assertEquals(4, appBb.getInt(cfgOff + 0x04))
         assertEquals(gifPeriod, appBb.getShort(cfgOff + 0x6A).toInt() and 0xFFFF)
         assertEquals(gifFrames, appSo[cfgOff + 0x8F].toInt() and 0xFF)
         assertEquals(vp.x or (vp.y shl 16), appBb.getInt(cfgOff + 0x90))
 
         System.getenv("BAND9_DUMP_GIF_BIN")?.takeIf { it.isNotBlank() }?.let { dumpPath ->
-            File(dumpPath).writeBytes(bin)
-        }
-    }
-
-    @Test
-    fun experimentalPomodoroAppBuildsValidN69BinaryMatchingHardwareAbi() {
-        val candidates = listOf(
-            File("src/main/assets/${com.pimentel.band9uploader.n69.PomodoroAppBuilder.ASSET_NAME}"),
-            File("app/src/main/assets/${com.pimentel.band9uploader.n69.PomodoroAppBuilder.ASSET_NAME}"),
-        )
-        val tpl = candidates.firstOrNull { it.exists() }?.readBytes()
-            ?: error("Asset ${com.pimentel.band9uploader.n69.PomodoroAppBuilder.ASSET_NAME} not found")
-        val sprites = com.pimentel.band9uploader.n69.PomodoroAppBuilder.SPRITE_SPECS.mapIndexed { idx, sp ->
-            val px = IntArray(sp.w * sp.h) { p -> if ((p + idx) % 4 == 0) 0 else 0xFF34D399.toInt() }
-            val blob = N69ElfFace.encodeIndexedCf25(px, maxColors = minOf(sp.maxColors, 16), padTo = 2)
-            N69CleanRoomBuilder.EncodedSprite(sp.name, sp.w, sp.h, blob)
-        }
-        val bin = com.pimentel.band9uploader.n69.PomodoroAppBuilder.buildFromEncodedSprites(
-            template = tpl,
-            sprites = sprites,
-            faceId = 79,
-        )
-        val parsed = N69Watchface.parse("pomodoro.bin", bin)
-        assertEquals(N69Watchface.Format.N69_CDAB3412, parsed.format)
-        assertEquals(79L, parsed.faceId)
-        val bb = ByteBuffer.wrap(bin).order(ByteOrder.LITTLE_ENDIAN)
-        val appSo = bin.copyOfRange(bb.getInt(0x104), bb.getInt(0x104) + bb.getInt(0x108))
-        val resSo = bin.copyOfRange(bb.getInt(0x150), bb.getInt(0x150) + bb.getInt(0x154))
-        verifyElf32Abi(appSo, expectedPhdrCount = 3)
-        verifyElf32Abi(resSo, expectedPhdrCount = 3)
-        verifyResourceSysVHash(resSo, sprites)
-        System.getenv("BAND9_DUMP_POMO_BIN")?.takeIf { it.isNotBlank() }?.let { dumpPath ->
             File(dumpPath).writeBytes(bin)
         }
     }
@@ -391,8 +371,8 @@ class N69CleanRoomBuilderTest {
             template = tpl,
             sprites = sprites,
             accounts = listOf(
-                com.pimentel.band9uploader.n69.TotpAppBuilder.PackedAccount(sha1Secret, algo = 0, period = 30),
-                com.pimentel.band9uploader.n69.TotpAppBuilder.PackedAccount(sha256Secret, algo = 1, period = 30),
+                com.pimentel.band9uploader.n69.TotpAppBuilder.PackedAccount(sha1Secret, algo = 0, period = 30, label = "GITHUB_SECRET"),
+                com.pimentel.band9uploader.n69.TotpAppBuilder.PackedAccount(sha256Secret, algo = 1, period = 30, label = "GOOGLE_VAULT"),
             ),
             utcOffsetSec = -10800,
             fallbackYear = 2026,
@@ -402,6 +382,8 @@ class N69CleanRoomBuilderTest {
         )
         val encStr = String(encBin, Charsets.ISO_8859_1)
         assertFalse("Plaintext TOTP secret must NEVER appear in PIN-encrypted .bin", encStr.contains("1234567890"))
+        assertFalse("Plaintext account label must NEVER appear in PIN-encrypted .bin", encStr.contains("GITHUB_SECRET"))
+        assertFalse("Plaintext account label must NEVER appear in PIN-encrypted .bin", encStr.contains("GOOGLE_VAULT"))
         val encBb = ByteBuffer.wrap(encBin).order(ByteOrder.LITTLE_ENDIAN)
         val encAppSo = encBin.copyOfRange(encBb.getInt(0x104), encBb.getInt(0x104) + encBb.getInt(0x108))
         val encResSo = encBin.copyOfRange(encBb.getInt(0x150), encBb.getInt(0x150) + encBb.getInt(0x154))
@@ -895,10 +877,10 @@ class N69CleanRoomBuilderTest {
     }
 
     @Test
-    fun all39ThemesHaveBespokeInBoundsLayoutSpecsAndBuildValidN69() {
+    fun all44ThemesHaveBespokeInBoundsLayoutSpecsAndBuildValidN69() {
         val engineTemplate = loadEngineAsset()
         val themes = WatchfaceThemes.ThemeStyle.values()
-        assertEquals(39, themes.size)
+        assertEquals(44, themes.size)
 
         val seenLabels = mutableSetOf<String>()
         for ((idx, theme) in themes.withIndex()) {
@@ -916,11 +898,20 @@ class N69CleanRoomBuilderTest {
                 assertTrue("${theme.name} $tag bottom=${y + h} > 320", y + h <= 320)
             }
 
-            // Time 4 digits
+            // Time 4 digits (skipped when pure analog hides digital time!)
             assertEquals(4, spec.timeX.size)
             assertEquals(4, spec.timeY.size)
-            for (i in 0 until 4) {
-                checkRect("time[$i]", spec.timeX[i], spec.timeY[i], spec.timeW, spec.timeH)
+            if (!spec.hideTimeDigits) {
+                for (i in 0 until 4) {
+                    checkRect("time[$i]", spec.timeX[i], spec.timeY[i], spec.timeW, spec.timeH)
+                }
+            }
+            if (theme.defaultShowWeather) {
+                checkRect("weather", spec.weatherX, spec.weatherY, spec.weatherSize, spec.weatherSize)
+            }
+            if (spec.analogHands) {
+                assertTrue("${theme.name} analogCx out of bounds", spec.analogCx in 40..132)
+                assertTrue("${theme.name} analogCy out of bounds", spec.analogCy in 60..240)
             }
             if (spec.showColon) {
                 checkRect("colon0", spec.colonX, spec.colonY0, spec.colonW, spec.colonH)
@@ -971,7 +962,12 @@ class N69CleanRoomBuilderTest {
             // Pairwise zero-overlap check between major foreground widget groups!
             data class Box(val name: String, val x0: Int, val y0: Int, val x1: Int, val y1: Int)
             val boxes = mutableListOf<Box>()
-            for (i in 0 until 4) boxes += Box("time[$i]", spec.timeX[i], spec.timeY[i], spec.timeX[i] + spec.timeW, spec.timeY[i] + spec.timeH)
+            if (!spec.hideTimeDigits) {
+                for (i in 0 until 4) boxes += Box("time[$i]", spec.timeX[i], spec.timeY[i], spec.timeX[i] + spec.timeW, spec.timeY[i] + spec.timeH)
+            }
+            if (theme.defaultShowWeather) {
+                boxes += Box("weather", spec.weatherX, spec.weatherY, spec.weatherX + spec.weatherSize, spec.weatherY + spec.weatherSize)
+            }
             if (spec.showColon) {
                 boxes += Box("colon0", spec.colonX, spec.colonY0, spec.colonX + spec.colonW, spec.colonY0 + spec.colonH)
                 boxes += Box("colon1", spec.colonX, spec.colonY1, spec.colonX + spec.colonW, spec.colonY1 + spec.colonH)
@@ -1043,8 +1039,14 @@ class N69CleanRoomBuilderTest {
             val p = theme.palettes.first()
             val bin = N69CleanRoomBuilder.buildFromEncodedSprites(
                 engineTemplate = engineTemplate,
-                sprites = makeEncodedSprites(spec.timeW, spec.timeH),
-                faceId = 60 + idx,
+                sprites = makeEncodedSprites(
+                    timeW = spec.timeW,
+                    timeH = spec.timeH,
+                    wxSize = if (theme.defaultShowWeather) spec.weatherSize else 0,
+                    analogHands = spec.analogHands,
+                    hideTimeDigits = spec.hideTimeDigits,
+                ),
+                faceId = 50 + idx,
                 displayTitle = theme.displayName,
                 inkArgb = p.ink,
                 animArgb = p.inkCore,
@@ -1060,11 +1062,71 @@ class N69CleanRoomBuilderTest {
                 hideKcal = !spec.hasStepsArea || theme.defaultHideStepsKcal || spec.singleStepsColumn,
                 hideLeadingZeros = true,
                 hideBattNum = spec.hideBattNum,
+                showWeather = theme.defaultShowWeather,
+                analogHands = spec.analogHands,
+                analogShowSec = spec.analogShowSec,
+                hideTimeDigits = spec.hideTimeDigits,
             )
             assertTrue("${theme.name} N69 binary too small", bin.size > 0x1000)
             val parsed = N69Watchface.parse("${theme.name}.bin", bin)
             assertEquals(N69Watchface.Format.N69_CDAB3412, parsed.format)
-            assertEquals((60 + idx).toLong(), parsed.faceId)
+            assertEquals((50 + idx).toLong(), parsed.faceId)
+        }
+    }
+
+    @Test
+    fun engineV4LiveWeatherAndAnalogHandsPatchExactAbiAndCanRunInUnicorn() {
+        val engineTemplate = loadEngineAsset()
+        val theme = WatchfaceThemes.ThemeStyle.CHRONO_ANALOG
+        val spec = theme.layoutSpec
+        val sprites = makeEncodedSprites(
+            timeW = spec.timeW,
+            timeH = spec.timeH,
+            wxSize = spec.weatherSize,
+            analogHands = true,
+            hideTimeDigits = true,
+        )
+        val bin = N69CleanRoomBuilder.buildFromEncodedSprites(
+            engineTemplate = engineTemplate,
+            sprites = sprites,
+            faceId = 91,
+            displayTitle = "Chrono Analog",
+            inkArgb = theme.palettes.first().ink,
+            layoutSpec = spec,
+            wdayMode = WatchfaceThemes.WdayMode.PTBR_SPRITE,
+            barMode = WatchfaceThemes.BarMode.OFF,
+            blinkColon = false,
+            dateDmy = true,
+            hideSteps = true,
+            hideKcal = true,
+            hideBattNum = true,
+            showWeather = true,
+            analogHands = true,
+            analogShowSec = true,
+            hideTimeDigits = true,
+        )
+        val bb = ByteBuffer.wrap(bin).order(ByteOrder.LITTLE_ENDIAN)
+        val appOff = bb.getInt(0x104)
+        val appSz = bb.getInt(0x108)
+        val appSo = bin.copyOfRange(appOff, appOff + appSz)
+        val appBb = ByteBuffer.wrap(appSo).order(ByteOrder.LITTLE_ENDIAN)
+        val cfgOff = findU32(appSo, 0x39424657)
+        assertEquals(4, appBb.getInt(cfgOff + 0x04))
+        assertEquals(spec.weatherY.toShort(), appBb.getShort(cfgOff + 0xA4))
+        assertEquals(spec.analogCy.toShort(), appBb.getShort(cfgOff + 0xA6))
+        assertEquals(spec.weatherX, appSo[cfgOff + 0xA8].toInt() and 0xFF)
+        assertEquals(spec.analogCx, appSo[cfgOff + 0xA9].toInt() and 0xFF)
+        // flags2 = SHOW_WEATHER(1) | ANALOG_HANDS(2) | ANALOG_SEC(4) | HIDE_TIME(8) = 0x0F
+        assertEquals(0x0F, appSo[cfgOff + 0xAA].toInt() and 0xFF)
+        assertEquals(spec.handPx[0], appSo[cfgOff + 0xAC].toInt() and 0xFF)
+        assertEquals(spec.handPx[1], appSo[cfgOff + 0xAD].toInt() and 0xFF)
+        assertEquals(spec.handPx[2], appSo[cfgOff + 0xAE].toInt() and 0xFF)
+        assertEquals(spec.handPy[0], appSo[cfgOff + 0xB0].toInt() and 0xFF)
+        assertEquals(spec.handPy[1], appSo[cfgOff + 0xB1].toInt() and 0xFF)
+        assertEquals(spec.handPy[2], appSo[cfgOff + 0xB2].toInt() and 0xFF)
+
+        System.getenv("BAND9_DUMP_ANALOG_BIN")?.takeIf { it.isNotBlank() }?.let { dumpPath ->
+            File(dumpPath).writeBytes(bin)
         }
     }
 

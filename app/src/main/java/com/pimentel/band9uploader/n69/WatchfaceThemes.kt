@@ -51,6 +51,7 @@ object WatchfaceThemes {
         ALL("Todos"),
         FAVORITES("★ Salvos"),
         ECO_1HZ("1 Hz Eco"),
+        ANALOG_WEATHER("Clima & Analóg."),
         MINIMAL("Minimal"),
         RETRO("Retrô"),
         STAGE("Arte"),
@@ -127,6 +128,19 @@ object WatchfaceThemes {
         val warnH: Int = 3,
         val showBarCaption: Boolean = true,
         val hasStepsArea: Boolean = true,
+        // Engine v4: live weather condition icon & real rotating analog hands
+        val weatherX: Int = 136,
+        val weatherY: Int = 12,
+        val weatherSize: Int = 28,
+        val analogHands: Boolean = false,
+        val analogShowSec: Boolean = true,
+        val hideTimeDigits: Boolean = false,
+        val analogCx: Int = 86,
+        val analogCy: Int = 148,
+        val handW: IntArray = intArrayOf(12, 10, 6),
+        val handH: IntArray = intArrayOf(54, 74, 82),
+        val handPx: IntArray = intArrayOf(6, 5, 3),
+        val handPy: IntArray = intArrayOf(44, 62, 68),
     )
 
     enum class LayoutMode(
@@ -2249,6 +2263,246 @@ object WatchfaceThemes {
                     liveBarInk = 0xFFC2410C.toInt(),
                 ),
             ),
+        ),
+
+        CHRONO_ANALOG(
+            displayName = "Analógico Clássico",
+            defaultTitle = "CHRONO-9",
+            defaultSubtitle = "ANALOG · CLIMA",
+            digitStyle = DigitStyle.BAUHAUS_SANS,
+            layoutMode = LayoutMode.ASYMMETRIC_EDITORIAL,
+            animMode = 0,
+            supportsGhosts = false,
+            palettes = listOf(
+                ColorPalette(
+                    id = "ana_obsidian", displayName = "Obsidian Ouro",
+                    bgOuter = 0xFF070A0F.toInt(), panelBase = 0xFF0F141D.toInt(), panelAlt = 0xFF17202D.toInt(),
+                    panelBorder = 0xFFD4AF37.toInt(), ghost = 0xFF1F2A3A.toInt(), rule = 0xFF475569.toInt(),
+                    dropShadow = 0xFF070A0F.toInt(), ink = 0xFFF8FAFC.toInt(), inkCore = 0xFFFFFFFF.toInt(),
+                    accentPrimary = 0xFFD4AF37.toInt(), accentSecondary = 0xFF38BDF8.toInt(),
+                    bannerBg = 0xFF0B1018.toInt(), bannerText = 0xFFF5E6C8.toInt(),
+                    liveBarInk = 0xFFD4AF37.toInt(),
+                ),
+                ColorPalette(
+                    id = "ana_midnight", displayName = "Meia-Noite Prata",
+                    bgOuter = 0xFF060B18.toInt(), panelBase = 0xFF0C152B.toInt(), panelAlt = 0xFF142242.toInt(),
+                    panelBorder = 0xFF94A3B8.toInt(), ghost = 0xFF1C2D54.toInt(), rule = 0xFF475F8C.toInt(),
+                    dropShadow = 0xFF050A14.toInt(), ink = 0xFFE2E8F0.toInt(), inkCore = 0xFFFFFFFF.toInt(),
+                    accentPrimary = 0xFF38BDF8.toInt(), accentSecondary = 0xFFCBD5E1.toInt(),
+                    bannerBg = 0xFF091124.toInt(), bannerText = 0xFFE2E8F0.toInt(),
+                    liveBarInk = 0xFF38BDF8.toInt(),
+                ),
+                ColorPalette(
+                    id = "ana_ivory", displayName = "Marfim Clássico",
+                    bgOuter = 0xFFD6D0C4.toInt(), panelBase = 0xFFF6F2E8.toInt(), panelAlt = 0xFFEAE3D3.toInt(),
+                    panelBorder = 0xFF2B2620.toInt(), ghost = 0xFFDDD5C3.toInt(), rule = 0xFF948A78.toInt(),
+                    dropShadow = 0xFFEAE3D3.toInt(), ink = 0xFF1A1815.toInt(), inkCore = 0xFF1A1815.toInt(),
+                    accentPrimary = 0xFFB91C1C.toInt(), accentSecondary = 0xFFB45309.toInt(),
+                    bannerBg = 0xFFEAE3D3.toInt(), bannerText = 0xFF1A1815.toInt(),
+                    liveBarInk = 0xFFB91C1C.toInt(),
+                ),
+                ColorPalette(
+                    id = "ana_emerald", displayName = "Esmeralda Lume",
+                    bgOuter = 0xFF05130E.toInt(), panelBase = 0xFF0A2118.toInt(), panelAlt = 0xFF123326.toInt(),
+                    panelBorder = 0xFF34D399.toInt(), ghost = 0xFF174030.toInt(), rule = 0xFF2E6B53.toInt(),
+                    dropShadow = 0xFF05130E.toInt(), ink = 0xFFECFDF5.toInt(), inkCore = 0xFFFFFFFF.toInt(),
+                    accentPrimary = 0xFF34D399.toInt(), accentSecondary = 0xFFFACC15.toInt(),
+                    bannerBg = 0xFF081B14.toInt(), bannerText = 0xFFD1FAE5.toInt(),
+                    liveBarInk = 0xFF34D399.toInt(),
+                ),
+            ),
+        ),
+
+        BAUHAUS_ANALOG(
+            displayName = "Bauhaus Analógico",
+            defaultTitle = "BAUHAUS",
+            defaultSubtitle = "DESIGN · CLIMA",
+            digitStyle = DigitStyle.BAUHAUS_SANS,
+            layoutMode = LayoutMode.ASYMMETRIC_EDITORIAL,
+            animMode = 0,
+            supportsGhosts = false,
+            palettes = listOf(
+                ColorPalette(
+                    id = "bau_braun", displayName = "Braun Branco",
+                    bgOuter = 0xFFE2E5EA.toInt(), panelBase = 0xFFF8F9FA.toInt(), panelAlt = 0xFFE9ECEF.toInt(),
+                    panelBorder = 0xFF18181B.toInt(), ghost = 0xFFD4D8DE.toInt(), rule = 0xFF9CA3AF.toInt(),
+                    dropShadow = 0xFFE9ECEF.toInt(), ink = 0xFF111315.toInt(), inkCore = 0xFF111315.toInt(),
+                    accentPrimary = 0xFFEB0000.toInt(), accentSecondary = 0xFFF59E0B.toInt(),
+                    bannerBg = 0xFFF8F9FA.toInt(), bannerText = 0xFF111315.toInt(),
+                    liveBarInk = 0xFFEB0000.toInt(),
+                ),
+                ColorPalette(
+                    id = "bau_matte", displayName = "Matte Preto",
+                    bgOuter = 0xFF08090B.toInt(), panelBase = 0xFF101216.toInt(), panelAlt = 0xFF191C22.toInt(),
+                    panelBorder = 0xFF3F4652.toInt(), ghost = 0xFF232730.toInt(), rule = 0xFF525B6B.toInt(),
+                    dropShadow = 0xFF08090B.toInt(), ink = 0xFFF8FAFC.toInt(), inkCore = 0xFFFFFFFF.toInt(),
+                    accentPrimary = 0xFFFF5500.toInt(), accentSecondary = 0xFFFACC15.toInt(),
+                    bannerBg = 0xFF101216.toInt(), bannerText = 0xFFF8FAFC.toInt(),
+                    liveBarInk = 0xFFFF5500.toInt(),
+                ),
+                ColorPalette(
+                    id = "bau_klein", displayName = "Azul Klein",
+                    bgOuter = 0xFF071236.toInt(), panelBase = 0xFF0B1C54.toInt(), panelAlt = 0xFF122A78.toInt(),
+                    panelBorder = 0xFF60A5FA.toInt(), ghost = 0xFF183694.toInt(), rule = 0xFF3B82F6.toInt(),
+                    dropShadow = 0xFF071236.toInt(), ink = 0xFFFFFFFF.toInt(), inkCore = 0xFFFFFFFF.toInt(),
+                    accentPrimary = 0xFFFACC15.toInt(), accentSecondary = 0xFF38BDF8.toInt(),
+                    bannerBg = 0xFF0B1C54.toInt(), bannerText = 0xFFFFFFFF.toInt(),
+                    liveBarInk = 0xFFFACC15.toInt(),
+                ),
+                ColorPalette(
+                    id = "bau_cream", displayName = "Creme Vintage",
+                    bgOuter = 0xFFD9D1C1.toInt(), panelBase = 0xFFF2EBDC.toInt(), panelAlt = 0xFFE5DCC8.toInt(),
+                    panelBorder = 0xFF332E27.toInt(), ghost = 0xFFD6CCB6.toInt(), rule = 0xFF8C8270.toInt(),
+                    dropShadow = 0xFFE5DCC8.toInt(), ink = 0xFF231F1A.toInt(), inkCore = 0xFF231F1A.toInt(),
+                    accentPrimary = 0xFF0F766E.toInt(), accentSecondary = 0xFFD97706.toInt(),
+                    bannerBg = 0xFFE5DCC8.toInt(), bannerText = 0xFF231F1A.toInt(),
+                    liveBarInk = 0xFF0F766E.toInt(),
+                ),
+            ),
+        ),
+
+        PILOT_CHRONO(
+            displayName = "Piloto Aviação",
+            defaultTitle = "FLIEGER-9",
+            defaultSubtitle = "COCKPIT · CLIMA",
+            digitStyle = DigitStyle.BOLD_SPORT,
+            layoutMode = LayoutMode.TACHOMETER_TOP,
+            animMode = 0,
+            supportsGhosts = false,
+            palettes = listOf(
+                ColorPalette(
+                    id = "plt_lume", displayName = "Cockpit Lume",
+                    bgOuter = 0xFF06090C.toInt(), panelBase = 0xFF0C1217.toInt(), panelAlt = 0xFF151F28.toInt(),
+                    panelBorder = 0xFF334155.toInt(), ghost = 0xFF1D2936.toInt(), rule = 0xFF475569.toInt(),
+                    dropShadow = 0xFF06090C.toInt(), ink = 0xFFD9F99D.toInt(), inkCore = 0xFFECFCCB.toInt(),
+                    accentPrimary = 0xFFFF6B00.toInt(), accentSecondary = 0xFF38BDF8.toInt(),
+                    bannerBg = 0xFF0A0F14.toInt(), bannerText = 0xFFECFCCB.toInt(),
+                    liveBarInk = 0xFFFF6B00.toInt(),
+                ),
+                ColorPalette(
+                    id = "plt_nightops", displayName = "Night Ops",
+                    bgOuter = 0xFF050709.toInt(), panelBase = 0xFF0B0E12.toInt(), panelAlt = 0xFF141A21.toInt(),
+                    panelBorder = 0xFF475569.toInt(), ghost = 0xFF1E2530.toInt(), rule = 0xFF64748B.toInt(),
+                    dropShadow = 0xFF050709.toInt(), ink = 0xFFF1F5F9.toInt(), inkCore = 0xFFFFFFFF.toInt(),
+                    accentPrimary = 0xFFEF4444.toInt(), accentSecondary = 0xFF38BDF8.toInt(),
+                    bannerBg = 0xFF090C10.toInt(), bannerText = 0xFFF1F5F9.toInt(),
+                    liveBarInk = 0xFFEF4444.toInt(),
+                ),
+                ColorPalette(
+                    id = "plt_amber", displayName = "Âmbar Radar",
+                    bgOuter = 0xFF100B05.toInt(), panelBase = 0xFF1A1208.toInt(), panelAlt = 0xFF2B1D0D.toInt(),
+                    panelBorder = 0xFFD97706.toInt(), ghost = 0xFF382610.toInt(), rule = 0xFF785120.toInt(),
+                    dropShadow = 0xFF100B05.toInt(), ink = 0xFFFDE68A.toInt(), inkCore = 0xFFFFFBEB.toInt(),
+                    accentPrimary = 0xFFF59E0B.toInt(), accentSecondary = 0xFFFB923C.toInt(),
+                    bannerBg = 0xFF171007.toInt(), bannerText = 0xFFFEF3C7.toInt(),
+                    liveBarInk = 0xFFF59E0B.toInt(),
+                ),
+                ColorPalette(
+                    id = "plt_silver", displayName = "Prata Flieger",
+                    bgOuter = 0xFF141920.toInt(), panelBase = 0xFF1D2530.toInt(), panelAlt = 0xFF283342.toInt(),
+                    panelBorder = 0xFF94A3B8.toInt(), ghost = 0xFF313F52.toInt(), rule = 0xFF64748B.toInt(),
+                    dropShadow = 0xFF0F141A.toInt(), ink = 0xFFF8FAFC.toInt(), inkCore = 0xFFFFFFFF.toInt(),
+                    accentPrimary = 0xFF38BDF8.toInt(), accentSecondary = 0xFFFACC15.toInt(),
+                    bannerBg = 0xFF181F29.toInt(), bannerText = 0xFFF8FAFC.toInt(),
+                    liveBarInk = 0xFF38BDF8.toInt(),
+                ),
+            ),
+        ),
+
+        WEATHER_HORIZON(
+            displayName = "Horizonte Clima",
+            defaultTitle = "CLIMA LIVE",
+            defaultSubtitle = "HORIZON · 1HZ",
+            digitStyle = DigitStyle.BAUHAUS_SANS,
+            layoutMode = LayoutMode.STACKED_BIG,
+            animMode = 0,
+            supportsGhosts = false,
+            palettes = listOf(
+                ColorPalette(
+                    id = "wx_sky", displayName = "Céu Azul",
+                    bgOuter = 0xFF081426.toInt(), panelBase = 0xFF0E2240.toInt(), panelAlt = 0xFF173561.toInt(),
+                    panelBorder = 0xFF38BDF8.toInt(), ghost = 0xFF1D4173.toInt(), rule = 0xFF2E5C99.toInt(),
+                    dropShadow = 0xFF071120.toInt(), ink = 0xFFF8FAFC.toInt(), inkCore = 0xFFFFFFFF.toInt(),
+                    accentPrimary = 0xFF38BDF8.toInt(), accentSecondary = 0xFFFBBF24.toInt(),
+                    bannerBg = 0xFF0B1B33.toInt(), bannerText = 0xFFE0F2FE.toInt(),
+                    liveBarInk = 0xFF38BDF8.toInt(),
+                ),
+                ColorPalette(
+                    id = "wx_sunset", displayName = "Pôr do Sol",
+                    bgOuter = 0xFF1A0D18.toInt(), panelBase = 0xFF2B1424.toInt(), panelAlt = 0xFF451E32.toInt(),
+                    panelBorder = 0xFFFB923C.toInt(), ghost = 0xFF54253B.toInt(), rule = 0xFF9E4458.toInt(),
+                    dropShadow = 0xFF140912.toInt(), ink = 0xFFFFF7ED.toInt(), inkCore = 0xFFFFFFFF.toInt(),
+                    accentPrimary = 0xFFFB923C.toInt(), accentSecondary = 0xFFFACC15.toInt(),
+                    bannerBg = 0xFF24101E.toInt(), bannerText = 0xFFFFEDD5.toInt(),
+                    liveBarInk = 0xFFFB923C.toInt(),
+                ),
+                ColorPalette(
+                    id = "wx_night", displayName = "Noite Clara",
+                    bgOuter = 0xFF05070D.toInt(), panelBase = 0xFF0B101D.toInt(), panelAlt = 0xFF141C30.toInt(),
+                    panelBorder = 0xFF818CF8.toInt(), ghost = 0xFF1C2742.toInt(), rule = 0xFF3E4E7A.toInt(),
+                    dropShadow = 0xFF04060B.toInt(), ink = 0xFFF1F5F9.toInt(), inkCore = 0xFFFFFFFF.toInt(),
+                    accentPrimary = 0xFF818CF8.toInt(), accentSecondary = 0xFFFDE68A.toInt(),
+                    bannerBg = 0xFF080D17.toInt(), bannerText = 0xFFE0E7FF.toInt(),
+                    liveBarInk = 0xFF818CF8.toInt(),
+                ),
+                ColorPalette(
+                    id = "wx_mint", displayName = "Menta Fresca",
+                    bgOuter = 0xFF061614.toInt(), panelBase = 0xFF0B2421.toInt(), panelAlt = 0xFF123833.toInt(),
+                    panelBorder = 0xFF2DD4BF.toInt(), ghost = 0xFF184741.toInt(), rule = 0xFF287369.toInt(),
+                    dropShadow = 0xFF051210.toInt(), ink = 0xFFF0FDFA.toInt(), inkCore = 0xFFFFFFFF.toInt(),
+                    accentPrimary = 0xFF2DD4BF.toInt(), accentSecondary = 0xFFFACC15.toInt(),
+                    bannerBg = 0xFF081D1A.toInt(), bannerText = 0xFFCCFBF1.toInt(),
+                    liveBarInk = 0xFF2DD4BF.toInt(),
+                ),
+            ),
+        ),
+
+        SKY_MINIMAL(
+            displayName = "Céu Minimal 1Hz",
+            defaultTitle = "SKY · 1HZ",
+            defaultSubtitle = "CLIMA · ECO",
+            digitStyle = DigitStyle.BAUHAUS_SANS,
+            layoutMode = LayoutMode.ASYMMETRIC_EDITORIAL,
+            animMode = 0,
+            supportsGhosts = false,
+            palettes = listOf(
+                ColorPalette(
+                    id = "sky_obsidian", displayName = "Obsidiana",
+                    bgOuter = 0xFF000000.toInt(), panelBase = 0xFF070A0F.toInt(), panelAlt = 0xFF111722.toInt(),
+                    panelBorder = 0xFF273447.toInt(), ghost = 0xFF18202E.toInt(), rule = 0xFF334155.toInt(),
+                    dropShadow = 0xFF000000.toInt(), ink = 0xFFFFFFFF.toInt(), inkCore = 0xFFFFFFFF.toInt(),
+                    accentPrimary = 0xFF38BDF8.toInt(), accentSecondary = 0xFFFBBF24.toInt(),
+                    bannerBg = 0xFF070A0F.toInt(), bannerText = 0xFFE2E8F0.toInt(),
+                    liveBarInk = 0xFF38BDF8.toInt(),
+                ),
+                ColorPalette(
+                    id = "sky_snow", displayName = "Neve Limpa",
+                    bgOuter = 0xFFDCE4EC.toInt(), panelBase = 0xFFF5F8FB.toInt(), panelAlt = 0xFFE6EDF4.toInt(),
+                    panelBorder = 0xFF94A3B8.toInt(), ghost = 0xFFD4DFE9.toInt(), rule = 0xFF94A3B8.toInt(),
+                    dropShadow = 0xFFE6EDF4.toInt(), ink = 0xFF0F172A.toInt(), inkCore = 0xFF0F172A.toInt(),
+                    accentPrimary = 0xFF0284C7.toInt(), accentSecondary = 0xFFF59E0B.toInt(),
+                    bannerBg = 0xFFE6EDF4.toInt(), bannerText = 0xFF0F172A.toInt(),
+                    liveBarInk = 0xFF0284C7.toInt(),
+                ),
+                ColorPalette(
+                    id = "sky_leaf", displayName = "Verde Folha",
+                    bgOuter = 0xFF07140F.toInt(), panelBase = 0xFF0D2119.toInt(), panelAlt = 0xFF163327.toInt(),
+                    panelBorder = 0xFF34D399.toInt(), ghost = 0xFF1B3D2F.toInt(), rule = 0xFF2C614B.toInt(),
+                    dropShadow = 0xFF07140F.toInt(), ink = 0xFFECFDF5.toInt(), inkCore = 0xFFFFFFFF.toInt(),
+                    accentPrimary = 0xFF34D399.toInt(), accentSecondary = 0xFFFACC15.toInt(),
+                    bannerBg = 0xFF0A1A14.toInt(), bannerText = 0xFFD1FAE5.toInt(),
+                    liveBarInk = 0xFF34D399.toInt(),
+                ),
+                ColorPalette(
+                    id = "sky_sand", displayName = "Areia Quente",
+                    bgOuter = 0xFFD8CEBF.toInt(), panelBase = 0xFFF3ECE1.toInt(), panelAlt = 0xFFE6DCD0.toInt(),
+                    panelBorder = 0xFFB8A994.toInt(), ghost = 0xFFD9CFC0.toInt(), rule = 0xFF9C8D78.toInt(),
+                    dropShadow = 0xFFE6DCD0.toInt(), ink = 0xFF29241E.toInt(), inkCore = 0xFF29241E.toInt(),
+                    accentPrimary = 0xFFD97706.toInt(), accentSecondary = 0xFF0284C7.toInt(),
+                    bannerBg = 0xFFE6DCD0.toInt(), bannerText = 0xFF29241E.toInt(),
+                    liveBarInk = 0xFFD97706.toInt(),
+                ),
+            ),
         );
 
         /** Authentic Casio D S T Q Q S S + 60s chrono themes vs modern PT-BR DOM..SÁB + Step/Battery bar themes. */
@@ -2257,26 +2511,35 @@ object WatchfaceThemes {
                 this == VFD_NIXIE || this == APOLLO_DSKY ||
                 this == RACING_DASH || this == AVIATION_COCKPIT || this == CYBER_HUD
 
-        /** Bespoke per-theme geometry specification across all 5 family blocks (39/39 themes!). */
+        /** Bespoke per-theme geometry specification across all 6 family blocks (44/44 themes!). */
         val layoutSpec: ThemeLayoutSpec
-            get() = MinimalEditorialThemes.specFor(this)
+            get() = AnalogWeatherThemes.specFor(this)
+                ?: MinimalEditorialThemes.specFor(this)
                 ?: RetroLcdThemes.specFor(this)
                 ?: StageArtThemes.specFor(this)
                 ?: InstrumentTacticalThemes.specFor(this)
                 ?: SignatureThemes.specFor(this)
                 ?: layoutMode.toSpec()
 
+        /** True when this theme shows the live weather condition icon by default (Engine v4). */
+        val defaultShowWeather: Boolean
+            get() = this == CHRONO_ANALOG || this == BAUHAUS_ANALOG || this == PILOT_CHRONO ||
+                this == WEATHER_HORIZON || this == SKY_MINIMAL
+
         /** True when this theme's default configuration runs on the ultra-low-power 1 Hz engine timer. */
         val isDefaultEco1Hz: Boolean
             get() {
                 val spec = layoutSpec
                 val fastColon = spec.showColon && !spec.forceStaticColon
-                return !isCasioChronoStyle && animMode == 0 && !fastColon
+                val fastAnalogSec = spec.analogHands && spec.analogShowSec
+                return !isCasioChronoStyle && animMode == 0 && !fastColon && !fastAnalogSec
             }
 
         /** Primary visual browsing category for Watchface Studio 2.0 gallery filters. */
         val primaryCategory: ThemeCategory
             get() = when (this) {
+                CHRONO_ANALOG, BAUHAUS_ANALOG, PILOT_CHRONO,
+                WEATHER_HORIZON, SKY_MINIMAL -> ThemeCategory.ANALOG_WEATHER
                 CHRONO_ATELIER, ULTRA_ECO_1HZ, NORDIC_MINIMAL, MINIMAL_NOTHING,
                 EINK_PAPER, METRO_SWISS, FLIP_CLOCK, ART_DECO, RAILWAY_CHRONO,
                 SYNTH_OP1, BOARDING_PASS -> ThemeCategory.MINIMAL
@@ -2303,17 +2566,21 @@ object WatchfaceThemes {
         val defaultBarMode: BarMode
             get() = when {
                 isCasioChronoStyle || this == JDM_CLUSTER -> BarMode.SEC60
+                this == CHRONO_ANALOG || this == BAUHAUS_ANALOG || this == PILOT_CHRONO -> BarMode.OFF
                 this == NORDIC_MINIMAL || this == EINK_PAPER || this == UKIYOE_ZEN ||
                     this == CHRONO_ATELIER || this == ULTRA_ECO_1HZ ||
                     this == SYNTH_OP1 || this == DIVER_5ATM ||
-                    this == CELESTIAL_MOON || this == BRASIL_MODERN -> BarMode.BATTERY
+                    this == CELESTIAL_MOON || this == BRASIL_MODERN ||
+                    this == WEATHER_HORIZON || this == SKY_MINIMAL -> BarMode.BATTERY
                 else -> BarMode.STEPS_GOAL
             }
 
         /** Clean minimalist & editorial themes hide steps/kcal clutter by default (zero LVGL allocation!). */
         val defaultHideStepsKcal: Boolean
             get() = this == NORDIC_MINIMAL || this == EINK_PAPER || this == UKIYOE_ZEN ||
-                this == CHRONO_ATELIER || this == ULTRA_ECO_1HZ
+                this == CHRONO_ATELIER || this == ULTRA_ECO_1HZ ||
+                this == CHRONO_ANALOG || this == BAUHAUS_ANALOG || this == PILOT_CHRONO ||
+                this == WEATHER_HORIZON || this == SKY_MINIMAL
 
         /** Hide ugly leading zeros (85% & 8420) everywhere except classic ghosted 7-seg Casio/Apollo panels. */
         val defaultHideLeadingZeros: Boolean
@@ -2323,6 +2590,7 @@ object WatchfaceThemes {
         val usesSmoothGradient: Boolean
             get() = this == SYNTHWAVE_80S || this == UKIYOE_ZEN || this == ORBITAL_HUD ||
                 this == PIXEL_AQUARIUM || this == VAPORWAVE_95 ||
-                this == CELESTIAL_MOON || this == BRASIL_MODERN
+                this == CELESTIAL_MOON || this == BRASIL_MODERN ||
+                this == WEATHER_HORIZON || this == CHRONO_ANALOG
     }
 }

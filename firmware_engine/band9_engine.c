@@ -92,6 +92,7 @@ extern const uint8_t *USER_GetState(void);
 extern uint32_t       USER_24To12Hour(uint32_t h24);
 extern uint32_t       USER_PreferencesCarpalDetachmentLockState(uint32_t a, uint32_t b);
 extern const uint8_t *UX_VitalityGetCurAppData(void);
+extern uint32_t       ADL_WeatherClimateData(void);
 
 /* LVGL imports */
 extern void          *lv_obj_create(void *parent);
@@ -108,6 +109,8 @@ extern void          *lv_img_create(void *parent);
 extern void           lv_img_set_src(void *img, const void *src);
 extern void           lv_img_set_src_cache_flag(void *img, uint32_t flag);
 extern void           lv_img_set_antialias(void *img, uint32_t en);
+extern void           lv_img_set_pivot(void *img, int32_t x, int32_t y);
+extern void           lv_img_set_angle(void *img, int32_t angle);
 extern void           lv_style_init(void *style);
 extern void           lv_style_reset(void *style);
 extern void           lv_style_set_bg_color(void *style, uint32_t rgb565);
@@ -190,6 +193,16 @@ extern const uint8_t wf_gif_8_map[];
 extern const uint8_t wf_gif_9_map[];
 extern const uint8_t wf_gif_10_map[];
 extern const uint8_t wf_gif_11_map[];
+extern const uint8_t wf_wx_0_map[];
+extern const uint8_t wf_wx_1_map[];
+extern const uint8_t wf_wx_2_map[];
+extern const uint8_t wf_wx_3_map[];
+extern const uint8_t wf_wx_4_map[];
+extern const uint8_t wf_wx_5_map[];
+extern const uint8_t wf_wx_6_map[];
+extern const uint8_t wf_hand_h_map[];
+extern const uint8_t wf_hand_m_map[];
+extern const uint8_t wf_hand_s_map[];
 
 #define LV_IMG_HDR(w, h) (25U | ((uint32_t)(w) << 10) | ((uint32_t)(h) << 21))
 #define WF_MAX_GIF_FRAMES 12U
@@ -205,7 +218,11 @@ enum {
     IMG_LBL_KCAL  = 44,
     IMG_WDAY_0    = 45,  /* 45..51 (DOM..SAB) */
     IMG_GIF_1     = 52,  /* 52..62 (optional GIF frames 1..11; frame 0 is IMG_BG) */
-    IMG_COUNT     = 63
+    IMG_WX_0      = 63,  /* 63..69 (Sun, Moon, PartlyCloudy, Cloudy, Rain, Storm, Snow) */
+    IMG_HAND_H    = 70,  /* Analog hour hand (optional) */
+    IMG_HAND_M    = 71,  /* Analog minute hand (optional) */
+    IMG_HAND_S    = 72,  /* Analog second hand (optional) */
+    IMG_COUNT     = 73
 };
 
 typedef struct {
@@ -282,6 +299,16 @@ const wf_img_table_t g_imgs = {
         { LV_IMG_HDR(2,   2),   0U, wf_gif_9_map },
         { LV_IMG_HDR(2,   2),   0U, wf_gif_10_map },
         { LV_IMG_HDR(2,   2),   0U, wf_gif_11_map },
+        { LV_IMG_HDR(2,   2),   0U, wf_wx_0_map },
+        { LV_IMG_HDR(2,   2),   0U, wf_wx_1_map },
+        { LV_IMG_HDR(2,   2),   0U, wf_wx_2_map },
+        { LV_IMG_HDR(2,   2),   0U, wf_wx_3_map },
+        { LV_IMG_HDR(2,   2),   0U, wf_wx_4_map },
+        { LV_IMG_HDR(2,   2),   0U, wf_wx_5_map },
+        { LV_IMG_HDR(2,   2),   0U, wf_wx_6_map },
+        { LV_IMG_HDR(2,   2),   0U, wf_hand_h_map },
+        { LV_IMG_HDR(2,   2),   0U, wf_hand_m_map },
+        { LV_IMG_HDR(2,   2),   0U, wf_hand_s_map },
     }
 };
 
@@ -293,7 +320,7 @@ static inline const wf_img_table_t *get_imgs(void) {
 }
 
 /* ============================================================================
- * Patchable Watchface Configuration Block v2 (164 bytes, 4-byte aligned)
+ * Patchable Watchface Configuration Block v4 (184 bytes = 0xB8, 4-byte aligned)
  * ============================================================================ */
 
 #define WF_FLAG_COLON             (1U << 0)
@@ -304,6 +331,11 @@ static inline const wf_img_table_t *get_imgs(void) {
 #define WF_FLAG_HIDE_DATE         (1U << 5)
 #define WF_FLAG_HIDE_BATT_NUM     (1U << 6)
 #define WF_FLAG_HIDE_BATT_ICON    (1U << 7)
+
+#define WF_FLAG2_SHOW_WEATHER     (1U << 0)
+#define WF_FLAG2_ANALOG_HANDS     (1U << 1)
+#define WF_FLAG2_ANALOG_SEC       (1U << 2)
+#define WF_FLAG2_HIDE_TIME        (1U << 3)
 
 #define WF_WDAY_OFF               0U
 #define WF_WDAY_CASIO_RULER       1U
@@ -320,7 +352,7 @@ static inline const wf_img_table_t *get_imgs(void) {
 
 typedef struct {
     uint32_t magic;          /* +0x00: 0x39424657 ("WFB9") */
-    uint32_t version;        /* +0x04: 3 */
+    uint32_t version;        /* +0x04: 4 */
     char     ams_name[16];   /* +0x08: "dial_15\0" */
     char     title[32];      /* +0x18: Carousel title (ASCII, NUL-terminated) */
     uint16_t ink_rgb565;     /* +0x38: Primary live bar / colon / weekday color */
@@ -372,14 +404,25 @@ typedef struct {
     uint8_t  anim_mode;      /* +0x8e: 0=off, 1=blink_bot, 2=5rect_alternating */
     uint8_t  gif_frames;     /* +0x8f: 0..1=static bg, 2..12=animated GIF frame count */
     uint32_t anim_rects[5];  /* +0x90..0xa3: 5 x packed {x, y, w, h | (anim<<7)} */
+    uint16_t weather_y;      /* +0xa4: Live weather icon Y (0..319) */
+    uint16_t analog_cy;      /* +0xa6: Analog dial center Y (0..319) */
+    uint8_t  weather_x;      /* +0xa8: Live weather icon X (0..171) */
+    uint8_t  analog_cx;      /* +0xa9: Analog dial center X (0..171) */
+    uint8_t  flags2;         /* +0xaa: WF_FLAG2_* bitmask */
+    uint8_t  reserved_v4;    /* +0xab: 0 */
+    uint8_t  hand_px[3];     /* +0xac..0xae: pivot X inside [H, M, S] sprites */
+    uint8_t  reserved_v4b;   /* +0xaf: 0 */
+    uint8_t  hand_py[3];     /* +0xb0..0xb2: pivot Y inside [H, M, S] sprites */
+    uint8_t  reserved_v4c;   /* +0xb3: 0 */
+    uint32_t reserved_v4d;   /* +0xb4..0xb7: 0 */
 } wf_engine_cfg_t;
 
-_Static_assert(sizeof(wf_engine_cfg_t) == 0xA4U, "wf_engine_cfg_t size mismatch");
+_Static_assert(sizeof(wf_engine_cfg_t) == 0xB8U, "wf_engine_cfg_t size mismatch");
 
 __attribute__((aligned(4), used, visibility("hidden")))
 const wf_engine_cfg_t g_cfg = {
     .magic        = 0x39424657U,
-    .version      = 3U,
+    .version      = 4U,
     .ams_name     = "dial_15",
     .title        = "Band9 Studio",
     .ink_rgb565   = 0x18E2U,
@@ -436,7 +479,18 @@ const wf_engine_cfg_t g_cfg = {
         PACK_RECT(44,  144, 16,  4, 0),
         PACK_RECT(112, 144, 16,  4, 0),
         PACK_RECT(76,  166, 20,  4, 0),
-    }
+    },
+    .weather_y    = 0U,
+    .analog_cy    = 140U,
+    .weather_x    = 0U,
+    .analog_cx    = 86U,
+    .flags2       = 0U,
+    .reserved_v4  = 0U,
+    .hand_px      = { 6U, 5U, 3U },
+    .reserved_v4b = 0U,
+    .hand_py      = { 44U, 62U, 68U },
+    .reserved_v4c = 0U,
+    .reserved_v4d = 0U
 };
 
 /* Prevent compile-time constant folding of patchable g_cfg fields */
@@ -470,6 +524,10 @@ typedef struct {
     void *colon[2];
     void *ind_24h;
     void *anim[5];
+    void *wx_img;          /* Live weather condition icon (Sun/Moon/Partly/Cloud/Rain/Storm/Snow) */
+    void *hand_h;          /* Rotating analog hour hand */
+    void *hand_m;          /* Rotating analog minute hand */
+    void *hand_s;          /* Rotating analog second hand */
     void *timer;
 
     /* Dirty-tracking cache: only touch LVGL when a displayed value actually changes */
@@ -491,6 +549,10 @@ typedef struct {
     int32_t  last_steps_cnt;
     int32_t  last_kcal;
     int32_t  last_kcal_cnt;
+    int32_t  last_wx_idx;
+    int32_t  last_h_ang;
+    int32_t  last_m_ang;
+    int32_t  last_s_ang;
     uint32_t last_anim_mask;
     void    *gif_img;
     uint32_t gif_idx;
@@ -524,7 +586,8 @@ static uint32_t needs_fast_timer(const wf_engine_cfg_t *cfg) {
     return (cfg->anim_mode != 0U ||
             cfg->bar_mode == WF_BAR_SEC60 ||
             cfg->wday_mode == WF_WDAY_CASIO_RULER ||
-            (cfg->flags & WF_FLAG_COLON) != 0U) ? 1U : 0U;
+            (cfg->flags & WF_FLAG_COLON) != 0U ||
+            (cfg->flags2 & WF_FLAG2_ANALOG_SEC) != 0U) ? 1U : 0U;
 }
 
 static void init_styles(void) {
@@ -587,6 +650,19 @@ static void *create_img(void *parent, uint32_t dsc_idx, int32_t x, int32_t y) {
     return o;
 }
 
+static void *create_hand_img(void *parent, uint32_t dsc_idx,
+                             int32_t cx, int32_t cy, int32_t px, int32_t py) {
+    const lv_img_dsc_t *dsc = &get_imgs()->dsc[dsc_idx];
+    void *o = F(lv_img_create)(parent);
+    if (!o) return NULL;
+    F(lv_img_set_src_cache_flag)(o, 1U);
+    F(lv_img_set_src)(o, dsc);
+    F(lv_obj_set_pos)(o, cx - px, cy - py);
+    F(lv_img_set_pivot)(o, px, py);
+    F(lv_img_set_antialias)(o, 1U);
+    return o;
+}
+
 static void *create_rect(void *parent, wf_lv_style_t *st, int32_t x, int32_t y, int32_t w, int32_t h) {
     void *o = F(lv_obj_create)(parent);
     if (!o) return NULL;
@@ -615,8 +691,80 @@ static void init_dirty_cache(wf_ctx_t *ctx) {
     ctx->last_steps_cnt = -1;
     ctx->last_kcal      = -1;
     ctx->last_kcal_cnt  = -1;
+    ctx->last_wx_idx    = -1;
+    ctx->last_h_ang     = -1;
+    ctx->last_m_ang     = -1;
+    ctx->last_s_ang     = -1;
     ctx->last_anim_mask = 0xFFFFFFFFU;
     ctx->gif_idx        = 0U;
+}
+
+/*
+ * Maps Band 9 Active firmware ADL_WeatherClimateData() (0..20) + day/night hour
+ * to 7 simple, crisp icon slots:
+ *   0=Sun, 1=Moon, 2=PartlyCloudy, 3=Cloudy, 4=Rain, 5=Storm, 6=Snow.
+ */
+static uint32_t map_weather_icon(uint32_t code, uint32_t hour) {
+    uint32_t is_night = (hour < 5U || hour >= 20U) ? 1U : 0U;
+    switch (code) {
+        case 0U:  return is_night ? 1U : 0U; /* Clear day / clear night */
+        case 16U: return 1U;                 /* Clear night (explicit) */
+        case 1U:
+        case 17U: return 2U;                 /* Partly cloudy */
+        case 3U:
+        case 5U:
+        case 6U:
+        case 7U:
+        case 8U:
+        case 19U: return 4U;                 /* Rain / showers / freezing rain */
+        case 4U:  return 5U;                 /* Thunderstorm */
+        case 9U:
+        case 10U:
+        case 11U:
+        case 15U: return 6U;                 /* Snow / sleet */
+        default:  return 3U;                 /* Cloudy / overcast / fog / wind / unknown */
+    }
+}
+
+static void update_weather(uint32_t hour) {
+    wf_ctx_t *ctx = g_ctx;
+    if (!ctx || !ctx->wx_img) return;
+    const wf_engine_cfg_t *cfg = get_cfg();
+    if ((cfg->flags2 & WF_FLAG2_SHOW_WEATHER) == 0U) return;
+    uint32_t code = F(ADL_WeatherClimateData)();
+    uint32_t idx  = map_weather_icon(code, hour);
+    if ((int32_t)idx == ctx->last_wx_idx) return;
+    ctx->last_wx_idx = (int32_t)idx;
+    F(lv_img_set_src)(ctx->wx_img, &get_imgs()->dsc[IMG_WX_0 + idx]);
+}
+
+static void update_analog_hands(uint32_t hour, uint32_t min, uint32_t sec) {
+    wf_ctx_t *ctx = g_ctx;
+    if (!ctx) return;
+    const wf_engine_cfg_t *cfg = get_cfg();
+    if ((cfg->flags2 & WF_FLAG2_ANALOG_HANDS) == 0U) return;
+
+    uint32_t h12 = hour % 12U;
+    int32_t h_ang = (int32_t)(h12 * 300U + min * 5U);
+    if (ctx->hand_h && h_ang != ctx->last_h_ang) {
+        ctx->last_h_ang = h_ang;
+        F(lv_img_set_angle)(ctx->hand_h, h_ang);
+    }
+
+    uint32_t show_sec = (cfg->flags2 & WF_FLAG2_ANALOG_SEC) ? 1U : 0U;
+    int32_t m_ang = (int32_t)(min * 60U + (show_sec ? sec : 0U));
+    if (ctx->hand_m && m_ang != ctx->last_m_ang) {
+        ctx->last_m_ang = m_ang;
+        F(lv_img_set_angle)(ctx->hand_m, m_ang);
+    }
+
+    if (show_sec && ctx->hand_s) {
+        int32_t s_ang = (int32_t)(sec * 60U);
+        if (s_ang != ctx->last_s_ang) {
+            ctx->last_s_ang = s_ang;
+            F(lv_img_set_angle)(ctx->hand_s, s_ang);
+        }
+    }
 }
 
 static void update_bar_segments(int32_t lit, uint32_t use_warn) {
@@ -904,9 +1052,21 @@ static void update_time_tick(void) {
             }
             ctx->last_wday = (int32_t)wday;
         }
+
+        if (cfg->flags2 & WF_FLAG2_SHOW_WEATHER) {
+            update_weather(hour);
+        }
+        if ((cfg->flags2 & WF_FLAG2_ANALOG_HANDS) && ((cfg->flags2 & WF_FLAG2_ANALOG_SEC) == 0U)) {
+            update_analog_hands(hour, min, 0U);
+        }
     }
 
     if (!fast) return;
+
+    /* Rotating analog hands with live second sweep (dirty-tracked per hand) */
+    if (cfg->flags2 & WF_FLAG2_ANALOG_HANDS) {
+        update_analog_hands(hour, min, sec);
+    }
 
     /* 60-second chronograph bar (only in WF_BAR_SEC60 mode) */
     if (cfg->bar_mode == WF_BAR_SEC60 && cfg->bar_count > 0U) {
@@ -1051,10 +1211,12 @@ static void *app_on_create(ams_app_t *app) {
         }
     }
 
-    /* 4 main time digits (auto-sized from g_imgs.dsc[IMG_TIME_0].header!) */
-    for (int i = 0; i < 4; i++) {
-        ctx->time_img[i] = create_img(root, IMG_TIME_0,
-            (int32_t)cfg->time_x[i], (int32_t)cfg->time_y[i]);
+    /* 4 main time digits (omitted in pure analog faces when WF_FLAG2_HIDE_TIME is set) */
+    if ((cfg->flags2 & WF_FLAG2_HIDE_TIME) == 0U) {
+        for (int i = 0; i < 4; i++) {
+            ctx->time_img[i] = create_img(root, IMG_TIME_0,
+                (int32_t)cfg->time_x[i], (int32_t)cfg->time_y[i]);
+        }
     }
 
     /* Date digits (horizontal or stacked vertical) */
@@ -1147,6 +1309,11 @@ static void *app_on_create(ams_app_t *app) {
         ctx->colon[1] = create_rect(root, &g_style_ink, cx, (int32_t)cfg->colon_y1, cw, ch);
     }
 
+    /* Optional live weather condition icon (drawn below analog hands!) */
+    if (cfg->flags2 & WF_FLAG2_SHOW_WEATHER) {
+        ctx->wx_img = create_img(root, IMG_WX_0, (int32_t)cfg->weather_x, (int32_t)cfg->weather_y);
+    }
+
     /* Optional 5-rect animation widgets */
     if (cfg->anim_mode != 0U) {
         for (int i = 0; i < 5; i++) {
@@ -1160,7 +1327,18 @@ static void *app_on_create(ams_app_t *app) {
         }
     }
 
-    /* Initial synchronous paint of RTC, Battery & Vitality */
+    /* Optional real rotating analog hands (top-most z-order: hour -> minute -> second) */
+    if (cfg->flags2 & WF_FLAG2_ANALOG_HANDS) {
+        int32_t cx = (int32_t)cfg->analog_cx;
+        int32_t cy = (int32_t)cfg->analog_cy;
+        ctx->hand_h = create_hand_img(root, IMG_HAND_H, cx, cy, (int32_t)cfg->hand_px[0], (int32_t)cfg->hand_py[0]);
+        ctx->hand_m = create_hand_img(root, IMG_HAND_M, cx, cy, (int32_t)cfg->hand_px[1], (int32_t)cfg->hand_py[1]);
+        if (cfg->flags2 & WF_FLAG2_ANALOG_SEC) {
+            ctx->hand_s = create_hand_img(root, IMG_HAND_S, cx, cy, (int32_t)cfg->hand_px[2], (int32_t)cfg->hand_py[2]);
+        }
+    }
+
+    /* Initial synchronous paint of RTC, Weather, Analog Hands, Battery & Vitality */
     update_time_tick();
     const uint8_t *us = F(USER_GetState)();
     if (us) update_battery((uint32_t)us[0x3eU]);
@@ -1177,13 +1355,17 @@ static void app_on_start(ams_app_t *app) {
 
     /* Instant 0ms refresh on wrist-raise wake (dirty-tracked: 0 LVGL calls if unchanged) */
     update_time_tick();
+    const wf_engine_cfg_t *cfg = get_cfg();
+    if (cfg->flags2 & WF_FLAG2_SHOW_WEATHER) {
+        uint32_t hour = ((uint32_t)g_rtc.hour <= 23U) ? (uint32_t)g_rtc.hour : 12U;
+        update_weather(hour);
+    }
     const uint8_t *us = F(USER_GetState)();
     if (us) update_battery((uint32_t)us[0x3eU]);
     const uint8_t *vit = F(UX_VitalityGetCurAppData)();
     if (vit) update_vitality(vit);
 
     if (!ctx->timer) {
-        const wf_engine_cfg_t *cfg = get_cfg();
         uint32_t period;
         if (cfg->gif_frames > 1U) {
             period = (cfg->gif_period_ms >= 60U && cfg->gif_period_ms <= 2000U)
@@ -1227,8 +1409,16 @@ static int app_on_event(ams_event_t *evt) {
             update_battery((uint32_t)(((const uint8_t *)evt->data)[4]));
         }
     } else if (evt->id == 0x1036U || evt->id == 0x1038U) {
-        if (evt->data) {
+        if (evt->data && evt->len >= 0x14AU) {
             update_vitality((const uint8_t *)evt->data);
+        } else {
+            const uint8_t *vit = F(UX_VitalityGetCurAppData)();
+            if (vit) update_vitality(vit);
+        }
+        const wf_engine_cfg_t *cfg = get_cfg();
+        if (cfg->flags2 & WF_FLAG2_SHOW_WEATHER) {
+            uint32_t hour = ((uint32_t)g_rtc.hour <= 23U) ? (uint32_t)g_rtc.hour : 12U;
+            update_weather(hour);
         }
     }
     return 0;

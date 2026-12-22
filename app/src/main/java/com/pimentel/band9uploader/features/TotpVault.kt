@@ -38,7 +38,8 @@ object TotpVault {
     const val PIN_MAX_LEN = 8
     const val DEFAULT_AUTO_LOCK_SEC = 60
     const val DEFAULT_KDF_ITERATIONS = 2048
-    const val VAULT_PAYLOAD_BYTES = MAX_ACCOUNTS * 68 // 544B = 17 * 32B
+    const val ACCOUNT_RECORD_BYTES = 88 // 64B secret + 4B meta + 20B ASCII label
+    const val VAULT_PAYLOAD_BYTES = MAX_ACCOUNTS * ACCOUNT_RECORD_BYTES // 704B = 22 * 32B
 
     val AUTO_LOCK_PRESETS: List<Pair<Int, String>> = listOf(
         0 to "Ao apagar tela",

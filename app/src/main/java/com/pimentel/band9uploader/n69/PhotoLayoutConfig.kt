@@ -23,6 +23,9 @@ data class PhotoLayoutConfig(
     val battY: Int = 290,
     val showSteps: Boolean = false,
     val showKcal: Boolean = false,
+    val showWeather: Boolean = false,
+    val weatherX: Int = 134,
+    val weatherY: Int = 14,
     val stepsX: Int = 56,
     val stepsY: Int = 148,
     val barMode: PhotoBarMode = PhotoBarMode.OFF,
@@ -319,6 +322,9 @@ data class PhotoLayoutConfig(
             warnH = if (showBattery) 3 else 0,
             showBarCaption = false,
             hasStepsArea = true,
+            weatherX = weatherX.coerceIn(6, 138),
+            weatherY = weatherY.coerceIn(6, 286),
+            weatherSize = 28,
         )
     }
 
