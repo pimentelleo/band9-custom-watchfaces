@@ -13,3 +13,6 @@ local.properties
 *.keystore
 *.p12
 keystore.properties
+
+# Local knowledge graph cache
+graphify-out/

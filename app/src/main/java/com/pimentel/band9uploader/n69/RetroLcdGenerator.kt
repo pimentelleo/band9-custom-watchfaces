@@ -258,7 +258,13 @@ object RetroLcdGenerator {
             cfg.theme != ThemeStyle.ULTRA_ECO_1HZ &&
             cfg.theme != ThemeStyle.SYNTH_OP1 &&
             cfg.theme != ThemeStyle.BOARDING_PASS &&
-            cfg.theme != ThemeStyle.BRASIL_MODERN
+            cfg.theme != ThemeStyle.BRASIL_MODERN &&
+            cfg.theme != ThemeStyle.MARATONA_PRO &&
+            cfg.theme != ThemeStyle.BOTANICA_ZEN &&
+            cfg.theme != ThemeStyle.BRAUN_INDUSTRIAL &&
+            cfg.theme != ThemeStyle.BLUEPRINT_CAD &&
+            cfg.theme != ThemeStyle.GAMEBOY_DMG &&
+            cfg.theme != ThemeStyle.VINTAGE_GAZETTE
         val activeEffect = cfg.digitEffectOverride ?: if (isPhoto) pl.textEffect else null
         val useDrop = when (activeEffect) {
             PhotoLayoutConfig.TextEffect.SHADOW -> true
@@ -739,7 +745,8 @@ object RetroLcdGenerator {
                 RetroLcdThemes.drawBackground(bmp, canvas, theme, p, cfg, hideSteps) ||
                 StageArtThemes.drawBackground(bmp, canvas, theme, p, cfg) ||
                 InstrumentTacticalThemes.drawBackground(bmp, canvas, theme, p, cfg, hideSteps) ||
-                SignatureThemes.drawBackground(bmp, canvas, theme, p, cfg, barMode, hideSteps)
+                SignatureThemes.drawBackground(bmp, canvas, theme, p, cfg, barMode, hideSteps) ||
+                CuratedAtelierThemes.drawBackground(bmp, canvas, theme, p, cfg, barMode, hideSteps)
             if (!handledBespoke) {
                 when (layoutMode) {
                     WatchfaceThemes.LayoutMode.CLASSIC_SPLIT -> when (theme) {

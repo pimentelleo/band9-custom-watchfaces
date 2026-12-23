@@ -1,6 +1,6 @@
 # Band 9 Companion (`band9-custom-watchfaces`)
 
-A lightweight, open-source Android companion & on-device **Watchface Studio** for the **Xiaomi Smart Band 9 Active** (`M2435B1` / N69), built for **minimal phone battery drain** with a strictly event-driven BLE V2 engine and a 100% clean-room open-source **ARMv8-M Watchface Engine v3** (`firmware_engine/`).
+A lightweight, open-source Android companion & on-device **Watchface Studio** for the **Xiaomi Smart Band 9 Active** (`M2435B1` / N69), built for **minimal phone battery drain** with a strictly event-driven BLE V2 engine and a 100% clean-room open-source **ARMv8-M Watchface Engine v4** (`firmware_engine/`).
 
 > **Unofficial community project, not affiliated with Xiaomi.** Use at your own risk.
 
@@ -41,7 +41,7 @@ A lightweight, open-source Android companion & on-device **Watchface Studio** fo
   <tr>
     <td align="center" width="33%">
       <img src="docs/screenshots/04_studio_gallery.png" alt="Watchface Studio Gallery" width="260" /><br />
-      <b>Watchface Studio (39 Themes)</b>
+      <b>Watchface Studio (55 Themes)</b>
     </td>
     <td align="center" width="33%">
       <img src="docs/screenshots/05_studio_style_fonts.png" alt="18 Native Fonts &amp; TTF/OTF Importer" width="260" /><br />
@@ -56,12 +56,12 @@ A lightweight, open-source Android companion & on-device **Watchface Studio** fo
 
 ---
 
-## All 39 Preset Watchface Themes (158 Palettes)
+## All 55 Preset Watchface Themes (222 Palettes)
 
-Every watchface below is compiled on-device with our open-source **ARMv8-M Engine v3** (zero proprietary base files required) and supports swapping palettes, mixing any of the **18 digit fonts** (or imported `.ttf`/`.otf`), custom digit colors/outlines, and saving custom presets in the local gallery:
+Every watchface below is compiled on-device with our open-source **ARMv8-M Engine v4** (zero proprietary base files required) and supports swapping palettes, mixing any of the **18 digit fonts** (or imported `.ttf`/`.otf`), custom digit colors/outlines, and saving custom presets in the local gallery:
 
 <p align="center">
-  <img src="docs/screenshots/preset_themes_all_39.png" alt="All 39 Band 9 Active Preset Watchface Themes" width="100%" />
+  <img src="docs/screenshots/preset_themes_all_55.png" alt="All 55 Band 9 Active Preset Watchface Themes" width="100%" />
 </p>
 
 ---
@@ -76,11 +76,11 @@ Every watchface below is compiled on-device with our open-source **ARMv8-M Engin
 ---
 
 ## Features
-- **On-Device Watchface Studio (39 Preset Themes · 158 Palettes · Clean-Room ARMv8-M Engine v3):**
+- **On-Device Watchface Studio (55 Preset Themes · 222 Palettes · Clean-Room ARMv8-M Engine v4):**
   - Build custom Band 9 Active (`.bin`) watchfaces 100% offline with zero proprietary Xiaomi base `.bin` files — featuring dirty-tracked `1 Hz Eco` themes (0 LVGL calls on unchanged minutes), 60s chronographs, and low-power native ARM animations.
   - **Animated GIF & Photo Watchfaces:** pure-Kotlin GIF87a/89a decoder with full alpha transparency preservation, up to **12 animated frames** (with automatic `~535 KB` Band 9 Active safety cap, cropped **Palco 12q** / **Inteiro** viewports, and `60..500 ms` speed slider), free **Zoom (`0.5×–2.5×`) & X/Y Pan**, seamless **Backdrop color picker** (*Auto exact border*, Black, White, Palette, or free RGB/Hex), 4 clock sizes, free widget X/Y sliders, optional progress bar (**60s Seconds**, **Steps Goal**, or **Battery**), custom short caption, and `DD/MM` vs `MM/DD`.
   - **Built-in Online Sticker/GIF Search (BYOK) & Android Share:** search transparent Stickers & GIFs directly inside Studio using your own free **GIPHY** or **KLIPY** API key (stored locally only), paste a direct `.gif` URL without any key, or tap **Share → Band 9 Studio** from any browser/app.
-  - **18 Native Digit Fonts + Custom `.TTF`/`.OTF` Importer:** mix any font across all 39 themes, photos, and GIFs, with free RGB/Hex digit colors and crisp pixel **Outline** mode.
+  - **18 Native Digit Fonts + Custom `.TTF`/`.OTF` Importer:** mix any font across all 55 themes, photos, and GIFs, with free RGB/Hex digit colors and crisp pixel **Outline** mode.
   - **Unlimited Local Gallery (`★ Salvos`):** save complete themes, photos, animated GIFs, imported `.ttf`/`.otf` fonts, and layout settings on your phone to swap onto the band's limited flash storage in one tap.
   - **On-watch carousel support:** syncs unique 2-digit face IDs (`80..99`) across N69 header, filename, and internal `app.so` AMS identity (`dial_XX`).
 - **Filtered App Notifications with Real App Icons & Xiaomi Emojis:** searchable app checklist, keyword blocklist, active time window, screen-off-only filter, on-demand real Android app icon upload (`MASS type 50`), automatic mapping of 88 native Xiaomi ROM emojis, and bi-directional dismiss.

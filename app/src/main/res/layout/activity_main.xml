@@ -1641,7 +1641,7 @@
                                 <TextView
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:text="44 temas autorais · 178 paletas · Clima &amp; Analóg. v4"
+                                    android:text="55 temas autorais · 222 paletas · Clima &amp; Analóg. v4"
                                     android:textColor="@color/text_primary"
                                     android:textSize="15sp"
                                     android:textStyle="bold" />

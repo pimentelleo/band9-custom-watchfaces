@@ -2546,6 +2546,574 @@ object WatchfaceThemes {
                     liveBarInk = 0xFFD97706.toInt(),
                 ),
             ),
+        ),
+
+        MARATONA_PRO(
+            displayName = "Corrida Pro",
+            defaultTitle = "PACE · PRO",
+            defaultSubtitle = "MARATONA",
+            digitStyle = DigitStyle.BOLD_SPORT,
+            layoutMode = LayoutMode.TACHOMETER_TOP,
+            animMode = 0,
+            supportsGhosts = false,
+            palettes = listOf(
+                ColorPalette(
+                    id = "run_volt", displayName = "Volt Noturno",
+                    bgOuter = 0xFF090C0A.toInt(), panelBase = 0xFF101512.toInt(), panelAlt = 0xFF19221C.toInt(),
+                    panelBorder = 0xFF2F4236.toInt(), ghost = 0xFF213026.toInt(), rule = 0xFF7C9A86.toInt(),
+                    dropShadow = 0xFF070A08.toInt(), ink = 0xFFF8FAFC.toInt(), inkCore = 0xFFFFFFFF.toInt(),
+                    accentPrimary = 0xFFA3E635.toInt(), accentSecondary = 0xFF22D3EE.toInt(),
+                    bannerBg = 0xFF19221C.toInt(), bannerText = 0xFFA3E635.toInt(),
+                    liveBarInk = 0xFFA3E635.toInt(),
+                ),
+                ColorPalette(
+                    id = "run_garmin", displayName = "Pista Ciano",
+                    bgOuter = 0xFF070B12.toInt(), panelBase = 0xFF0D1420.toInt(), panelAlt = 0xFF162133.toInt(),
+                    panelBorder = 0xFF2A3E5C.toInt(), ghost = 0xFF1D2C42.toInt(), rule = 0xFF6B85A8.toInt(),
+                    dropShadow = 0xFF05080D.toInt(), ink = 0xFFEFF6FF.toInt(), inkCore = 0xFFFFFFFF.toInt(),
+                    accentPrimary = 0xFF38BDF8.toInt(), accentSecondary = 0xFFFB923C.toInt(),
+                    bannerBg = 0xFF162133.toInt(), bannerText = 0xFF38BDF8.toInt(),
+                    liveBarInk = 0xFF38BDF8.toInt(),
+                ),
+                ColorPalette(
+                    id = "run_daylight", displayName = "Sol Alto Contraste",
+                    bgOuter = 0xFFE2E8F0.toInt(), panelBase = 0xFFF8FAFC.toInt(), panelAlt = 0xFFEDF2F7.toInt(),
+                    panelBorder = 0xFF0F172A.toInt(), ghost = 0xFFCBD5E1.toInt(), rule = 0xFF475569.toInt(),
+                    dropShadow = 0xFFCBD5E1.toInt(), ink = 0xFF0F172A.toInt(), inkCore = 0xFF0F172A.toInt(),
+                    accentPrimary = 0xFFEA580C.toInt(), accentSecondary = 0xFF0284C7.toInt(),
+                    bannerBg = 0xFF0F172A.toInt(), bannerText = 0xFFF8FAFC.toInt(),
+                    liveBarInk = 0xFFEA580C.toInt(),
+                ),
+                ColorPalette(
+                    id = "run_trail", displayName = "Trilha Coral",
+                    bgOuter = 0xFF140D0B.toInt(), panelBase = 0xFF1D1310.toInt(), panelAlt = 0xFF2B1C18.toInt(),
+                    panelBorder = 0xFF4A312A.toInt(), ghost = 0xFF33211C.toInt(), rule = 0xFFA1786C.toInt(),
+                    dropShadow = 0xFF0E0907.toInt(), ink = 0xFFFFF7ED.toInt(), inkCore = 0xFFFFFFFF.toInt(),
+                    accentPrimary = 0xFFFB7185.toInt(), accentSecondary = 0xFFFBBF24.toInt(),
+                    bannerBg = 0xFF2B1C18.toInt(), bannerText = 0xFFFB7185.toInt(),
+                    liveBarInk = 0xFFFB7185.toInt(),
+                ),
+            ),
+        ),
+
+        AURORA_BOREAL(
+            displayName = "Aurora Boreal",
+            defaultTitle = "AURORA · 69",
+            defaultSubtitle = "BOREALIS",
+            digitStyle = DigitStyle.BAUHAUS_SANS,
+            layoutMode = LayoutMode.CHARACTER_STAGE,
+            animMode = 2,
+            supportsGhosts = false,
+            animLabel = "Estrelas cintilando",
+            customAnimRects = listOf(
+                Dial15LiveHook.AnimRect(26, 22, 4, 4, true),
+                Dial15LiveHook.AnimRect(64, 34, 3, 3, false),
+                Dial15LiveHook.AnimRect(108, 20, 4, 4, true),
+                Dial15LiveHook.AnimRect(142, 40, 3, 3, false),
+                Dial15LiveHook.AnimRect(84, 54, 4, 4, true),
+            ),
+            palettes = listOf(
+                ColorPalette(
+                    id = "aur_emerald", displayName = "Esmeralda Ártica",
+                    bgOuter = 0xFF050D12.toInt(), panelBase = 0xFF0A1B24.toInt(), panelAlt = 0xFF122C3A.toInt(),
+                    panelBorder = 0xFF2DD4BF.toInt(), ghost = 0xFF193C4D.toInt(), rule = 0xFF64B5AC.toInt(),
+                    dropShadow = 0xFF04090D.toInt(), ink = 0xFFECFDF5.toInt(), inkCore = 0xFFFFFFFF.toInt(),
+                    accentPrimary = 0xFF34D399.toInt(), accentSecondary = 0xFF22D3EE.toInt(),
+                    bannerBg = 0xFF0A1B24.toInt(), bannerText = 0xFF34D399.toInt(),
+                    liveBarInk = 0xFF34D399.toInt(),
+                ),
+                ColorPalette(
+                    id = "aur_violet", displayName = "Violeta Polar",
+                    bgOuter = 0xFF090614.toInt(), panelBase = 0xFF130E26.toInt(), panelAlt = 0xFF20183D.toInt(),
+                    panelBorder = 0xFFA78BFA.toInt(), ghost = 0xFF2B2052.toInt(), rule = 0xFF9684C9.toInt(),
+                    dropShadow = 0xFF06040D.toInt(), ink = 0xFFF5F3FF.toInt(), inkCore = 0xFFFFFFFF.toInt(),
+                    accentPrimary = 0xFFC084FC.toInt(), accentSecondary = 0xFF38BDF8.toInt(),
+                    bannerBg = 0xFF130E26.toInt(), bannerText = 0xFFC084FC.toInt(),
+                    liveBarInk = 0xFFC084FC.toInt(),
+                ),
+                ColorPalette(
+                    id = "aur_solar", displayName = "Tempestade Solar",
+                    bgOuter = 0xFF080D14.toInt(), panelBase = 0xFF101926.toInt(), panelAlt = 0xFF1B283C.toInt(),
+                    panelBorder = 0xFFFB7185.toInt(), ghost = 0xFF243652.toInt(), rule = 0xFF9BA3B8.toInt(),
+                    dropShadow = 0xFF05090E.toInt(), ink = 0xFFFFF1F2.toInt(), inkCore = 0xFFFFFFFF.toInt(),
+                    accentPrimary = 0xFF4ADE80.toInt(), accentSecondary = 0xFFFB7185.toInt(),
+                    bannerBg = 0xFF101926.toInt(), bannerText = 0xFF4ADE80.toInt(),
+                    liveBarInk = 0xFF4ADE80.toInt(),
+                ),
+                ColorPalette(
+                    id = "aur_arctic", displayName = "Gelo Azul",
+                    bgOuter = 0xFF050B14.toInt(), panelBase = 0xFF0B1829.toInt(), panelAlt = 0xFF152A44.toInt(),
+                    panelBorder = 0xFF60A5FA.toInt(), ghost = 0xFF1E3A5C.toInt(), rule = 0xFF7FAAD8.toInt(),
+                    dropShadow = 0xFF04080E.toInt(), ink = 0xFFEFF6FF.toInt(), inkCore = 0xFFFFFFFF.toInt(),
+                    accentPrimary = 0xFF7DD3FC.toInt(), accentSecondary = 0xFFA5B4FC.toInt(),
+                    bannerBg = 0xFF0B1829.toInt(), bannerText = 0xFF7DD3FC.toInt(),
+                    liveBarInk = 0xFF7DD3FC.toInt(),
+                ),
+            ),
+        ),
+
+        BOTANICA_ZEN(
+            displayName = "Botânica Zen",
+            defaultTitle = "BOTANICA",
+            defaultSubtitle = "FLORA · 1HZ",
+            digitStyle = DigitStyle.BAUHAUS_SANS,
+            layoutMode = LayoutMode.CHARACTER_STAGE,
+            animMode = 0,
+            supportsGhosts = false,
+            palettes = listOf(
+                ColorPalette(
+                    id = "bot_monstera", displayName = "Monstera & Linho",
+                    bgOuter = 0xFFE7E2D5.toInt(), panelBase = 0xFFF5F1E6.toInt(), panelAlt = 0xFFEBE4D4.toInt(),
+                    panelBorder = 0xFF2D5A3D.toInt(), ghost = 0xFFD6CEBC.toInt(), rule = 0xFF5D6B5D.toInt(),
+                    dropShadow = 0xFFE0D9C8.toInt(), ink = 0xFF193022.toInt(), inkCore = 0xFF193022.toInt(),
+                    accentPrimary = 0xFF2D6A4F.toInt(), accentSecondary = 0xFFD4A373.toInt(),
+                    bannerBg = 0xFF193022.toInt(), bannerText = 0xFFF5F1E6.toInt(),
+                    liveBarInk = 0xFF2D6A4F.toInt(),
+                ),
+                ColorPalette(
+                    id = "bot_sakura", displayName = "Sakura Papel",
+                    bgOuter = 0xFFEDE2E4.toInt(), panelBase = 0xFFFCF6F7.toInt(), panelAlt = 0xFFF3E7EA.toInt(),
+                    panelBorder = 0xFFB85D78.toInt(), ghost = 0xFFE4CFD4.toInt(), rule = 0xFF7E5A63.toInt(),
+                    dropShadow = 0xFFE8D8DC.toInt(), ink = 0xFF331820.toInt(), inkCore = 0xFF331820.toInt(),
+                    accentPrimary = 0xFFBE185D.toInt(), accentSecondary = 0xFFF9A8D4.toInt(),
+                    bannerBg = 0xFF331820.toInt(), bannerText = 0xFFFCF6F7.toInt(),
+                    liveBarInk = 0xFFBE185D.toInt(),
+                ),
+                ColorPalette(
+                    id = "bot_matcha", displayName = "Floresta Noturna",
+                    bgOuter = 0xFF0A1410.toInt(), panelBase = 0xFF12241C.toInt(), panelAlt = 0xFF1B3329.toInt(),
+                    panelBorder = 0xFF6EE7B7.toInt(), ghost = 0xFF254538.toInt(), rule = 0xFF76A893.toInt(),
+                    dropShadow = 0xFF070F0B.toInt(), ink = 0xFFECFDF5.toInt(), inkCore = 0xFFFFFFFF.toInt(),
+                    accentPrimary = 0xFF6EE7B7.toInt(), accentSecondary = 0xFFD9F99D.toInt(),
+                    bannerBg = 0xFF12241C.toInt(), bannerText = 0xFF6EE7B7.toInt(),
+                    liveBarInk = 0xFF6EE7B7.toInt(),
+                ),
+                ColorPalette(
+                    id = "bot_terracota", displayName = "Oliva & Terracota",
+                    bgOuter = 0xFFE8DFD3.toInt(), panelBase = 0xFFF7F1E8.toInt(), panelAlt = 0xFFEDE2D3.toInt(),
+                    panelBorder = 0xFF9A3412.toInt(), ghost = 0xFFDCCBB6.toInt(), rule = 0xFF7A6151.toInt(),
+                    dropShadow = 0xFFE2D4C3.toInt(), ink = 0xFF2E1E16.toInt(), inkCore = 0xFF2E1E16.toInt(),
+                    accentPrimary = 0xFFC2410C.toInt(), accentSecondary = 0xFF84A98C.toInt(),
+                    bannerBg = 0xFF2E1E16.toInt(), bannerText = 0xFFF7F1E8.toInt(),
+                    liveBarInk = 0xFFC2410C.toInt(),
+                ),
+            ),
+        ),
+
+        LOFI_WINDOW(
+            displayName = "Janela Lo-Fi",
+            defaultTitle = "LO-FI · 00",
+            defaultSubtitle = "CHILL BEATS",
+            digitStyle = DigitStyle.POCKET_ROUND,
+            layoutMode = LayoutMode.CHARACTER_STAGE,
+            animMode = 2,
+            supportsGhosts = false,
+            animLabel = "Vapor do café",
+            customAnimRects = listOf(
+                Dial15LiveHook.AnimRect(114, 132, 4, 8, true),
+                Dial15LiveHook.AnimRect(122, 124, 4, 8, false),
+                Dial15LiveHook.AnimRect(118, 116, 4, 6, true),
+                Dial15LiveHook.AnimRect(44, 74, 4, 6, false),
+                Dial15LiveHook.AnimRect(68, 86, 4, 6, true),
+            ),
+            palettes = listOf(
+                ColorPalette(
+                    id = "lofi_dusk", displayName = "Crepúsculo Âmbar",
+                    bgOuter = 0xFF140E21.toInt(), panelBase = 0xFF1E1730.toInt(), panelAlt = 0xFF2C2245.toInt(),
+                    panelBorder = 0xFFF59E0B.toInt(), ghost = 0xFF392D59.toInt(), rule = 0xFFA594C2.toInt(),
+                    dropShadow = 0xFF0E0917.toInt(), ink = 0xFFFEF3C7.toInt(), inkCore = 0xFFFFFFFF.toInt(),
+                    accentPrimary = 0xFFFBBF24.toInt(), accentSecondary = 0xFFF472B6.toInt(),
+                    bannerBg = 0xFF120C1C.toInt(), bannerText = 0xFFFDE68A.toInt(),
+                    liveBarInk = 0xFFFBBF24.toInt(),
+                ),
+                ColorPalette(
+                    id = "lofi_rain", displayName = "Chuva Azul",
+                    bgOuter = 0xFF0B1320.toInt(), panelBase = 0xFF132036.toInt(), panelAlt = 0xFF1E314F.toInt(),
+                    panelBorder = 0xFF60A5FA.toInt(), ghost = 0xFF273F63.toInt(), rule = 0xFF8AA8CC.toInt(),
+                    dropShadow = 0xFF070D17.toInt(), ink = 0xFFF1F5F9.toInt(), inkCore = 0xFFFFFFFF.toInt(),
+                    accentPrimary = 0xFFFDE047.toInt(), accentSecondary = 0xFF38BDF8.toInt(),
+                    bannerBg = 0xFF0A111C.toInt(), bannerText = 0xFFE2E8F0.toInt(),
+                    liveBarInk = 0xFF38BDF8.toInt(),
+                ),
+                ColorPalette(
+                    id = "lofi_sunset", displayName = "Café Pêssego",
+                    bgOuter = 0xFF1F1118.toInt(), panelBase = 0xFF2B1821.toInt(), panelAlt = 0xFF3D2330.toInt(),
+                    panelBorder = 0xFFFB923C.toInt(), ghost = 0xFF4F2E3E.toInt(), rule = 0xFFBA8D9A.toInt(),
+                    dropShadow = 0xFF170C12.toInt(), ink = 0xFFFFF7ED.toInt(), inkCore = 0xFFFFFFFF.toInt(),
+                    accentPrimary = 0xFFFB923C.toInt(), accentSecondary = 0xFFF9A8D4.toInt(),
+                    bannerBg = 0xFF1B0F15.toInt(), bannerText = 0xFFFED7AA.toInt(),
+                    liveBarInk = 0xFFFB923C.toInt(),
+                ),
+                ColorPalette(
+                    id = "lofi_midnight", displayName = "Meia-Noite Verde",
+                    bgOuter = 0xFF0B1412.toInt(), panelBase = 0xFF12211D.toInt(), panelAlt = 0xFF1B322C.toInt(),
+                    panelBorder = 0xFF34D399.toInt(), ghost = 0xFF23423A.toInt(), rule = 0xFF77A89B.toInt(),
+                    dropShadow = 0xFF070E0C.toInt(), ink = 0xFFECFDF5.toInt(), inkCore = 0xFFFFFFFF.toInt(),
+                    accentPrimary = 0xFFFBBF24.toInt(), accentSecondary = 0xFF2DD4BF.toInt(),
+                    bannerBg = 0xFF0A1411.toInt(), bannerText = 0xFFA7F3D0.toInt(),
+                    liveBarInk = 0xFF34D399.toInt(),
+                ),
+            ),
+        ),
+
+        CAMERA_35MM(
+            displayName = "Visor 35mm",
+            defaultTitle = "M6 · 35MM",
+            defaultSubtitle = "ISO 400",
+            digitStyle = DigitStyle.COCKPIT_TECH,
+            layoutMode = LayoutMode.TACHOMETER_TOP,
+            animMode = 0,
+            supportsGhosts = false,
+            palettes = listOf(
+                ColorPalette(
+                    id = "cam_leica", displayName = "Leica M6",
+                    bgOuter = 0xFF0B0B0C.toInt(), panelBase = 0xFF151618.toInt(), panelAlt = 0xFF202226.toInt(),
+                    panelBorder = 0xFF52525B.toInt(), ghost = 0xFF2B2D33.toInt(), rule = 0xFFA1A1AA.toInt(),
+                    dropShadow = 0xFF08080A.toInt(), ink = 0xFFFAFAFA.toInt(), inkCore = 0xFFFFFFFF.toInt(),
+                    accentPrimary = 0xFFEF4444.toInt(), accentSecondary = 0xFFFBBF24.toInt(),
+                    bannerBg = 0xFF151618.toInt(), bannerText = 0xFFEF4444.toInt(),
+                    liveBarInk = 0xFFEF4444.toInt(),
+                ),
+                ColorPalette(
+                    id = "cam_nikon", displayName = "Nikon FM2",
+                    bgOuter = 0xFF0E1012.toInt(), panelBase = 0xFF181B1E.toInt(), panelAlt = 0xFF25292E.toInt(),
+                    panelBorder = 0xFF64748B.toInt(), ghost = 0xFF333940.toInt(), rule = 0xFF94A3B8.toInt(),
+                    dropShadow = 0xFF0A0B0D.toInt(), ink = 0xFFE2E8F0.toInt(), inkCore = 0xFFFFFFFF.toInt(),
+                    accentPrimary = 0xFF22C55E.toInt(), accentSecondary = 0xFFF59E0B.toInt(),
+                    bannerBg = 0xFF181B1E.toInt(), bannerText = 0xFF22C55E.toInt(),
+                    liveBarInk = 0xFF22C55E.toInt(),
+                ),
+                ColorPalette(
+                    id = "cam_kodak", displayName = "Kodak Gold",
+                    bgOuter = 0xFF14110A.toInt(), panelBase = 0xFF1F1A0F.toInt(), panelAlt = 0xFF2E2718.toInt(),
+                    panelBorder = 0xFFEAB308.toInt(), ghost = 0xFF3D3320.toInt(), rule = 0xFFC2B280.toInt(),
+                    dropShadow = 0xFF0D0B06.toInt(), ink = 0xFFFEF9C3.toInt(), inkCore = 0xFFFFFFFF.toInt(),
+                    accentPrimary = 0xFFFACC15.toInt(), accentSecondary = 0xFFFB923C.toInt(),
+                    bannerBg = 0xFF1F1A0F.toInt(), bannerText = 0xFFFACC15.toInt(),
+                    liveBarInk = 0xFFFACC15.toInt(),
+                ),
+                ColorPalette(
+                    id = "cam_fuji", displayName = "Fuji Prata",
+                    bgOuter = 0xFFCBD5E1.toInt(), panelBase = 0xFFF1F5F9.toInt(), panelAlt = 0xFFE2E8F0.toInt(),
+                    panelBorder = 0xFF334155.toInt(), ghost = 0xFFCBD5E1.toInt(), rule = 0xFF475569.toInt(),
+                    dropShadow = 0xFFCBD5E1.toInt(), ink = 0xFF0F172A.toInt(), inkCore = 0xFF0F172A.toInt(),
+                    accentPrimary = 0xFF059669.toInt(), accentSecondary = 0xFFDC2626.toInt(),
+                    bannerBg = 0xFF0F172A.toInt(), bannerText = 0xFFF1F5F9.toInt(),
+                    liveBarInk = 0xFF059669.toInt(),
+                ),
+            ),
+        ),
+
+        BRAUN_INDUSTRIAL(
+            displayName = "Braun 1977",
+            defaultTitle = "ET66 · 77",
+            defaultSubtitle = "DIETER 1HZ",
+            digitStyle = DigitStyle.BAUHAUS_SANS,
+            layoutMode = LayoutMode.ASYMMETRIC_EDITORIAL,
+            animMode = 0,
+            supportsGhosts = false,
+            palettes = listOf(
+                ColorPalette(
+                    id = "braun_et66", displayName = "ET66 Clássico",
+                    bgOuter = 0xFF0A0A0B.toInt(), panelBase = 0xFF1C1D20.toInt(), panelAlt = 0xFF282A2E.toInt(),
+                    panelBorder = 0xFF4B4E54.toInt(), ghost = 0xFF35383E.toInt(), rule = 0xFF9CA3AF.toInt(),
+                    dropShadow = 0xFF111214.toInt(), ink = 0xFFF9FAFB.toInt(), inkCore = 0xFFFFFFFF.toInt(),
+                    accentPrimary = 0xFFF97316.toInt(), accentSecondary = 0xFFFACC15.toInt(),
+                    bannerBg = 0xFF1C1D20.toInt(), bannerText = 0xFFF9FAFB.toInt(),
+                    liveBarInk = 0xFFF97316.toInt(),
+                ),
+                ColorPalette(
+                    id = "braun_ivory", displayName = "DN40 Marfim",
+                    bgOuter = 0xFFD9D6CE.toInt(), panelBase = 0xFFF2EFE9.toInt(), panelAlt = 0xFFE6E1D8.toInt(),
+                    panelBorder = 0xFF4A4843.toInt(), ghost = 0xFFD4CFC4.toInt(), rule = 0xFF6B675E.toInt(),
+                    dropShadow = 0xFFDCD6CC.toInt(), ink = 0xFF1C1B19.toInt(), inkCore = 0xFF1C1B19.toInt(),
+                    accentPrimary = 0xFFEA580C.toInt(), accentSecondary = 0xFF16A34A.toInt(),
+                    bannerBg = 0xFF1C1B19.toInt(), bannerText = 0xFFF2EFE9.toInt(),
+                    liveBarInk = 0xFFEA580C.toInt(),
+                ),
+                ColorPalette(
+                    id = "braun_atelier", displayName = "Grafite Atelier",
+                    bgOuter = 0xFF121417.toInt(), panelBase = 0xFF23272D.toInt(), panelAlt = 0xFF30353D.toInt(),
+                    panelBorder = 0xFF64748B.toInt(), ghost = 0xFF3E4550.toInt(), rule = 0xFF94A3B8.toInt(),
+                    dropShadow = 0xFF14171B.toInt(), ink = 0xFFF1F5F9.toInt(), inkCore = 0xFFFFFFFF.toInt(),
+                    accentPrimary = 0xFFEAB308.toInt(), accentSecondary = 0xFF22C55E.toInt(),
+                    bannerBg = 0xFF23272D.toInt(), bannerText = 0xFFF1F5F9.toInt(),
+                    liveBarInk = 0xFFEAB308.toInt(),
+                ),
+                ColorPalette(
+                    id = "braun_sage", displayName = "Sálvia 77",
+                    bgOuter = 0xFFD0D6D0.toInt(), panelBase = 0xFFE9EEE9.toInt(), panelAlt = 0xFFDCE3DC.toInt(),
+                    panelBorder = 0xFF425246.toInt(), ghost = 0xFFC7D0C7.toInt(), rule = 0xFF566B5B.toInt(),
+                    dropShadow = 0xFFCED6CE.toInt(), ink = 0xFF18221B.toInt(), inkCore = 0xFF18221B.toInt(),
+                    accentPrimary = 0xFFD97706.toInt(), accentSecondary = 0xFF15803D.toInt(),
+                    bannerBg = 0xFF18221B.toInt(), bannerText = 0xFFE9EEE9.toInt(),
+                    liveBarInk = 0xFFD97706.toInt(),
+                ),
+            ),
+        ),
+
+        VINIL_TURNTABLE(
+            displayName = "Vinil Hi-Fi",
+            defaultTitle = "SL-1200",
+            defaultSubtitle = "33 RPM",
+            digitStyle = DigitStyle.FLIP_CARD,
+            layoutMode = LayoutMode.CHARACTER_STAGE,
+            animMode = 2,
+            supportsGhosts = false,
+            animLabel = "Estrobo 33 RPM",
+            customAnimRects = listOf(
+                Dial15LiveHook.AnimRect(14, 154, 5, 5, true),
+                Dial15LiveHook.AnimRect(24, 162, 5, 5, false),
+                Dial15LiveHook.AnimRect(36, 168, 5, 5, true),
+                Dial15LiveHook.AnimRect(148, 24, 6, 6, false),
+                Dial15LiveHook.AnimRect(148, 38, 6, 6, true),
+            ),
+            palettes = listOf(
+                ColorPalette(
+                    id = "vin_technics", displayName = "SL-1200 Prata",
+                    bgOuter = 0xFF0B0D10.toInt(), panelBase = 0xFF171A1F.toInt(), panelAlt = 0xFF232830.toInt(),
+                    panelBorder = 0xFF64748B.toInt(), ghost = 0xFF333A45.toInt(), rule = 0xFF94A3B8.toInt(),
+                    dropShadow = 0xFF080A0C.toInt(), ink = 0xFFF1F5F9.toInt(), inkCore = 0xFFFFFFFF.toInt(),
+                    accentPrimary = 0xFFEF4444.toInt(), accentSecondary = 0xFF38BDF8.toInt(),
+                    bannerBg = 0xFF171A1F.toInt(), bannerText = 0xFFF1F5F9.toInt(),
+                    liveBarInk = 0xFFEF4444.toInt(),
+                ),
+                ColorPalette(
+                    id = "vin_gold", displayName = "Edição Ouro",
+                    bgOuter = 0xFF0E0B07.toInt(), panelBase = 0xFF1C160E.toInt(), panelAlt = 0xFF2B2216.toInt(),
+                    panelBorder = 0xFFD97706.toInt(), ghost = 0xFF3D3120.toInt(), rule = 0xFFC2A878.toInt(),
+                    dropShadow = 0xFF0A0805.toInt(), ink = 0xFFFEF3C7.toInt(), inkCore = 0xFFFFFFFF.toInt(),
+                    accentPrimary = 0xFFFBBF24.toInt(), accentSecondary = 0xFFF59E0B.toInt(),
+                    bannerBg = 0xFF1C160E.toInt(), bannerText = 0xFFFBBF24.toInt(),
+                    liveBarInk = 0xFFFBBF24.toInt(),
+                ),
+                ColorPalette(
+                    id = "vin_walnut", displayName = "Nogueira Jazz",
+                    bgOuter = 0xFF140D09.toInt(), panelBase = 0xFF241710.toInt(), panelAlt = 0xFF362319.toInt(),
+                    panelBorder = 0xFFB45309.toInt(), ghost = 0xFF472F22.toInt(), rule = 0xFFB89682.toInt(),
+                    dropShadow = 0xFF0F0906.toInt(), ink = 0xFFFAF0E6.toInt(), inkCore = 0xFFFFFFFF.toInt(),
+                    accentPrimary = 0xFFFB923C.toInt(), accentSecondary = 0xFF14B8A6.toInt(),
+                    bannerBg = 0xFF241710.toInt(), bannerText = 0xFFFB923C.toInt(),
+                    liveBarInk = 0xFFFB923C.toInt(),
+                ),
+                ColorPalette(
+                    id = "vin_acid", displayName = "Clube House",
+                    bgOuter = 0xFF090B0E.toInt(), panelBase = 0xFF11161C.toInt(), panelAlt = 0xFF1C242E.toInt(),
+                    panelBorder = 0xFFA3E635.toInt(), ghost = 0xFF293542.toInt(), rule = 0xFF8AA89C.toInt(),
+                    dropShadow = 0xFF06080A.toInt(), ink = 0xFFF7FEE7.toInt(), inkCore = 0xFFFFFFFF.toInt(),
+                    accentPrimary = 0xFFA3E635.toInt(), accentSecondary = 0xFFC084FC.toInt(),
+                    bannerBg = 0xFF11161C.toInt(), bannerText = 0xFFA3E635.toInt(),
+                    liveBarInk = 0xFFA3E635.toInt(),
+                ),
+            ),
+        ),
+
+        BLUEPRINT_CAD(
+            displayName = "Planta Blueprint",
+            defaultTitle = "DWG · B9",
+            defaultSubtitle = "SCALE 1:1",
+            digitStyle = DigitStyle.STENCIL_MIL,
+            layoutMode = LayoutMode.STACKED_BIG,
+            animMode = 0,
+            supportsGhosts = false,
+            palettes = listOf(
+                ColorPalette(
+                    id = "bp_prussian", displayName = "Azul Prússia",
+                    bgOuter = 0xFF0B2545.toInt(), panelBase = 0xFF103766.toInt(), panelAlt = 0xFF164780.toInt(),
+                    panelBorder = 0xFF93C5FD.toInt(), ghost = 0xFF1E5699.toInt(), rule = 0xFFBFDBFE.toInt(),
+                    dropShadow = 0xFF0B2545.toInt(), ink = 0xFFFFFFFF.toInt(), inkCore = 0xFFFFFFFF.toInt(),
+                    accentPrimary = 0xFFFDE047.toInt(), accentSecondary = 0xFF7DD3FC.toInt(),
+                    bannerBg = 0xFF0B2545.toInt(), bannerText = 0xFFFFFFFF.toInt(),
+                    liveBarInk = 0xFFFDE047.toInt(),
+                ),
+                ColorPalette(
+                    id = "bp_cyan", displayName = "Cianotipo",
+                    bgOuter = 0xFF063240.toInt(), panelBase = 0xFF0A4A5E.toInt(), panelAlt = 0xFF0F5E78.toInt(),
+                    panelBorder = 0xFF67E8F9.toInt(), ghost = 0xFF167291.toInt(), rule = 0xFFA5F3FC.toInt(),
+                    dropShadow = 0xFF063240.toInt(), ink = 0xFFECFEFF.toInt(), inkCore = 0xFFFFFFFF.toInt(),
+                    accentPrimary = 0xFFFBBF24.toInt(), accentSecondary = 0xFF67E8F9.toInt(),
+                    bannerBg = 0xFF063240.toInt(), bannerText = 0xFFECFEFF.toInt(),
+                    liveBarInk = 0xFF67E8F9.toInt(),
+                ),
+                ColorPalette(
+                    id = "bp_dark", displayName = "AutoCAD Dark",
+                    bgOuter = 0xFF0E1116.toInt(), panelBase = 0xFF161B22.toInt(), panelAlt = 0xFF1F2630.toInt(),
+                    panelBorder = 0xFF38BDF8.toInt(), ghost = 0xFF28313D.toInt(), rule = 0xFF8B949E.toInt(),
+                    dropShadow = 0xFF0E1116.toInt(), ink = 0xFFF0F6FC.toInt(), inkCore = 0xFFFFFFFF.toInt(),
+                    accentPrimary = 0xFF38BDF8.toInt(), accentSecondary = 0xFF4ADE80.toInt(),
+                    bannerBg = 0xFF161B22.toInt(), bannerText = 0xFF38BDF8.toInt(),
+                    liveBarInk = 0xFF38BDF8.toInt(),
+                ),
+                ColorPalette(
+                    id = "bp_sepia", displayName = "Sépia Técnico",
+                    bgOuter = 0xFFE3D7C3.toInt(), panelBase = 0xFFF4ECDE.toInt(), panelAlt = 0xFFE8DEC9.toInt(),
+                    panelBorder = 0xFF6B4F3A.toInt(), ghost = 0xFFD9CBB2.toInt(), rule = 0xFF7D624C.toInt(),
+                    dropShadow = 0xFFE3D7C3.toInt(), ink = 0xFF2C1E14.toInt(), inkCore = 0xFF2C1E14.toInt(),
+                    accentPrimary = 0xFFB45309.toInt(), accentSecondary = 0xFF0369A1.toInt(),
+                    bannerBg = 0xFF2C1E14.toInt(), bannerText = 0xFFF4ECDE.toInt(),
+                    liveBarInk = 0xFFB45309.toInt(),
+                ),
+            ),
+        ),
+
+        GAMEBOY_DMG(
+            displayName = "Portátil 89",
+            defaultTitle = "DMG-01",
+            defaultSubtitle = "DOT MATRIX",
+            digitStyle = DigitStyle.PIXEL_8BIT,
+            layoutMode = LayoutMode.CHARACTER_STAGE,
+            animMode = 2,
+            supportsGhosts = false,
+            animLabel = "LED Bateria + Blocos",
+            customAnimRects = listOf(
+                Dial15LiveHook.AnimRect(10, 82, 5, 5, true),
+                Dial15LiveHook.AnimRect(44, 166, 8, 8, false),
+                Dial15LiveHook.AnimRect(62, 166, 8, 8, true),
+                Dial15LiveHook.AnimRect(96, 166, 8, 8, false),
+                Dial15LiveHook.AnimRect(114, 166, 8, 8, true),
+            ),
+            palettes = listOf(
+                ColorPalette(
+                    id = "gb_dmg", displayName = "DMG-01 Oliva",
+                    bgOuter = 0xFF2C2C30.toInt(), panelBase = 0xFF9BBC0F.toInt(), panelAlt = 0xFFCBC9C3.toInt(),
+                    panelBorder = 0xFF6B6A66.toInt(), ghost = 0xFF7E9910.toInt(), rule = 0xFF4C4C52.toInt(),
+                    dropShadow = 0xFF8BAC0F.toInt(), ink = 0xFF0F380F.toInt(), inkCore = 0xFF0F380F.toInt(),
+                    accentPrimary = 0xFF9B245B.toInt(), accentSecondary = 0xFF2B3E8C.toInt(),
+                    bannerBg = 0xFF4F5157.toInt(), bannerText = 0xFFE5E7EB.toInt(),
+                    liveBarInk = 0xFF306230.toInt(),
+                ),
+                ColorPalette(
+                    id = "gb_pocket", displayName = "Pocket Cinza",
+                    bgOuter = 0xFF1F2426.toInt(), panelBase = 0xFFB8C4B8.toInt(), panelAlt = 0xFFD9DEE0.toInt(),
+                    panelBorder = 0xFF647078.toInt(), ghost = 0xFF9AA89A.toInt(), rule = 0xFF485258.toInt(),
+                    dropShadow = 0xFFA4B0A4.toInt(), ink = 0xFF1C241C.toInt(), inkCore = 0xFF1C241C.toInt(),
+                    accentPrimary = 0xFFDC2626.toInt(), accentSecondary = 0xFF1D4ED8.toInt(),
+                    bannerBg = 0xFF3D444A.toInt(), bannerText = 0xFFF1F5F9.toInt(),
+                    liveBarInk = 0xFF334155.toInt(),
+                ),
+                ColorPalette(
+                    id = "gb_atomic", displayName = "Atomic Roxo",
+                    bgOuter = 0xFF1C142B.toInt(), panelBase = 0xFFC7D3B8.toInt(), panelAlt = 0xFF6A558A.toInt(),
+                    panelBorder = 0xFF463561.toInt(), ghost = 0xFFAAB89C.toInt(), rule = 0xFF3A2B52.toInt(),
+                    dropShadow = 0xFFB0BEA2.toInt(), ink = 0xFF1D2618.toInt(), inkCore = 0xFF1D2618.toInt(),
+                    accentPrimary = 0xFFEC4899.toInt(), accentSecondary = 0xFF38BDF8.toInt(),
+                    bannerBg = 0xFF2E2242.toInt(), bannerText = 0xFFF3E8FF.toInt(),
+                    liveBarInk = 0xFF3B0764.toInt(),
+                ),
+                ColorPalette(
+                    id = "gb_famicom", displayName = "Edição Famicom",
+                    bgOuter = 0xFF2E1215.toInt(), panelBase = 0xFFE9DBB4.toInt(), panelAlt = 0xFFF0E4CA.toInt(),
+                    panelBorder = 0xFF7A1922.toInt(), ghost = 0xFFD4C294.toInt(), rule = 0xFF5C1118.toInt(),
+                    dropShadow = 0xFFD8C69C.toInt(), ink = 0xFF2B180E.toInt(), inkCore = 0xFF2B180E.toInt(),
+                    accentPrimary = 0xFFEAB308.toInt(), accentSecondary = 0xFFB91C1C.toInt(),
+                    bannerBg = 0xFF7A1922.toInt(), bannerText = 0xFFFEF3C7.toInt(),
+                    liveBarInk = 0xFF8C1D28.toInt(),
+                ),
+            ),
+        ),
+
+        NEON_TOKYO(
+            displayName = "Tóquio Neon",
+            defaultTitle = "SHINJUKU",
+            defaultSubtitle = "TOKYO 2099",
+            digitStyle = DigitStyle.CYBER_ANGULAR,
+            layoutMode = LayoutMode.CHARACTER_STAGE,
+            animMode = 2,
+            supportsGhosts = false,
+            animLabel = "Letreiros & reflexos",
+            customAnimRects = listOf(
+                Dial15LiveHook.AnimRect(24, 38, 6, 14, true),
+                Dial15LiveHook.AnimRect(142, 46, 6, 14, false),
+                Dial15LiveHook.AnimRect(54, 26, 8, 6, true),
+                Dial15LiveHook.AnimRect(110, 134, 12, 4, false),
+                Dial15LiveHook.AnimRect(34, 158, 10, 4, true),
+            ),
+            palettes = listOf(
+                ColorPalette(
+                    id = "tok_shinjuku", displayName = "Shinjuku Rosa",
+                    bgOuter = 0xFF07040F.toInt(), panelBase = 0xFF120B21.toInt(), panelAlt = 0xFF211338.toInt(),
+                    panelBorder = 0xFFF43F5E.toInt(), ghost = 0xFF2E1B4F.toInt(), rule = 0xFFA28AC9.toInt(),
+                    dropShadow = 0xFF05020A.toInt(), ink = 0xFFE0F2FE.toInt(), inkCore = 0xFFFFFFFF.toInt(),
+                    accentPrimary = 0xFFF43F5E.toInt(), accentSecondary = 0xFF22D3EE.toInt(),
+                    bannerBg = 0xFF0B0617.toInt(), bannerText = 0xFFFDA4AF.toInt(),
+                    liveBarInk = 0xFF22D3EE.toInt(),
+                ),
+                ColorPalette(
+                    id = "tok_izakaya", displayName = "Beco Izakaya",
+                    bgOuter = 0xFF0F0607.toInt(), panelBase = 0xFF1C0C0E.toInt(), panelAlt = 0xFF301518.toInt(),
+                    panelBorder = 0xFFFB7185.toInt(), ghost = 0xFF421C20.toInt(), rule = 0xFFB8888D.toInt(),
+                    dropShadow = 0xFF0A0405.toInt(), ink = 0xFFFFF1F2.toInt(), inkCore = 0xFFFFFFFF.toInt(),
+                    accentPrimary = 0xFFEF4444.toInt(), accentSecondary = 0xFFFBBF24.toInt(),
+                    bannerBg = 0xFF140809.toInt(), bannerText = 0xFFFECDD3.toInt(),
+                    liveBarInk = 0xFFFBBF24.toInt(),
+                ),
+                ColorPalette(
+                    id = "tok_akiba", displayName = "Akihabara Elétrico",
+                    bgOuter = 0xFF050814.toInt(), panelBase = 0xFF0D142B.toInt(), panelAlt = 0xFF18244A.toInt(),
+                    panelBorder = 0xFF38BDF8.toInt(), ghost = 0xFF213163.toInt(), rule = 0xFF8199CC.toInt(),
+                    dropShadow = 0xFF03050D.toInt(), ink = 0xFFF0F9FF.toInt(), inkCore = 0xFFFFFFFF.toInt(),
+                    accentPrimary = 0xFF38BDF8.toInt(), accentSecondary = 0xFFE879F9.toInt(),
+                    bannerBg = 0xFF090E1F.toInt(), bannerText = 0xFF7DD3FC.toInt(),
+                    liveBarInk = 0xFFE879F9.toInt(),
+                ),
+                ColorPalette(
+                    id = "tok_blade", displayName = "Chuva Âmbar 2049",
+                    bgOuter = 0xFF0A0C12.toInt(), panelBase = 0xFF141824.toInt(), panelAlt = 0xFF21283B.toInt(),
+                    panelBorder = 0xFFFB923C.toInt(), ghost = 0xFF2D374F.toInt(), rule = 0xFF8F99B3.toInt(),
+                    dropShadow = 0xFF07080D.toInt(), ink = 0xFFFEF3C7.toInt(), inkCore = 0xFFFFFFFF.toInt(),
+                    accentPrimary = 0xFFFB923C.toInt(), accentSecondary = 0xFF2DD4BF.toInt(),
+                    bannerBg = 0xFF0D101A.toInt(), bannerText = 0xFFFED7AA.toInt(),
+                    liveBarInk = 0xFFFB923C.toInt(),
+                ),
+            ),
+        ),
+
+        VINTAGE_GAZETTE(
+            displayName = "Gazeta Editorial",
+            defaultTitle = "CHRONO GAZETTE",
+            defaultSubtitle = "VOL. L",
+            digitStyle = DigitStyle.DECO_DOUBLE,
+            layoutMode = LayoutMode.STACKED_BIG,
+            animMode = 0,
+            supportsGhosts = false,
+            palettes = listOf(
+                ColorPalette(
+                    id = "gaz_newsprint", displayName = "Jornal Clássico",
+                    bgOuter = 0xFFE0DDD4.toInt(), panelBase = 0xFFF4F1E8.toInt(), panelAlt = 0xFFE8E3D6.toInt(),
+                    panelBorder = 0xFF1E1E1C.toInt(), ghost = 0xFFD4CEC0.toInt(), rule = 0xFF57534E.toInt(),
+                    dropShadow = 0xFFDAD5C8.toInt(), ink = 0xFF1C1917.toInt(), inkCore = 0xFF1C1917.toInt(),
+                    accentPrimary = 0xFF991B1B.toInt(), accentSecondary = 0xFF44403C.toInt(),
+                    bannerBg = 0xFF1C1917.toInt(), bannerText = 0xFFF4F1E8.toInt(),
+                    liveBarInk = 0xFF991B1B.toInt(),
+                ),
+                ColorPalette(
+                    id = "gaz_ft", displayName = "Salmão Financeiro",
+                    bgOuter = 0xFFE6C8B8.toInt(), panelBase = 0xFFF7DFD1.toInt(), panelAlt = 0xFFEDD0BE.toInt(),
+                    panelBorder = 0xFF3B241A.toInt(), ghost = 0xFFDDBCA8.toInt(), rule = 0xFF6E4B3A.toInt(),
+                    dropShadow = 0xFFE3C2AE.toInt(), ink = 0xFF26140D.toInt(), inkCore = 0xFF26140D.toInt(),
+                    accentPrimary = 0xFF0F766E.toInt(), accentSecondary = 0xFF9A3412.toInt(),
+                    bannerBg = 0xFF26140D.toInt(), bannerText = 0xFFF7DFD1.toInt(),
+                    liveBarInk = 0xFF0F766E.toInt(),
+                ),
+                ColorPalette(
+                    id = "gaz_noir", displayName = "Edição Noir",
+                    bgOuter = 0xFF0A0A0A.toInt(), panelBase = 0xFF141414.toInt(), panelAlt = 0xFF212121.toInt(),
+                    panelBorder = 0xFFD4AF37.toInt(), ghost = 0xFF2E2E2E.toInt(), rule = 0xFFA3A3A3.toInt(),
+                    dropShadow = 0xFF0A0A0A.toInt(), ink = 0xFFFAF9F6.toInt(), inkCore = 0xFFFFFFFF.toInt(),
+                    accentPrimary = 0xFFD4AF37.toInt(), accentSecondary = 0xFFE5E5E5.toInt(),
+                    bannerBg = 0xFF141414.toInt(), bannerText = 0xFFD4AF37.toInt(),
+                    liveBarInk = 0xFFD4AF37.toInt(),
+                ),
+                ColorPalette(
+                    id = "gaz_ivory", displayName = "Marfim & Azul",
+                    bgOuter = 0xFFDDDDE2.toInt(), panelBase = 0xFFF7F7FA.toInt(), panelAlt = 0xFFEAEAF0.toInt(),
+                    panelBorder = 0xFF1E3A8A.toInt(), ghost = 0xFFD5D7E0.toInt(), rule = 0xFF475569.toInt(),
+                    dropShadow = 0xFFE2E2EA.toInt(), ink = 0xFF0F172A.toInt(), inkCore = 0xFF0F172A.toInt(),
+                    accentPrimary = 0xFF1E3A8A.toInt(), accentSecondary = 0xFFB91C1C.toInt(),
+                    bannerBg = 0xFF1E3A8A.toInt(), bannerText = 0xFFF7F7FA.toInt(),
+                    liveBarInk = 0xFF1E3A8A.toInt(),
+                ),
+            ),
         );
 
         /** Authentic Casio D S T Q Q S S + 60s chrono themes vs modern PT-BR DOM..SÁB + Step/Battery bar themes. */
@@ -2554,7 +3122,7 @@ object WatchfaceThemes {
                 this == VFD_NIXIE || this == APOLLO_DSKY ||
                 this == RACING_DASH || this == AVIATION_COCKPIT || this == CYBER_HUD
 
-        /** Bespoke per-theme geometry specification across all 6 family blocks (44/44 themes!). */
+        /** Bespoke per-theme geometry specification across all 7 family blocks (55/55 themes!). */
         val layoutSpec: ThemeLayoutSpec
             get() = AnalogWeatherThemes.specFor(this)
                 ?: MinimalEditorialThemes.specFor(this)
@@ -2562,6 +3130,7 @@ object WatchfaceThemes {
                 ?: StageArtThemes.specFor(this)
                 ?: InstrumentTacticalThemes.specFor(this)
                 ?: SignatureThemes.specFor(this)
+                ?: CuratedAtelierThemes.specFor(this)
                 ?: layoutMode.toSpec()
 
         /** True when this theme shows the live weather condition icon by default (Engine v4). */
@@ -2575,7 +3144,7 @@ object WatchfaceThemes {
                 val spec = layoutSpec
                 val fastColon = spec.showColon && !spec.forceStaticColon
                 val fastAnalogSec = spec.analogHands && spec.analogShowSec
-                return !isCasioChronoStyle && animMode == 0 && !fastColon && !fastAnalogSec
+                return !isCasioChronoStyle && defaultBarMode != BarMode.SEC60 && animMode == 0 && !fastColon && !fastAnalogSec
             }
 
         /** Primary visual browsing category for Watchface Studio 2.0 gallery filters. */
@@ -2585,14 +3154,18 @@ object WatchfaceThemes {
                 WEATHER_HORIZON, SKY_MINIMAL -> ThemeCategory.ANALOG_WEATHER
                 CHRONO_ATELIER, ULTRA_ECO_1HZ, NORDIC_MINIMAL, MINIMAL_NOTHING,
                 EINK_PAPER, METRO_SWISS, FLIP_CLOCK, ART_DECO, RAILWAY_CHRONO,
-                SYNTH_OP1, BOARDING_PASS -> ThemeCategory.MINIMAL
+                SYNTH_OP1, BOARDING_PASS, BOTANICA_ZEN, BRAUN_INDUSTRIAL,
+                VINTAGE_GAZETTE -> ThemeCategory.MINIMAL
                 RETRO_LCD, GSHOCK_TACTICAL, CRT_TERMINAL, VFD_NIXIE, APOLLO_DSKY,
-                PIXEL_ARCADE, CASSETTE_80S, VAPORWAVE_95, MATRIX_RAIN, COMIC_POP -> ThemeCategory.RETRO
+                PIXEL_ARCADE, CASSETTE_80S, VAPORWAVE_95, MATRIX_RAIN, COMIC_POP,
+                VINIL_TURNTABLE, GAMEBOY_DMG -> ThemeCategory.RETRO
                 POCKET_BOT, VIRTUAL_PET, SYNTHWAVE_80S, UKIYOE_ZEN, PIXEL_AQUARIUM,
                 HIFI_EQ, SONAR_RADAR, OSCILLOSCOPE, ORBITAL_HUD,
-                CELESTIAL_MOON, BRASIL_MODERN -> ThemeCategory.STAGE
+                CELESTIAL_MOON, BRASIL_MODERN, AURORA_BOREAL, LOFI_WINDOW,
+                NEON_TOKYO -> ThemeCategory.STAGE
                 CYBER_HUD, AVIATION_COCKPIT, RACING_DASH, PORTAL_SCIFI, MIL_COMPASS,
-                JDM_CLUSTER, DIVER_5ATM -> ThemeCategory.INSTRUMENT
+                JDM_CLUSTER, DIVER_5ATM, MARATONA_PRO, CAMERA_35MM,
+                BLUEPRINT_CAD -> ThemeCategory.INSTRUMENT
             }
 
         fun matchesCategory(cat: ThemeCategory): Boolean = when (cat) {
@@ -2608,13 +3181,16 @@ object WatchfaceThemes {
 
         val defaultBarMode: BarMode
             get() = when {
-                isCasioChronoStyle || this == JDM_CLUSTER -> BarMode.SEC60
+                isCasioChronoStyle || this == JDM_CLUSTER || this == MARATONA_PRO -> BarMode.SEC60
                 this == CHRONO_ANALOG || this == BAUHAUS_ANALOG || this == PILOT_CHRONO -> BarMode.OFF
                 this == NORDIC_MINIMAL || this == EINK_PAPER || this == UKIYOE_ZEN ||
                     this == CHRONO_ATELIER || this == ULTRA_ECO_1HZ ||
                     this == SYNTH_OP1 || this == DIVER_5ATM ||
                     this == CELESTIAL_MOON || this == BRASIL_MODERN ||
-                    this == WEATHER_HORIZON || this == SKY_MINIMAL -> BarMode.BATTERY
+                    this == WEATHER_HORIZON || this == SKY_MINIMAL ||
+                    this == AURORA_BOREAL || this == LOFI_WINDOW ||
+                    this == CAMERA_35MM || this == BRAUN_INDUSTRIAL ||
+                    this == VINTAGE_GAZETTE -> BarMode.BATTERY
                 else -> BarMode.STEPS_GOAL
             }
 
@@ -2623,7 +3199,10 @@ object WatchfaceThemes {
             get() = this == NORDIC_MINIMAL || this == EINK_PAPER || this == UKIYOE_ZEN ||
                 this == CHRONO_ATELIER || this == ULTRA_ECO_1HZ ||
                 this == CHRONO_ANALOG || this == BAUHAUS_ANALOG || this == PILOT_CHRONO ||
-                this == WEATHER_HORIZON || this == SKY_MINIMAL
+                this == WEATHER_HORIZON || this == SKY_MINIMAL ||
+                this == AURORA_BOREAL || this == BOTANICA_ZEN ||
+                this == LOFI_WINDOW || this == VINIL_TURNTABLE ||
+                this == GAMEBOY_DMG || this == NEON_TOKYO
 
         /** Hide ugly leading zeros (85% & 8420) everywhere except classic ghosted 7-seg Casio/Apollo panels. */
         val defaultHideLeadingZeros: Boolean
@@ -2634,6 +3213,8 @@ object WatchfaceThemes {
             get() = this == SYNTHWAVE_80S || this == UKIYOE_ZEN || this == ORBITAL_HUD ||
                 this == PIXEL_AQUARIUM || this == VAPORWAVE_95 ||
                 this == CELESTIAL_MOON || this == BRASIL_MODERN ||
-                this == WEATHER_HORIZON || this == CHRONO_ANALOG
+                this == WEATHER_HORIZON || this == CHRONO_ANALOG ||
+                this == AURORA_BOREAL || this == BOTANICA_ZEN ||
+                this == LOFI_WINDOW || this == NEON_TOKYO
     }
 }

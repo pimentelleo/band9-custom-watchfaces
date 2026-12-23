@@ -877,10 +877,10 @@ class N69CleanRoomBuilderTest {
     }
 
     @Test
-    fun all44ThemesHaveBespokeInBoundsLayoutSpecsAndBuildValidN69() {
+    fun all55ThemesHaveBespokeInBoundsLayoutSpecsAndBuildValidN69() {
         val engineTemplate = loadEngineAsset()
         val themes = WatchfaceThemes.ThemeStyle.values()
-        assertEquals(44, themes.size)
+        assertEquals(55, themes.size)
 
         val seenLabels = mutableSetOf<String>()
         for ((idx, theme) in themes.withIndex()) {
@@ -1046,7 +1046,7 @@ class N69CleanRoomBuilderTest {
                     analogHands = spec.analogHands,
                     hideTimeDigits = spec.hideTimeDigits,
                 ),
-                faceId = 50 + idx,
+                faceId = 40 + idx,
                 displayTitle = theme.displayName,
                 inkArgb = p.ink,
                 animArgb = p.inkCore,
@@ -1070,7 +1070,7 @@ class N69CleanRoomBuilderTest {
             assertTrue("${theme.name} N69 binary too small", bin.size > 0x1000)
             val parsed = N69Watchface.parse("${theme.name}.bin", bin)
             assertEquals(N69Watchface.Format.N69_CDAB3412, parsed.format)
-            assertEquals((50 + idx).toLong(), parsed.faceId)
+            assertEquals((40 + idx).toLong(), parsed.faceId)
         }
     }
 
