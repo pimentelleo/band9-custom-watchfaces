@@ -94,6 +94,9 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
     private lateinit var swNotifSchedule: MaterialSwitch
     private lateinit var btnNotifStart: MaterialButton
     private lateinit var btnNotifEnd: MaterialButton
+    private lateinit var chipNotifDays: List<Pair<com.google.android.material.chip.Chip, Int>>
+    private lateinit var tvNotifScheduleSummary: TextView
+    private var hydratingNotifDays = false
     private lateinit var btnPickApps: MaterialButton
     private lateinit var btnBlockedKeywords: MaterialButton
     private lateinit var btnRefreshNotifIcons: MaterialButton
@@ -126,6 +129,13 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
     private lateinit var swWeatherAutoLocation: MaterialSwitch
     private lateinit var etWeatherCity: TextInputEditText
     private lateinit var btnSearchCity: MaterialButton
+    private lateinit var chipGroupWeatherModel: com.google.android.material.chip.ChipGroup
+    private lateinit var chipWeatherModelAuto: com.google.android.material.chip.Chip
+    private lateinit var chipWeatherModelEcmwf: com.google.android.material.chip.Chip
+    private lateinit var chipWeatherModelIcon: com.google.android.material.chip.Chip
+    private lateinit var chipWeatherModelGfs: com.google.android.material.chip.Chip
+    private lateinit var chipWeatherModelGem: com.google.android.material.chip.Chip
+    private lateinit var tvWeatherModelHint: TextView
     private lateinit var tvWeatherSummary: TextView
     private lateinit var btnSendWeatherNow: MaterialButton
     private lateinit var swEnableCalendar: MaterialSwitch
@@ -420,6 +430,16 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         swNotifSchedule = findViewById(R.id.swNotifSchedule)
         btnNotifStart = findViewById(R.id.btnNotifStart)
         btnNotifEnd = findViewById(R.id.btnNotifEnd)
+        chipNotifDays = listOf(
+            findViewById<com.google.android.material.chip.Chip>(R.id.chipNotifMon) to NotificationSchedule.DAY_MON,
+            findViewById<com.google.android.material.chip.Chip>(R.id.chipNotifTue) to NotificationSchedule.DAY_TUE,
+            findViewById<com.google.android.material.chip.Chip>(R.id.chipNotifWed) to NotificationSchedule.DAY_WED,
+            findViewById<com.google.android.material.chip.Chip>(R.id.chipNotifThu) to NotificationSchedule.DAY_THU,
+            findViewById<com.google.android.material.chip.Chip>(R.id.chipNotifFri) to NotificationSchedule.DAY_FRI,
+            findViewById<com.google.android.material.chip.Chip>(R.id.chipNotifSat) to NotificationSchedule.DAY_SAT,
+            findViewById<com.google.android.material.chip.Chip>(R.id.chipNotifSun) to NotificationSchedule.DAY_SUN,
+        )
+        tvNotifScheduleSummary = findViewById(R.id.tvNotifScheduleSummary)
         btnPickApps = findViewById(R.id.btnPickApps)
         btnBlockedKeywords = findViewById(R.id.btnBlockedKeywords)
         btnRefreshNotifIcons = findViewById(R.id.btnRefreshNotifIcons)
@@ -452,6 +472,13 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         swWeatherAutoLocation = findViewById(R.id.swWeatherAutoLocation)
         etWeatherCity = findViewById(R.id.etWeatherCity)
         btnSearchCity = findViewById(R.id.btnSearchCity)
+        chipGroupWeatherModel = findViewById(R.id.chipGroupWeatherModel)
+        chipWeatherModelAuto = findViewById(R.id.chipWeatherModelAuto)
+        chipWeatherModelEcmwf = findViewById(R.id.chipWeatherModelEcmwf)
+        chipWeatherModelIcon = findViewById(R.id.chipWeatherModelIcon)
+        chipWeatherModelGfs = findViewById(R.id.chipWeatherModelGfs)
+        chipWeatherModelGem = findViewById(R.id.chipWeatherModelGem)
+        tvWeatherModelHint = findViewById(R.id.tvWeatherModelHint)
         tvWeatherSummary = findViewById(R.id.tvWeatherSummary)
         btnSendWeatherNow = findViewById(R.id.btnSendWeatherNow)
         swEnableCalendar = findViewById(R.id.swEnableCalendar)
@@ -557,6 +584,12 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         swEnableNotifs.isChecked = prefs.notificationsEnabled
         swNotifScreenOff.isChecked = prefs.notifOnlyWhenScreenOff
         swNotifSchedule.isChecked = prefs.notifScheduleEnabled
+        hydratingNotifDays = true
+        val notifMask = prefs.notifDaysMask
+        chipNotifDays.forEach { (chip, bit) ->
+            chip.isChecked = (notifMask and bit) != 0
+        }
+        hydratingNotifDays = false
         swEnableCalls.isChecked = prefs.callsEnabled
         swEnableMusic.isChecked = prefs.musicEnabled
         swEnableCallMute.isChecked = prefs.callMuteEnabled
@@ -585,6 +618,15 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         }
         swEnableWeather.isChecked = prefs.weatherEnabled
         swWeatherAutoLocation.isChecked = prefs.weatherAutoLocation
+        val weatherModel = WeatherClient.WeatherModel.fromPref(prefs.weatherModel)
+        when (weatherModel) {
+            WeatherClient.WeatherModel.BEST_MATCH -> chipWeatherModelAuto.isChecked = true
+            WeatherClient.WeatherModel.ECMWF_IFS -> chipWeatherModelEcmwf.isChecked = true
+            WeatherClient.WeatherModel.DWD_ICON -> chipWeatherModelIcon.isChecked = true
+            WeatherClient.WeatherModel.NOAA_GFS -> chipWeatherModelGfs.isChecked = true
+            WeatherClient.WeatherModel.GEM_GLOBAL -> chipWeatherModelGem.isChecked = true
+        }
+        tvWeatherModelHint.text = weatherModel.description
         if (etWeatherCity.text.isNullOrBlank()) etWeatherCity.setText(prefs.weatherCity)
         swEnableCalendar.isChecked = prefs.calendarEnabled
         swCalendarSchedule.isChecked = prefs.calendarScheduleEnabled
@@ -633,6 +675,17 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         }
         btnNotifStart.setOnClickListener { pickNotifWindowTime(isStart = true) }
         btnNotifEnd.setOnClickListener { pickNotifWindowTime(isStart = false) }
+        chipNotifDays.forEach { (chip, bit) ->
+            chip.setOnCheckedChangeListener { _, checked ->
+                if (hydratingNotifDays) return@setOnCheckedChangeListener
+                prefs.notifDaysMask = if (checked) {
+                    prefs.notifDaysMask or bit
+                } else {
+                    prefs.notifDaysMask and bit.inv()
+                }
+                updateNotifScheduleLabel()
+            }
+        }
         swEnableCalls.setOnCheckedChangeListener { _, checked ->
             prefs.callsEnabled = checked
             if (checked) requestCallPermissions()
@@ -731,6 +784,25 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
             } else {
                 prefs.weatherAutoLocation = false
                 refreshAllUi()
+            }
+        }
+        chipGroupWeatherModel.setOnCheckedStateChangeListener { _, checkedIds ->
+            val model = when (checkedIds.firstOrNull()) {
+                R.id.chipWeatherModelEcmwf -> WeatherClient.WeatherModel.ECMWF_IFS
+                R.id.chipWeatherModelIcon -> WeatherClient.WeatherModel.DWD_ICON
+                R.id.chipWeatherModelGfs -> WeatherClient.WeatherModel.NOAA_GFS
+                R.id.chipWeatherModelGem -> WeatherClient.WeatherModel.GEM_GLOBAL
+                else -> WeatherClient.WeatherModel.BEST_MATCH
+            }
+            tvWeatherModelHint.text = model.description
+            if (prefs.weatherModel != model.apiParam) {
+                prefs.weatherModel = model.apiParam
+                if (prefs.hasWeatherCity() || prefs.weatherAutoLocation) {
+                    service?.refreshWeatherNow(forceNetwork = true)
+                    toast("Modelo ${model.label} — atualizando clima...")
+                } else {
+                    toast("Modelo ${model.label} salvo ✓")
+                }
             }
         }
 
@@ -1543,7 +1615,14 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
     }
 
     private fun updatePickAppsLabel() {
-        btnPickApps.text = "Apps permitidos (${prefs.allowedPackages.size})"
+        val allowed = prefs.allowedPackages
+        val rules = prefs.getNotifAppSchedules()
+        val customCount = allowed.count { rules[it]?.enabled == true }
+        btnPickApps.text = if (customCount > 0) {
+            "Apps permitidos (${allowed.size} · $customCount c/ regra)"
+        } else {
+            "Apps permitidos (${allowed.size})"
+        }
         btnBlockedKeywords.text = "Palavras bloqueadas (${prefs.blockedKeywords.size})"
     }
 
@@ -1571,6 +1650,20 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         swNotifSchedule.isEnabled = prefs.notificationsEnabled
         btnNotifStart.isEnabled = schedActive
         btnNotifEnd.isEnabled = schedActive
+        chipNotifDays.forEach { (chip, _) -> chip.isEnabled = schedActive }
+        val mask = prefs.notifDaysMask and NotificationSchedule.ALL_DAYS
+        tvNotifScheduleSummary.text = when {
+            !prefs.notifScheduleEnabled ->
+                "Regra geral desativada (qualquer dia/horário · regras por app continuam valendo)."
+            mask == 0 ->
+                "Nenhum dia ativo na regra geral — só apps com regra própria enviam."
+            else -> {
+                val summary = NotificationSchedule.formatRuleSummary(
+                    NotificationSchedule.Rule(true, prefs.notifStartMinutes, prefs.notifEndMinutes, mask)
+                )
+                "Regra geral: $summary · apps com regra própria sobrescrevem."
+            }
+        }
     }
 
     private fun pickCalendarSlotTime(slot: Int) {

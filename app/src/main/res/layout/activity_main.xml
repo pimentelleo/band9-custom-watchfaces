@@ -503,7 +503,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
-                            android:text="Horário permitido para notificações"
+                            android:text="Horário e dias permitidos (regra geral)"
                             android:textColor="@color/text_secondary" />
 
                         <LinearLayout
@@ -530,6 +530,95 @@
                                 android:layout_weight="1"
                                 android:text="Fim: 22:00" />
                         </LinearLayout>
+
+                        <com.google.android.material.chip.ChipGroup
+                            android:id="@+id/chipGroupNotifDays"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            app:chipSpacingHorizontal="4dp"
+                            app:chipSpacingVertical="4dp"
+                            app:singleSelection="false">
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipNotifMon"
+                                style="@style/Widget.Band9.Chip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Seg"
+                                android:textSize="11.5sp"
+                                app:checkedIconVisible="false"
+                                app:chipMinTouchTargetSize="36dp" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipNotifTue"
+                                style="@style/Widget.Band9.Chip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Ter"
+                                android:textSize="11.5sp"
+                                app:checkedIconVisible="false"
+                                app:chipMinTouchTargetSize="36dp" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipNotifWed"
+                                style="@style/Widget.Band9.Chip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Qua"
+                                android:textSize="11.5sp"
+                                app:checkedIconVisible="false"
+                                app:chipMinTouchTargetSize="36dp" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipNotifThu"
+                                style="@style/Widget.Band9.Chip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Qui"
+                                android:textSize="11.5sp"
+                                app:checkedIconVisible="false"
+                                app:chipMinTouchTargetSize="36dp" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipNotifFri"
+                                style="@style/Widget.Band9.Chip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Sex"
+                                android:textSize="11.5sp"
+                                app:checkedIconVisible="false"
+                                app:chipMinTouchTargetSize="36dp" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipNotifSat"
+                                style="@style/Widget.Band9.Chip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Sáb"
+                                android:textSize="11.5sp"
+                                app:checkedIconVisible="false"
+                                app:chipMinTouchTargetSize="36dp" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipNotifSun"
+                                style="@style/Widget.Band9.Chip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Dom"
+                                android:textSize="11.5sp"
+                                app:checkedIconVisible="false"
+                                app:chipMinTouchTargetSize="36dp" />
+                        </com.google.android.material.chip.ChipGroup>
+
+                        <TextView
+                            android:id="@+id/tvNotifScheduleSummary"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:lineSpacingExtra="2dp"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="11.5sp" />
 
                         <LinearLayout
                             android:layout_width="match_parent"
@@ -971,6 +1060,68 @@
                                 android:layout_marginStart="8dp"
                                 android:text="Buscar" />
                         </LinearLayout>
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:text="Modelo meteorológico (Open-Meteo)"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="12sp" />
+
+                        <com.google.android.material.chip.ChipGroup
+                            android:id="@+id/chipGroupWeatherModel"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            app:selectionRequired="true"
+                            app:singleSelection="true">
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipWeatherModelAuto"
+                                style="@style/Widget.Material3.Chip.Filter"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:checked="true"
+                                android:text="Auto" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipWeatherModelEcmwf"
+                                style="@style/Widget.Material3.Chip.Filter"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="ECMWF" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipWeatherModelIcon"
+                                style="@style/Widget.Material3.Chip.Filter"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="ICON" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipWeatherModelGfs"
+                                style="@style/Widget.Material3.Chip.Filter"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="GFS" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipWeatherModelGem"
+                                style="@style/Widget.Material3.Chip.Filter"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="GEM" />
+                        </com.google.android.material.chip.ChipGroup>
+
+                        <TextView
+                            android:id="@+id/tvWeatherModelHint"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="Open-Meteo combina o melhor modelo para a região"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="11.5sp" />
 
                         <TextView
                             android:id="@+id/tvWeatherSummary"

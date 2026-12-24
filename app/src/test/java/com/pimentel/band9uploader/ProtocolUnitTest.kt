@@ -295,6 +295,21 @@ class ProtocolUnitTest {
             notifScheduleEnabled = true,
             notifStartMinutes = 9 * 60,
             notifEndMinutes = 21 * 60 + 30,
+            notifDaysMask = com.pimentel.band9uploader.features.NotificationSchedule.WEEKDAYS,
+            notifAppSchedules = mapOf(
+                "com.microsoft.teams" to com.pimentel.band9uploader.features.NotificationSchedule.Rule(
+                    enabled = true,
+                    startMinutes = 9 * 60,
+                    endMinutes = 18 * 60,
+                    daysMask = com.pimentel.band9uploader.features.NotificationSchedule.WEEKDAYS,
+                ),
+                "com.whatsapp" to com.pimentel.band9uploader.features.NotificationSchedule.Rule(
+                    enabled = true,
+                    startMinutes = 0,
+                    endMinutes = 0,
+                    daysMask = com.pimentel.band9uploader.features.NotificationSchedule.ALL_DAYS,
+                ),
+            ),
             allowedPackages = listOf("com.whatsapp", "com.nu.production"),
             blockedKeywords = listOf("Promoção", "Grupo Família"),
             weatherEnabled = true,
@@ -302,6 +317,7 @@ class ProtocolUnitTest {
             weatherCity = "Salvador",
             weatherLat = -12.9714,
             weatherLon = -38.5014,
+            weatherModel = "ecmwf_ifs025",
             calendarEnabled = true,
             calendarSlot1Minutes = 0,
             calendarSlot2Minutes = 18 * 60,
@@ -324,13 +340,77 @@ class ProtocolUnitTest {
         assertEquals(backupSnap.notifOnlyWhenScreenOff, restored.notifOnlyWhenScreenOff)
         assertEquals(backupSnap.notifStartMinutes, restored.notifStartMinutes)
         assertEquals(backupSnap.notifEndMinutes, restored.notifEndMinutes)
+        assertEquals(backupSnap.notifDaysMask, restored.notifDaysMask)
+        assertEquals(backupSnap.notifAppSchedules, restored.notifAppSchedules)
         assertEquals(backupSnap.allowedPackages, restored.allowedPackages)
         assertEquals(backupSnap.blockedKeywords, restored.blockedKeywords)
         assertEquals(backupSnap.weatherCity, restored.weatherCity)
         assertEquals(backupSnap.weatherLat, restored.weatherLat, 0.0001)
+        assertEquals("ecmwf_ifs025", restored.weatherModel)
         assertEquals(1, restored.studioFavorites.size)
         assertEquals("MIX \"90\"", restored.studioFavorites[0].title)
         assertTrue(restored.studioFavorites[0].anim)
+
+        // Legacy backup without weatherModel / notifDaysMask / notifAppSchedules must keep defaults
+        val legacyRestored = com.pimentel.band9uploader.features.ConfigBackup.fromJson("""{"weatherCity":"Recife"}""")
+        assertEquals("", legacyRestored.weatherModel)
+        assertEquals(com.pimentel.band9uploader.features.NotificationSchedule.ALL_DAYS, legacyRestored.notifDaysMask)
+        assertTrue(legacyRestored.notifAppSchedules.isEmpty())
+
+        // 8a-2. Open-Meteo WeatherModel parsing & forecast URL generation
+        assertEquals(
+            com.pimentel.band9uploader.features.WeatherClient.WeatherModel.BEST_MATCH,
+            com.pimentel.band9uploader.features.WeatherClient.WeatherModel.fromPref(null),
+        )
+        assertEquals(
+            com.pimentel.band9uploader.features.WeatherClient.WeatherModel.BEST_MATCH,
+            com.pimentel.band9uploader.features.WeatherClient.WeatherModel.fromPref(""),
+        )
+        assertEquals(
+            com.pimentel.band9uploader.features.WeatherClient.WeatherModel.BEST_MATCH,
+            com.pimentel.band9uploader.features.WeatherClient.WeatherModel.fromPref("best_match"),
+        )
+        assertEquals(
+            com.pimentel.band9uploader.features.WeatherClient.WeatherModel.BEST_MATCH,
+            com.pimentel.band9uploader.features.WeatherClient.WeatherModel.fromPref("unknown_model"),
+        )
+        assertEquals(
+            com.pimentel.band9uploader.features.WeatherClient.WeatherModel.ECMWF_IFS,
+            com.pimentel.band9uploader.features.WeatherClient.WeatherModel.fromPref("ecmwf_ifs025"),
+        )
+        assertEquals(
+            com.pimentel.band9uploader.features.WeatherClient.WeatherModel.DWD_ICON,
+            com.pimentel.band9uploader.features.WeatherClient.WeatherModel.fromPref("ICON_SEAMLESS"),
+        )
+        assertEquals(
+            com.pimentel.band9uploader.features.WeatherClient.WeatherModel.NOAA_GFS,
+            com.pimentel.band9uploader.features.WeatherClient.WeatherModel.fromPref("NOAA_GFS"),
+        )
+        assertEquals(
+            com.pimentel.band9uploader.features.WeatherClient.WeatherModel.GEM_GLOBAL,
+            com.pimentel.band9uploader.features.WeatherClient.WeatherModel.fromPref("gem_seamless"),
+        )
+
+        val autoUrl = com.pimentel.band9uploader.features.WeatherClient.buildForecastUrl(
+            -23.5505, -46.6333, com.pimentel.band9uploader.features.WeatherClient.WeatherModel.BEST_MATCH
+        )
+        assertTrue("Auto URL must not pass &models=", !autoUrl.contains("&models="))
+        val ecmwfUrl = com.pimentel.band9uploader.features.WeatherClient.buildForecastUrl(
+            -23.5505, -46.6333, com.pimentel.band9uploader.features.WeatherClient.WeatherModel.ECMWF_IFS
+        )
+        assertTrue("ECMWF URL must append &models=ecmwf_ifs025", ecmwfUrl.endsWith("&models=ecmwf_ifs025"))
+        val iconUrl = com.pimentel.band9uploader.features.WeatherClient.buildForecastUrl(
+            -23.5505, -46.6333, com.pimentel.band9uploader.features.WeatherClient.WeatherModel.DWD_ICON
+        )
+        assertTrue("ICON URL must append &models=icon_seamless", iconUrl.endsWith("&models=icon_seamless"))
+        val gfsUrl = com.pimentel.band9uploader.features.WeatherClient.buildForecastUrl(
+            -23.5505, -46.6333, com.pimentel.band9uploader.features.WeatherClient.WeatherModel.NOAA_GFS
+        )
+        assertTrue("GFS URL must append &models=gfs_seamless", gfsUrl.endsWith("&models=gfs_seamless"))
+        val gemUrl = com.pimentel.band9uploader.features.WeatherClient.buildForecastUrl(
+            -23.5505, -46.6333, com.pimentel.band9uploader.features.WeatherClient.WeatherModel.GEM_GLOBAL
+        )
+        assertTrue("GEM URL must append &models=gem_seamless", gemUrl.endsWith("&models=gem_seamless"))
 
         // 8b. Accent-insensitive NotificationKeywords filter check
         val normKw = com.pimentel.band9uploader.features.NotificationKeywords.prepareNormalized(

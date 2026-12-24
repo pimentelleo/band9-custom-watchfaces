@@ -596,6 +596,154 @@ class MutationHardeningTest {
     }
 
     @Test
+    fun notificationScheduleWeekdaysOvernightOverridesAndSerialization() {
+        // dayBitForCalendarDay exact mapping + out-of-range
+        assertEquals(NotificationSchedule.DAY_SUN, NotificationSchedule.dayBitForCalendarDay(Calendar.SUNDAY))
+        assertEquals(NotificationSchedule.DAY_MON, NotificationSchedule.dayBitForCalendarDay(Calendar.MONDAY))
+        assertEquals(NotificationSchedule.DAY_TUE, NotificationSchedule.dayBitForCalendarDay(Calendar.TUESDAY))
+        assertEquals(NotificationSchedule.DAY_WED, NotificationSchedule.dayBitForCalendarDay(Calendar.WEDNESDAY))
+        assertEquals(NotificationSchedule.DAY_THU, NotificationSchedule.dayBitForCalendarDay(Calendar.THURSDAY))
+        assertEquals(NotificationSchedule.DAY_FRI, NotificationSchedule.dayBitForCalendarDay(Calendar.FRIDAY))
+        assertEquals(NotificationSchedule.DAY_SAT, NotificationSchedule.dayBitForCalendarDay(Calendar.SATURDAY))
+        assertEquals(0, NotificationSchedule.dayBitForCalendarDay(0))
+        assertEquals(0, NotificationSchedule.dayBitForCalendarDay(8))
+        assertEquals(0, NotificationSchedule.dayBitForCalendarDay(-1))
+
+        // previousCalendarDay wrap-around + out-of-range
+        assertEquals(Calendar.SATURDAY, NotificationSchedule.previousCalendarDay(Calendar.SUNDAY))
+        assertEquals(Calendar.SUNDAY, NotificationSchedule.previousCalendarDay(Calendar.MONDAY))
+        assertEquals(Calendar.FRIDAY, NotificationSchedule.previousCalendarDay(Calendar.SATURDAY))
+        assertEquals(0, NotificationSchedule.previousCalendarDay(0))
+        assertEquals(0, NotificationSchedule.previousCalendarDay(8))
+
+        // Empty mask and high-bit-only mask block everything
+        assertFalse(NotificationSchedule.isAllowed(600, Calendar.MONDAY, 0, 1400, 0))
+        assertFalse(NotificationSchedule.isAllowed(600, Calendar.MONDAY, 0, 1400, 0x100))
+
+        // 24h (start == end) respects selected day mask
+        assertTrue(NotificationSchedule.isAllowed(0, Calendar.MONDAY, 600, 600, NotificationSchedule.WEEKDAYS))
+        assertTrue(NotificationSchedule.isAllowed(1439, Calendar.FRIDAY, 600, 600, NotificationSchedule.WEEKDAYS))
+        assertFalse(NotificationSchedule.isAllowed(600, Calendar.SATURDAY, 600, 600, NotificationSchedule.WEEKDAYS))
+        assertFalse(NotificationSchedule.isAllowed(600, Calendar.SUNDAY, 600, 600, NotificationSchedule.WEEKDAYS))
+        assertTrue(NotificationSchedule.isAllowed(600, Calendar.SATURDAY, 600, 600, NotificationSchedule.WEEKENDS))
+
+        // Daytime window boundaries + weekday mask + clamping
+        assertFalse(NotificationSchedule.isAllowed(479, Calendar.MONDAY, 480, 1080, NotificationSchedule.WEEKDAYS))
+        assertTrue(NotificationSchedule.isAllowed(480, Calendar.MONDAY, 480, 1080, NotificationSchedule.WEEKDAYS))
+        assertTrue(NotificationSchedule.isAllowed(1079, Calendar.FRIDAY, 480, 1080, NotificationSchedule.WEEKDAYS))
+        assertFalse(NotificationSchedule.isAllowed(1080, Calendar.FRIDAY, 480, 1080, NotificationSchedule.WEEKDAYS))
+        assertFalse(NotificationSchedule.isAllowed(600, Calendar.SATURDAY, 480, 1080, NotificationSchedule.WEEKDAYS))
+        assertTrue(NotificationSchedule.isAllowed(-5, Calendar.MONDAY, -10, 60, NotificationSchedule.DAY_MON))
+        assertFalse(NotificationSchedule.isAllowed(9999, Calendar.MONDAY, 1400, 9999, NotificationSchedule.DAY_MON))
+        assertTrue(NotificationSchedule.isAllowed(9999, Calendar.MONDAY, 1400, 10, NotificationSchedule.DAY_MON))
+
+        // Overnight window (22:00..07:00) on WEEKDAYS checks previous day after midnight
+        assertFalse(NotificationSchedule.isAllowed(21 * 60 + 59, Calendar.MONDAY, 22 * 60, 7 * 60, NotificationSchedule.WEEKDAYS))
+        assertTrue(NotificationSchedule.isAllowed(22 * 60, Calendar.MONDAY, 22 * 60, 7 * 60, NotificationSchedule.WEEKDAYS))
+        assertTrue(NotificationSchedule.isAllowed(6 * 60 + 59, Calendar.TUESDAY, 22 * 60, 7 * 60, NotificationSchedule.WEEKDAYS))
+        assertFalse(NotificationSchedule.isAllowed(7 * 60, Calendar.TUESDAY, 22 * 60, 7 * 60, NotificationSchedule.WEEKDAYS))
+        assertFalse(NotificationSchedule.isAllowed(12 * 60, Calendar.WEDNESDAY, 22 * 60, 7 * 60, NotificationSchedule.WEEKDAYS))
+        assertTrue(NotificationSchedule.isAllowed(2 * 60, Calendar.SATURDAY, 22 * 60, 7 * 60, NotificationSchedule.WEEKDAYS)) // started Fri 22:00
+        assertFalse(NotificationSchedule.isAllowed(22 * 60, Calendar.SATURDAY, 22 * 60, 7 * 60, NotificationSchedule.WEEKDAYS))
+        assertFalse(NotificationSchedule.isAllowed(2 * 60, Calendar.MONDAY, 22 * 60, 7 * 60, NotificationSchedule.WEEKDAYS)) // started Sun 22:00
+
+        // Overnight window on WEEKENDS checks Saturday/Sunday wrap
+        assertTrue(NotificationSchedule.isAllowed(2 * 60, Calendar.SUNDAY, 22 * 60, 7 * 60, NotificationSchedule.WEEKENDS)) // started Sat 22:00
+        assertTrue(NotificationSchedule.isAllowed(2 * 60, Calendar.MONDAY, 22 * 60, 7 * 60, NotificationSchedule.WEEKENDS)) // started Sun 22:00
+        assertFalse(NotificationSchedule.isAllowed(2 * 60, Calendar.SATURDAY, 22 * 60, 7 * 60, NotificationSchedule.WEEKENDS)) // started Fri 22:00
+
+        // isRuleAllowed
+        val disabledRule = NotificationSchedule.Rule(enabled = false, startMinutes = 9 * 60, endMinutes = 10 * 60, daysMask = 0)
+        val weekdayWorkRule = NotificationSchedule.Rule(enabled = true, startMinutes = 9 * 60, endMinutes = 18 * 60, daysMask = NotificationSchedule.WEEKDAYS)
+        assertTrue(NotificationSchedule.isRuleAllowed(20 * 60, Calendar.SUNDAY, disabledRule))
+        assertTrue(NotificationSchedule.isRuleAllowed(9 * 60, Calendar.MONDAY, weekdayWorkRule))
+        assertFalse(NotificationSchedule.isRuleAllowed(9 * 60, Calendar.SATURDAY, weekdayWorkRule))
+
+        // isPackageAllowed precedence: enabled per-app override always wins (even when global is off or stricter)
+        val appRules = mapOf(
+            "com.microsoft.teams" to weekdayWorkRule,
+            "com.whatsapp" to NotificationSchedule.Rule(enabled = true, startMinutes = 0, endMinutes = 0, daysMask = NotificationSchedule.ALL_DAYS),
+            "com.disabled.rule" to NotificationSchedule.Rule(enabled = false, startMinutes = 9 * 60, endMinutes = 10 * 60, daysMask = 0),
+        )
+        assertFalse(NotificationSchedule.isPackageAllowed("com.microsoft.teams", 20 * 60, Calendar.MONDAY, disabledRule, appRules))
+        assertTrue(NotificationSchedule.isPackageAllowed("com.microsoft.teams", 10 * 60, Calendar.MONDAY, disabledRule, appRules))
+        assertTrue(NotificationSchedule.isPackageAllowed("com.whatsapp", 3 * 60, Calendar.SUNDAY, weekdayWorkRule, appRules))
+        assertFalse(NotificationSchedule.isPackageAllowed("com.disabled.rule", 3 * 60, Calendar.SUNDAY, weekdayWorkRule, appRules))
+        assertTrue(NotificationSchedule.isPackageAllowed("com.disabled.rule", 10 * 60, Calendar.MONDAY, weekdayWorkRule, appRules))
+        assertFalse(NotificationSchedule.isPackageAllowed("com.other.app", 3 * 60, Calendar.SUNDAY, weekdayWorkRule, appRules))
+        assertTrue(NotificationSchedule.isPackageAllowed("com.other.app", 10 * 60, Calendar.MONDAY, weekdayWorkRule, appRules))
+
+        // isPackageAllowedNow with explicit GregorianCalendar dates
+        val monday10 = GregorianCalendar(2026, Calendar.MAY, 4, 10, 0)
+        assertEquals(Calendar.MONDAY, monday10.get(Calendar.DAY_OF_WEEK))
+        val saturday10 = GregorianCalendar(2026, Calendar.MAY, 9, 10, 0)
+        assertEquals(Calendar.SATURDAY, saturday10.get(Calendar.DAY_OF_WEEK))
+        assertTrue(NotificationSchedule.isPackageAllowedNow("com.microsoft.teams", disabledRule, appRules, monday10))
+        assertFalse(NotificationSchedule.isPackageAllowedNow("com.microsoft.teams", disabledRule, appRules, saturday10))
+        assertTrue(NotificationSchedule.isPackageAllowedNow("com.whatsapp", weekdayWorkRule, appRules, saturday10))
+
+        // formatDays for every special & single-day combination + high-bit mask
+        assertEquals("Nenhum dia", NotificationSchedule.formatDays(0))
+        assertEquals("Todos os dias", NotificationSchedule.formatDays(NotificationSchedule.ALL_DAYS))
+        assertEquals("Todos os dias", NotificationSchedule.formatDays(0xFF))
+        assertEquals("Seg–Sex", NotificationSchedule.formatDays(NotificationSchedule.WEEKDAYS))
+        assertEquals("Sáb, Dom", NotificationSchedule.formatDays(NotificationSchedule.WEEKENDS))
+        assertEquals("Seg", NotificationSchedule.formatDays(NotificationSchedule.DAY_MON))
+        assertEquals("Ter", NotificationSchedule.formatDays(NotificationSchedule.DAY_TUE))
+        assertEquals("Qua", NotificationSchedule.formatDays(NotificationSchedule.DAY_WED))
+        assertEquals("Qui", NotificationSchedule.formatDays(NotificationSchedule.DAY_THU))
+        assertEquals("Sex", NotificationSchedule.formatDays(NotificationSchedule.DAY_FRI))
+        assertEquals("Sáb", NotificationSchedule.formatDays(NotificationSchedule.DAY_SAT))
+        assertEquals("Dom", NotificationSchedule.formatDays(NotificationSchedule.DAY_SUN))
+        assertEquals(
+            "Seg, Qua, Sex",
+            NotificationSchedule.formatDays(NotificationSchedule.DAY_MON or NotificationSchedule.DAY_WED or NotificationSchedule.DAY_FRI),
+        )
+
+        // formatRuleSummary
+        assertEquals("Todos os dias · 24h", NotificationSchedule.formatRuleSummary(NotificationSchedule.Rule(true, 600, 600, NotificationSchedule.ALL_DAYS)))
+        assertEquals("Seg–Sex · 09:00–18:00", NotificationSchedule.formatRuleSummary(weekdayWorkRule))
+
+        // encodeAppRules & decodeAppRules round-trip, sorting, filtering invalid keys & clamping
+        assertEquals("", NotificationSchedule.encodeAppRules(emptyMap()))
+        assertTrue(NotificationSchedule.decodeAppRules("").isEmpty())
+        assertTrue(NotificationSchedule.decodeAppRules("   \n\t  ").isEmpty())
+
+        val toEncode = mapOf(
+            "com.z.app" to NotificationSchedule.Rule(false, -5, 2000, 0xFF),
+            "com.a.app" to NotificationSchedule.Rule(true, 8 * 60 + 30, 17 * 60 + 45, NotificationSchedule.WEEKDAYS),
+            "" to NotificationSchedule.Rule(true, 0, 60, 1),
+            "bad|pkg" to NotificationSchedule.Rule(true, 0, 60, 1),
+            "bad\npkg" to NotificationSchedule.Rule(true, 0, 60, 1),
+            "bad\rpkg" to NotificationSchedule.Rule(true, 0, 60, 1),
+        )
+        val encoded = NotificationSchedule.encodeAppRules(toEncode)
+        assertEquals(
+            "com.a.app|1|510|1065|62\ncom.z.app|0|0|1439|127",
+            encoded,
+        )
+        val decoded = NotificationSchedule.decodeAppRules(encoded)
+        assertEquals(2, decoded.size)
+        assertEquals(NotificationSchedule.Rule(true, 510, 1065, NotificationSchedule.WEEKDAYS), decoded["com.a.app"])
+        assertEquals(NotificationSchedule.Rule(false, 0, 1439, NotificationSchedule.ALL_DAYS), decoded["com.z.app"])
+
+        // Malformed decode lines ignored cleanly
+        val noisy = listOf(
+            "",
+            "only|four|parts|here",
+            "   |1|0|60|1",
+            "com.bad.flag|2|0|60|1",
+            "com.bad.start|1|abc|60|1",
+            "com.bad.end|1|0|xyz|1",
+            "com.bad.mask|1|0|60|nope",
+            "  com.ok.app|1|60|120|65  ",
+        ).joinToString("\n")
+        val decodedNoisy = NotificationSchedule.decodeAppRules(noisy)
+        assertEquals(1, decodedNoisy.size)
+        assertEquals(NotificationSchedule.Rule(true, 60, 120, NotificationSchedule.WEEKENDS), decodedNoisy["com.ok.app"])
+    }
+
+    @Test
     fun notificationKeywordsNormalizationParsingDeduplicationAndSorting() {
         assertEquals("", NotificationKeywords.normalize(""))
         assertEquals("promocao acao", NotificationKeywords.normalize("  PrOmOçÃo Ação  "))

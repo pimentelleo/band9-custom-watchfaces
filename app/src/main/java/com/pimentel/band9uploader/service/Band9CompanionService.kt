@@ -968,7 +968,11 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
         }
         if (weatherInFlight) return
         weatherInFlight = true
-        onLog(if (useAutoLoc) "Atualizando clima por localização aproximada (sem GPS)..." else "Consultando Open-Meteo para ${prefs.weatherCity} (sem GPS)...")
+        val model = WeatherClient.WeatherModel.fromPref(prefs.weatherModel)
+        onLog(
+            if (useAutoLoc) "Atualizando clima por localização aproximada (sem GPS · ${model.shortTag})..."
+            else "Consultando Open-Meteo para ${prefs.weatherCity} (sem GPS · ${model.shortTag})..."
+        )
         weatherExecutor.execute {
             try {
                 var city = prefs.weatherCity
@@ -995,10 +999,10 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
                     }
                     return@execute
                 }
-                val snap = WeatherClient.fetchWeather(city, lat, lon)
+                val snap = WeatherClient.fetchWeather(city, lat, lon, model)
                 cachedWeather = snap
                 prefs.lastWeatherFetchMs = System.currentTimeMillis()
-                prefs.lastWeatherSummary = "${snap.cityName}: ${snap.tempC}°C · ${WeatherClient.wmoDescriptionPt(snap.conditionCode)} (${snap.humidityPct}%)"
+                prefs.lastWeatherSummary = "${snap.cityName}: ${snap.tempC}°C · ${WeatherClient.wmoDescriptionPt(snap.conditionCode)} (${snap.humidityPct}%) · ${model.shortTag}"
                 mainHandler.post {
                     weatherInFlight = false
                     if (bleClient.isAuthenticated) {

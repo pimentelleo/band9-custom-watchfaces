@@ -57,6 +57,23 @@ class AppPrefs(context: Context) {
         get() = sp.getInt("notif_end_min", 22 * 60)
         set(v) = sp.edit().putInt("notif_end_min", v.coerceIn(0, 1439)).apply()
 
+    /** Allowed notification weekdays bitmask (Calendar.SUNDAY..SATURDAY -> bit 0..6, default all 7 days). */
+    var notifDaysMask: Int
+        get() = sp.getInt("notif_days_mask", NotificationSchedule.ALL_DAYS) and NotificationSchedule.ALL_DAYS
+        set(v) = sp.edit().putInt("notif_days_mask", v and NotificationSchedule.ALL_DAYS).apply()
+
+    /** Encoded per-app schedule overrides (one line per package). */
+    var notifAppSchedulesRaw: String
+        get() = sp.getString("notif_app_schedules", "") ?: ""
+        set(v) = sp.edit().putString("notif_app_schedules", v).apply()
+
+    fun getNotifAppSchedules(): Map<String, NotificationSchedule.Rule> =
+        NotificationSchedule.decodeAppRules(notifAppSchedulesRaw)
+
+    fun setNotifAppSchedules(rules: Map<String, NotificationSchedule.Rule>) {
+        notifAppSchedulesRaw = NotificationSchedule.encodeAppRules(rules)
+    }
+
     var studioFavoritesRaw: String
         get() = sp.getString("studio_favorites_json", "") ?: ""
         set(v) = sp.edit().putString("studio_favorites_json", v).apply()
@@ -147,6 +164,10 @@ class AppPrefs(context: Context) {
     var weatherLon: Double
         get() = java.lang.Double.longBitsToDouble(sp.getLong("weather_lon", java.lang.Double.doubleToRawLongBits(0.0)))
         set(v) = sp.edit().putLong("weather_lon", java.lang.Double.doubleToRawLongBits(v)).apply()
+
+    var weatherModel: String
+        get() = WeatherClient.WeatherModel.fromPref(sp.getString("weather_model", "")).apiParam
+        set(v) = sp.edit().putString("weather_model", WeatherClient.WeatherModel.fromPref(v).apiParam).apply()
 
     var lastWeatherSummary: String
         get() = sp.getString("weather_last_summary", "") ?: ""

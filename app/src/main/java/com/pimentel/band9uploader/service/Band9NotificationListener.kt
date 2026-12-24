@@ -60,6 +60,10 @@ class Band9NotificationListener : NotificationListenerService() {
     @Volatile
     private var cachedEndMinutes: Int = 22 * 60
     @Volatile
+    private var cachedDaysMask: Int = com.pimentel.band9uploader.features.NotificationSchedule.ALL_DAYS
+    @Volatile
+    private var cachedAppSchedules: Map<String, com.pimentel.band9uploader.features.NotificationSchedule.Rule> = emptyMap()
+    @Volatile
     private var cachedAllowedPackages: Set<String> = emptySet()
     @Volatile
     private var cachedBlockedKeywords: List<String> = emptyList()
@@ -80,6 +84,10 @@ class Band9NotificationListener : NotificationListenerService() {
         cachedScheduleEnabled = sp.getBoolean("notif_sched_on", false)
         cachedStartMinutes = sp.getInt("notif_start_min", 8 * 60)
         cachedEndMinutes = sp.getInt("notif_end_min", 22 * 60)
+        cachedDaysMask = sp.getInt("notif_days_mask", com.pimentel.band9uploader.features.NotificationSchedule.ALL_DAYS) and com.pimentel.band9uploader.features.NotificationSchedule.ALL_DAYS
+        cachedAppSchedules = com.pimentel.band9uploader.features.NotificationSchedule.decodeAppRules(
+            sp.getString("notif_app_schedules", "") ?: ""
+        )
         cachedAllowedPackages = sp.getStringSet("allowed_pkgs", emptySet())?.toSet() ?: emptySet()
         cachedBlockedKeywords = com.pimentel.band9uploader.features.NotificationKeywords.prepareNormalized(
             sp.getStringSet("notif_blocked_keywords", emptySet()) ?: emptySet()
@@ -157,10 +165,16 @@ class Band9NotificationListener : NotificationListenerService() {
             val pm = getSystemService(android.os.PowerManager::class.java)
             if (pm?.isInteractive == true) return
         }
-        if (cachedScheduleEnabled && !com.pimentel.band9uploader.features.NotificationSchedule.isAllowedNow(cachedStartMinutes, cachedEndMinutes)) {
+        if (!cachedAllowedPackages.contains(pkg)) return
+        val globalRule = com.pimentel.band9uploader.features.NotificationSchedule.Rule(
+            enabled = cachedScheduleEnabled,
+            startMinutes = cachedStartMinutes,
+            endMinutes = cachedEndMinutes,
+            daysMask = cachedDaysMask,
+        )
+        if (!com.pimentel.band9uploader.features.NotificationSchedule.isPackageAllowedNow(pkg, globalRule, cachedAppSchedules)) {
             return
         }
-        if (!cachedAllowedPackages.contains(pkg)) return
 
         val notif = sbn.notification ?: return
         val flags = notif.flags

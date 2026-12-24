@@ -14,6 +14,58 @@ import kotlin.math.roundToInt
  */
 object WeatherClient {
 
+    enum class WeatherModel(
+        val apiParam: String,
+        val label: String,
+        val shortTag: String,
+        val description: String,
+    ) {
+        BEST_MATCH(
+            apiParam = "",
+            label = "Auto (Best Match)",
+            shortTag = "Auto",
+            description = "Open-Meteo combina o melhor modelo para a região",
+        ),
+        ECMWF_IFS(
+            apiParam = "ecmwf_ifs025",
+            label = "ECMWF (Europeu)",
+            shortTag = "ECMWF",
+            description = "Referência global em temperatura e frentes frias",
+        ),
+        DWD_ICON(
+            apiParam = "icon_seamless",
+            label = "ICON (Alemão)",
+            shortTag = "ICON",
+            description = "Alta precisão em nuvens e chuva localizada",
+        ),
+        NOAA_GFS(
+            apiParam = "gfs_seamless",
+            label = "GFS (NOAA EUA)",
+            shortTag = "GFS",
+            description = "Atualização frequente + índice UV completo",
+        ),
+        GEM_GLOBAL(
+            apiParam = "gem_seamless",
+            label = "GEM (Canadá)",
+            shortTag = "GEM",
+            description = "Modelo global estável para as Américas",
+        ),
+        ;
+
+        companion object {
+            fun fromPref(raw: String?): WeatherModel {
+                val cleaned = raw?.trim().orEmpty()
+                if (cleaned.isEmpty() || cleaned.equals("best_match", ignoreCase = true)) {
+                    return BEST_MATCH
+                }
+                return entries.firstOrNull {
+                    it.apiParam.equals(cleaned, ignoreCase = true) ||
+                        it.name.equals(cleaned, ignoreCase = true)
+                } ?: BEST_MATCH
+            }
+        }
+    }
+
     data class GeoCity(
         val name: String,
         val admin: String,
@@ -23,6 +75,24 @@ object WeatherClient {
     ) {
         val displayName: String
             get() = listOf(name, admin, country).filter { it.isNotBlank() }.distinct().joinToString(", ")
+    }
+
+    fun buildForecastUrl(
+        lat: Double,
+        lon: Double,
+        model: WeatherModel = WeatherModel.BEST_MATCH,
+    ): String {
+        val base = String.format(
+            Locale.ROOT,
+            "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f" +
+                "&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,wind_direction_10m,surface_pressure" +
+                "&hourly=temperature_2m,weather_code,wind_speed_10m,wind_direction_10m" +
+                "&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max" +
+                "&timezone=auto&forecast_days=6&forecast_hours=24",
+            lat,
+            lon,
+        )
+        return if (model.apiParam.isNotEmpty()) "$base&models=${model.apiParam}" else base
     }
 
     fun searchCities(query: String): List<GeoCity> {
@@ -46,17 +116,13 @@ object WeatherClient {
         return list
     }
 
-    fun fetchWeather(cityName: String, lat: Double, lon: Double): XiaomiProto.WeatherSnapshot {
-        val url = String.format(
-            Locale.ROOT,
-            "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f" +
-                "&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,wind_direction_10m,surface_pressure" +
-                "&hourly=temperature_2m,weather_code,wind_speed_10m,wind_direction_10m" +
-                "&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max" +
-                "&timezone=auto&forecast_days=6&forecast_hours=24",
-            lat,
-            lon,
-        )
+    fun fetchWeather(
+        cityName: String,
+        lat: Double,
+        lon: Double,
+        model: WeatherModel = WeatherModel.BEST_MATCH,
+    ): XiaomiProto.WeatherSnapshot {
+        val url = buildForecastUrl(lat, lon, model)
         val json = JSONObject(httpGet(url))
         val cur = json.getJSONObject("current")
         val dailyObj = json.getJSONObject("daily")
@@ -71,15 +137,19 @@ object WeatherClient {
         val uvs = dailyObj.optJSONArray("uv_index_max")
 
         val dailyList = mutableListOf<XiaomiProto.DailyWeatherDay>()
-        val n = minOf(6, codes.length())
+        val n = minOf(6, codes.length(), maxs.length(), mins.length())
         for (i in 0 until n) {
+            if (codes.isNull(i) || maxs.isNull(i) || mins.isNull(i)) continue
+            val minVal = safeArrDouble(mins, i, Double.NaN)
+            val maxVal = safeArrDouble(maxs, i, Double.NaN)
+            if (minVal.isNaN() || maxVal.isNaN()) continue
             dailyList.add(
                 XiaomiProto.DailyWeatherDay(
-                    conditionCode = wmoToXiaomi(codes.getInt(i)),
-                    minTempC = mins.getDouble(i).roundToInt(),
-                    maxTempC = maxs.getDouble(i).roundToInt(),
-                    sunriseIso = normalizeIsoTimestamp(sunrises.optString(i, ""), tzSuffix),
-                    sunsetIso = normalizeIsoTimestamp(sunsets.optString(i, ""), tzSuffix),
+                    conditionCode = wmoToXiaomi(codes.optInt(i, 1)),
+                    minTempC = minVal.roundToInt(),
+                    maxTempC = maxVal.roundToInt(),
+                    sunriseIso = normalizeIsoTimestamp(if (sunrises.isNull(i)) "" else sunrises.optString(i, ""), tzSuffix),
+                    sunsetIso = normalizeIsoTimestamp(if (sunsets.isNull(i)) "" else sunsets.optString(i, ""), tzSuffix),
                 )
             )
         }
@@ -93,34 +163,63 @@ object WeatherClient {
             val hDirs = hourlyObj.optJSONArray("wind_direction_10m")
             val hCount = minOf(24, hTemps?.length() ?: 0, hCodes?.length() ?: 0)
             for (i in 0 until hCount) {
+                if (hTemps!!.isNull(i) || hCodes!!.isNull(i)) continue
+                val tempVal = safeArrDouble(hTemps, i, Double.NaN)
+                if (tempVal.isNaN()) continue
+                val windVal = if (hWinds != null && i < hWinds.length() && !hWinds.isNull(i)) {
+                    safeArrDouble(hWinds, i, 0.0)
+                } else {
+                    0.0
+                }
+                val dirVal = if (hDirs != null && i < hDirs.length() && !hDirs.isNull(i)) {
+                    hDirs.optInt(i, 0)
+                } else {
+                    0
+                }
                 hourlyList.add(
                     XiaomiProto.HourlyWeatherItem(
-                        conditionCode = wmoToXiaomi(hCodes!!.getInt(i)),
-                        tempC = hTemps!!.getDouble(i).roundToInt(),
-                        windBeaufort = kmhToBeaufort(hWinds?.optDouble(i, 0.0) ?: 0.0),
-                        windDirDeg = hDirs?.optInt(i, 0) ?: 0,
+                        conditionCode = wmoToXiaomi(hCodes.optInt(i, 1)),
+                        tempC = tempVal.roundToInt(),
+                        windBeaufort = kmhToBeaufort(windVal),
+                        windDirDeg = dirVal,
                     )
                 )
             }
         }
 
         val pubIso = XiaomiProto.formatIsoWithColonOffset(System.currentTimeMillis())
-        val windKmh = cur.optDouble("wind_speed_10m", 0.0)
-        val uvToday = if (uvs != null && uvs.length() > 0) uvs.optDouble(0, 0.0).roundToInt() else 0
+        val windKmh = safeDouble(cur, "wind_speed_10m", 0.0)
+        val uvToday = if (uvs != null && uvs.length() > 0 && !uvs.isNull(0)) {
+            safeArrDouble(uvs, 0, 0.0).roundToInt()
+        } else {
+            0
+        }
 
         return XiaomiProto.WeatherSnapshot(
             cityName = cityName,
             pubTimeIso = pubIso,
             conditionCode = wmoToXiaomi(cur.optInt("weather_code", 0)),
-            tempC = cur.optDouble("temperature_2m", 0.0).roundToInt(),
+            tempC = safeDouble(cur, "temperature_2m", 0.0).roundToInt(),
             humidityPct = cur.optInt("relative_humidity_2m", 0),
             windBeaufort = kmhToBeaufort(windKmh),
             windDirDeg = cur.optInt("wind_direction_10m", 0),
             uvIndex = uvToday,
-            pressurePa = (cur.optDouble("surface_pressure", 1013.0) * 100.0).toFloat(),
+            pressurePa = (safeDouble(cur, "surface_pressure", 1013.0) * 100.0).toFloat(),
             daily = dailyList,
             hourly = hourlyList,
         )
+    }
+
+    private fun safeDouble(obj: JSONObject, key: String, fallback: Double): Double {
+        if (obj.isNull(key)) return fallback
+        val v = obj.optDouble(key, fallback)
+        return if (v.isNaN() || v.isInfinite()) fallback else v
+    }
+
+    private fun safeArrDouble(arr: org.json.JSONArray, index: Int, fallback: Double): Double {
+        if (arr.isNull(index)) return fallback
+        val v = arr.optDouble(index, fallback)
+        return if (v.isNaN() || v.isInfinite()) fallback else v
     }
 
     private fun formatOffsetWithColon(offsetSec: Int): String {

@@ -1,0 +1,274 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_dialog_surface"
+    android:orientation="vertical"
+    android:padding="20dp">
+
+    <!-- Header -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <FrameLayout
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:layout_marginEnd="12dp"
+            android:background="@drawable/bg_icon_badge">
+
+            <ImageView
+                android:layout_width="19dp"
+                android:layout_height="19dp"
+                android:layout_gravity="center"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_ui_alarm"
+                app:tint="@color/brand_mint" />
+        </FrameLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="REGRA POR APLICATIVO"
+                android:textAppearance="@style/TextAppearance.Band9.Kicker" />
+
+            <TextView
+                android:id="@+id/tvAppSchedTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="1dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="@color/text_primary"
+                android:textSize="17sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvAppSchedPkg"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="monospace"
+                android:maxLines="1"
+                android:textColor="@color/text_muted"
+                android:textSize="10.5sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <com.google.android.material.materialswitch.MaterialSwitch
+        android:id="@+id/swAppSchedEnabled"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:text="Usar horário e dias próprios"
+        android:textColor="@color/text_primary" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Quando ativo, substitui a regra geral apenas para este app."
+        android:textColor="@color/text_secondary"
+        android:textSize="11.5sp" />
+
+    <!-- Time window -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:orientation="horizontal">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnAppSchedStart"
+            style="@style/Widget.Band9.Button.Tonal"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="6dp"
+            android:layout_weight="1"
+            android:text="Início: 08:00" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnAppSchedEnd"
+            style="@style/Widget.Band9.Button.Tonal"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:layout_weight="1"
+            android:text="Fim: 22:00" />
+    </LinearLayout>
+
+    <!-- Quick presets -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:orientation="horizontal">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnAppSchedPresetWeekdays"
+            style="@style/Widget.Band9.Button.Outlined"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="4dp"
+            android:layout_weight="1"
+            android:minHeight="36dp"
+            android:text="Seg–Sex"
+            android:textSize="11.5sp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnAppSchedPresetWeekend"
+            style="@style/Widget.Band9.Button.Outlined"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="2dp"
+            android:layout_marginEnd="2dp"
+            android:layout_weight="1"
+            android:minHeight="36dp"
+            android:text="Fim sem."
+            android:textSize="11.5sp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnAppSchedPresetAll"
+            style="@style/Widget.Band9.Button.Outlined"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_weight="1"
+            android:minHeight="36dp"
+            android:text="Todos"
+            android:textSize="11.5sp" />
+    </LinearLayout>
+
+    <!-- Days of week -->
+    <com.google.android.material.chip.ChipGroup
+        android:id="@+id/chipGroupAppSchedDays"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        app:chipSpacingHorizontal="4dp"
+        app:chipSpacingVertical="4dp"
+        app:singleSelection="false">
+
+        <com.google.android.material.chip.Chip
+            android:id="@+id/chipAppSchedMon"
+            style="@style/Widget.Band9.Chip"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Seg"
+            android:textSize="11.5sp"
+            app:checkedIconVisible="false"
+            app:chipMinTouchTargetSize="36dp" />
+
+        <com.google.android.material.chip.Chip
+            android:id="@+id/chipAppSchedTue"
+            style="@style/Widget.Band9.Chip"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Ter"
+            android:textSize="11.5sp"
+            app:checkedIconVisible="false"
+            app:chipMinTouchTargetSize="36dp" />
+
+        <com.google.android.material.chip.Chip
+            android:id="@+id/chipAppSchedWed"
+            style="@style/Widget.Band9.Chip"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Qua"
+            android:textSize="11.5sp"
+            app:checkedIconVisible="false"
+            app:chipMinTouchTargetSize="36dp" />
+
+        <com.google.android.material.chip.Chip
+            android:id="@+id/chipAppSchedThu"
+            style="@style/Widget.Band9.Chip"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Qui"
+            android:textSize="11.5sp"
+            app:checkedIconVisible="false"
+            app:chipMinTouchTargetSize="36dp" />
+
+        <com.google.android.material.chip.Chip
+            android:id="@+id/chipAppSchedFri"
+            style="@style/Widget.Band9.Chip"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Sex"
+            android:textSize="11.5sp"
+            app:checkedIconVisible="false"
+            app:chipMinTouchTargetSize="36dp" />
+
+        <com.google.android.material.chip.Chip
+            android:id="@+id/chipAppSchedSat"
+            style="@style/Widget.Band9.Chip"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Sáb"
+            android:textSize="11.5sp"
+            app:checkedIconVisible="false"
+            app:chipMinTouchTargetSize="36dp" />
+
+        <com.google.android.material.chip.Chip
+            android:id="@+id/chipAppSchedSun"
+            style="@style/Widget.Band9.Chip"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Dom"
+            android:textSize="11.5sp"
+            app:checkedIconVisible="false"
+            app:chipMinTouchTargetSize="36dp" />
+    </com.google.android.material.chip.ChipGroup>
+
+    <TextView
+        android:id="@+id/tvAppSchedPreview"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:textColor="@color/brand_mint"
+        android:textSize="12sp" />
+
+    <!-- Footer -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:gravity="end"
+        android:orientation="horizontal">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnAppSchedClear"
+            style="@style/Widget.Band9.Button.Outlined"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="6dp"
+            android:text="Usar geral"
+            android:textSize="12sp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnAppSchedCancel"
+            style="@style/Widget.Band9.Button.Outlined"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="6dp"
+            android:text="Cancelar"
+            android:textSize="12sp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnAppSchedSave"
+            style="@style/Widget.Band9.Button.Primary"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minHeight="42dp"
+            android:text="Salvar"
+            android:textSize="12.5sp" />
+    </LinearLayout>
+</LinearLayout>

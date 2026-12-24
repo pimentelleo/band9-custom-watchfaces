@@ -1,7 +1,9 @@
 package com.pimentel.band9uploader.features
 
+import android.app.TimePickerDialog
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
@@ -9,13 +11,20 @@ import android.graphics.drawable.GradientDrawable
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.LayoutInflater
+import android.view.View
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.core.widget.ImageViewCompat
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.checkbox.MaterialCheckBox
+import com.google.android.material.chip.Chip
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.textfield.TextInputEditText
 import com.pimentel.band9uploader.R
 
@@ -64,6 +73,7 @@ object AppPickerDialog {
             .sortedBy { it.label.lowercase() }
 
         val selected = prefs.allowedPackages.toMutableSet()
+        val appSchedules = prefs.getNotifAppSchedules().toMutableMap()
 
         val inflater = LayoutInflater.from(context)
         val view = inflater.inflate(R.layout.dialog_app_picker, null)
@@ -79,7 +89,12 @@ object AppPickerDialog {
         tvTitle.text = "Apps permitidos (${allApps.size})"
 
         fun updateBadge() {
-            tvSelectedBadge.text = "${selected.size} sel."
+            val customCount = selected.count { appSchedules[it]?.enabled == true }
+            tvSelectedBadge.text = if (customCount > 0) {
+                "${selected.size} sel. · $customCount regra(s)"
+            } else {
+                "${selected.size} sel."
+            }
             tvSelectedBadge.setTextColor(if (selected.isNotEmpty()) 0xFF5CE08C.toInt() else 0xFF8E9BA8.toInt())
             tvSelectedBadge.background = GradientDrawable().apply {
                 cornerRadius = 20f
@@ -99,6 +114,9 @@ object AppPickerDialog {
                 val ivIcon = row.findViewById<ImageView>(R.id.ivAppIcon)
                 val tvLabel = row.findViewById<TextView>(R.id.tvAppLabel)
                 val tvPkg = row.findViewById<TextView>(R.id.tvAppPkg)
+                val tvScheduleBadge = row.findViewById<TextView>(R.id.tvAppScheduleBadge)
+                val btnAppSchedule = row.findViewById<FrameLayout>(R.id.btnAppSchedule)
+                val ivAppScheduleIcon = row.findViewById<ImageView>(R.id.ivAppScheduleIcon)
                 val cb = row.findViewById<MaterialCheckBox>(R.id.cbAppSelected)
 
                 if (app.icon != null) ivIcon.setImageDrawable(app.icon)
@@ -112,7 +130,43 @@ object AppPickerDialog {
                         if (checked) R.drawable.bg_list_row_featured else R.drawable.bg_list_row_card
                     )
                 }
+
+                fun applyScheduleVisual(rule: NotificationSchedule.Rule?) {
+                    if (rule != null && rule.enabled) {
+                        tvScheduleBadge.visibility = View.VISIBLE
+                        tvScheduleBadge.text = NotificationSchedule.formatRuleSummary(rule)
+                        btnAppSchedule.setBackgroundResource(R.drawable.bg_icon_badge)
+                        ImageViewCompat.setImageTintList(
+                            ivAppScheduleIcon,
+                            ColorStateList.valueOf(ContextCompat.getColor(context, R.color.brand_mint)),
+                        )
+                    } else {
+                        tvScheduleBadge.visibility = View.GONE
+                        btnAppSchedule.setBackgroundResource(R.drawable.bg_recessed_panel)
+                        ImageViewCompat.setImageTintList(
+                            ivAppScheduleIcon,
+                            ColorStateList.valueOf(ContextCompat.getColor(context, R.color.text_muted)),
+                        )
+                    }
+                }
+
                 applyChecked(selected.contains(app.pkg))
+                applyScheduleVisual(appSchedules[app.pkg])
+
+                btnAppSchedule.setOnClickListener {
+                    showAppScheduleEditor(context, app, appSchedules[app.pkg], prefs) { updatedRule ->
+                        if (updatedRule != null && updatedRule.enabled) {
+                            appSchedules[app.pkg] = updatedRule
+                            if (selected.add(app.pkg)) {
+                                applyChecked(true)
+                            }
+                        } else {
+                            appSchedules.remove(app.pkg)
+                        }
+                        applyScheduleVisual(appSchedules[app.pkg])
+                        updateBadge()
+                    }
+                }
 
                 row.setOnClickListener {
                     val nowChecked = !selected.contains(app.pkg)
@@ -155,8 +209,157 @@ object AppPickerDialog {
         btnCancel.setOnClickListener { dialog.dismiss() }
         btnSave.setOnClickListener {
             prefs.allowedPackages = selected
+            prefs.setNotifAppSchedules(appSchedules)
             onSaved(selected)
             Toast.makeText(context, "${selected.size} apps salvos no filtro.", Toast.LENGTH_SHORT).show()
+            dialog.dismiss()
+        }
+        dialog.show()
+    }
+
+    private fun showAppScheduleEditor(
+        context: Context,
+        app: AppEntry,
+        existing: NotificationSchedule.Rule?,
+        prefs: AppPrefs,
+        onResult: (NotificationSchedule.Rule?) -> Unit,
+    ) {
+        val view = LayoutInflater.from(context).inflate(R.layout.dialog_app_schedule, null)
+        val tvTitle = view.findViewById<TextView>(R.id.tvAppSchedTitle)
+        val tvPkg = view.findViewById<TextView>(R.id.tvAppSchedPkg)
+        val swEnabled = view.findViewById<MaterialSwitch>(R.id.swAppSchedEnabled)
+        val btnStart = view.findViewById<MaterialButton>(R.id.btnAppSchedStart)
+        val btnEnd = view.findViewById<MaterialButton>(R.id.btnAppSchedEnd)
+        val btnWeekdays = view.findViewById<MaterialButton>(R.id.btnAppSchedPresetWeekdays)
+        val btnWeekend = view.findViewById<MaterialButton>(R.id.btnAppSchedPresetWeekend)
+        val btnAll = view.findViewById<MaterialButton>(R.id.btnAppSchedPresetAll)
+        val dayChips = listOf(
+            view.findViewById<Chip>(R.id.chipAppSchedMon) to NotificationSchedule.DAY_MON,
+            view.findViewById<Chip>(R.id.chipAppSchedTue) to NotificationSchedule.DAY_TUE,
+            view.findViewById<Chip>(R.id.chipAppSchedWed) to NotificationSchedule.DAY_WED,
+            view.findViewById<Chip>(R.id.chipAppSchedThu) to NotificationSchedule.DAY_THU,
+            view.findViewById<Chip>(R.id.chipAppSchedFri) to NotificationSchedule.DAY_FRI,
+            view.findViewById<Chip>(R.id.chipAppSchedSat) to NotificationSchedule.DAY_SAT,
+            view.findViewById<Chip>(R.id.chipAppSchedSun) to NotificationSchedule.DAY_SUN,
+        )
+        val tvPreview = view.findViewById<TextView>(R.id.tvAppSchedPreview)
+        val btnClear = view.findViewById<MaterialButton>(R.id.btnAppSchedClear)
+        val btnCancel = view.findViewById<MaterialButton>(R.id.btnAppSchedCancel)
+        val btnSave = view.findViewById<MaterialButton>(R.id.btnAppSchedSave)
+
+        tvTitle.text = app.label
+        tvPkg.text = app.pkg
+
+        var startMin = existing?.startMinutes ?: prefs.notifStartMinutes
+        var endMin = existing?.endMinutes ?: prefs.notifEndMinutes
+        var daysMask = existing?.daysMask ?: prefs.notifDaysMask.let {
+            if (it == 0) NotificationSchedule.ALL_DAYS else it
+        }
+        var syncingChips = false
+
+        fun syncDayChips() {
+            syncingChips = true
+            dayChips.forEach { (chip, bit) ->
+                chip.isChecked = (daysMask and bit) != 0
+            }
+            syncingChips = false
+        }
+
+        fun refreshUi() {
+            val active = swEnabled.isChecked
+            btnStart.text = "Início: ${NotificationSchedule.formatMinutes(startMin)}"
+            btnEnd.text = "Fim: ${NotificationSchedule.formatMinutes(endMin)}"
+            btnStart.isEnabled = active
+            btnEnd.isEnabled = active
+            btnWeekdays.isEnabled = active
+            btnWeekend.isEnabled = active
+            btnAll.isEnabled = active
+            dayChips.forEach { (chip, _) -> chip.isEnabled = active }
+            tvPreview.text = if (active) {
+                if ((daysMask and NotificationSchedule.ALL_DAYS) == 0) {
+                    "Nenhum dia selecionado — notificações deste app serão bloqueadas."
+                } else {
+                    "Regra: ${NotificationSchedule.formatRuleSummary(NotificationSchedule.Rule(true, startMin, endMin, daysMask))}"
+                }
+            } else {
+                "Seguindo a regra geral de notificações."
+            }
+        }
+
+        fun pickTime(isStart: Boolean) {
+            val cur = if (isStart) startMin else endMin
+            val title = if (isStart) "Início (${app.label})" else "Fim (${app.label})"
+            val onPicked: (Int, Int) -> Unit = { h, m ->
+                val mins = h * 60 + m
+                if (isStart) startMin = mins else endMin = mins
+                refreshUi()
+            }
+            if (context is AppCompatActivity) {
+                ChronoDialogs.showTimePicker24h(
+                    activity = context,
+                    title = title,
+                    hour = cur / 60,
+                    minute = cur % 60,
+                    tag = if (isStart) "app_sched_start" else "app_sched_end",
+                    onPicked = onPicked,
+                )
+            } else {
+                TimePickerDialog(
+                    context,
+                    { _, h, m -> onPicked(h, m) },
+                    cur / 60,
+                    cur % 60,
+                    true,
+                ).apply { setTitle(title) }.show()
+            }
+        }
+
+        swEnabled.isChecked = existing?.enabled ?: true
+        syncDayChips()
+        refreshUi()
+
+        swEnabled.setOnCheckedChangeListener { _, _ -> refreshUi() }
+        btnStart.setOnClickListener { pickTime(isStart = true) }
+        btnEnd.setOnClickListener { pickTime(isStart = false) }
+        btnWeekdays.setOnClickListener {
+            daysMask = NotificationSchedule.WEEKDAYS
+            syncDayChips()
+            refreshUi()
+        }
+        btnWeekend.setOnClickListener {
+            daysMask = NotificationSchedule.WEEKENDS
+            syncDayChips()
+            refreshUi()
+        }
+        btnAll.setOnClickListener {
+            daysMask = NotificationSchedule.ALL_DAYS
+            syncDayChips()
+            refreshUi()
+        }
+        dayChips.forEach { (chip, bit) ->
+            chip.setOnCheckedChangeListener { _, checked ->
+                if (syncingChips) return@setOnCheckedChangeListener
+                daysMask = if (checked) (daysMask or bit) else (daysMask and bit.inv())
+                refreshUi()
+            }
+        }
+
+        val dialog = MaterialAlertDialogBuilder(context, R.style.ThemeOverlay_Band9_Dialog)
+            .setView(view)
+            .create()
+        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+
+        btnClear.setOnClickListener {
+            onResult(null)
+            dialog.dismiss()
+        }
+        btnCancel.setOnClickListener { dialog.dismiss() }
+        btnSave.setOnClickListener {
+            if (swEnabled.isChecked) {
+                onResult(NotificationSchedule.Rule(true, startMin, endMin, daysMask))
+            } else {
+                onResult(null)
+            }
             dialog.dismiss()
         }
         dialog.show()

@@ -30,6 +30,8 @@ object ConfigBackup {
         val notifScheduleEnabled: Boolean = false,
         val notifStartMinutes: Int = 8 * 60,
         val notifEndMinutes: Int = 22 * 60,
+        val notifDaysMask: Int = NotificationSchedule.ALL_DAYS,
+        val notifAppSchedules: Map<String, NotificationSchedule.Rule> = emptyMap(),
         val allowedPackages: List<String> = emptyList(),
         val blockedKeywords: List<String> = emptyList(),
         val callsEnabled: Boolean = true,
@@ -40,6 +42,7 @@ object ConfigBackup {
         val weatherCity: String = "",
         val weatherLat: Double = 0.0,
         val weatherLon: Double = 0.0,
+        val weatherModel: String = "",
         val calendarEnabled: Boolean = false,
         val calendarScheduleEnabled: Boolean = true,
         val calendarSlot1Minutes: Int = 0,
@@ -59,6 +62,8 @@ object ConfigBackup {
         notifScheduleEnabled = prefs.notifScheduleEnabled,
         notifStartMinutes = prefs.notifStartMinutes,
         notifEndMinutes = prefs.notifEndMinutes,
+        notifDaysMask = prefs.notifDaysMask,
+        notifAppSchedules = prefs.getNotifAppSchedules(),
         allowedPackages = prefs.allowedPackages.sorted(),
         blockedKeywords = NotificationKeywords.sortForDisplay(prefs.blockedKeywords),
         callsEnabled = prefs.callsEnabled,
@@ -69,6 +74,7 @@ object ConfigBackup {
         weatherCity = prefs.weatherCity,
         weatherLat = prefs.weatherLat,
         weatherLon = prefs.weatherLon,
+        weatherModel = prefs.weatherModel,
         calendarEnabled = prefs.calendarEnabled,
         calendarScheduleEnabled = prefs.calendarScheduleEnabled,
         calendarSlot1Minutes = prefs.calendarSlot1Minutes,
@@ -88,6 +94,8 @@ object ConfigBackup {
         prefs.notifScheduleEnabled = snapshot.notifScheduleEnabled
         prefs.notifStartMinutes = snapshot.notifStartMinutes
         prefs.notifEndMinutes = snapshot.notifEndMinutes
+        prefs.notifDaysMask = snapshot.notifDaysMask
+        prefs.setNotifAppSchedules(snapshot.notifAppSchedules)
         prefs.allowedPackages = snapshot.allowedPackages.toSet()
         prefs.blockedKeywords = snapshot.blockedKeywords.toSet()
         prefs.callsEnabled = snapshot.callsEnabled
@@ -98,6 +106,7 @@ object ConfigBackup {
         prefs.weatherCity = snapshot.weatherCity
         prefs.weatherLat = snapshot.weatherLat
         prefs.weatherLon = snapshot.weatherLon
+        prefs.weatherModel = snapshot.weatherModel
         prefs.calendarEnabled = snapshot.calendarEnabled
         prefs.calendarScheduleEnabled = snapshot.calendarScheduleEnabled
         prefs.calendarSlot1Minutes = snapshot.calendarSlot1Minutes
@@ -170,6 +179,22 @@ object ConfigBackup {
         appendLine("  \"notifScheduleEnabled\": ${s.notifScheduleEnabled},")
         appendLine("  \"notifStartMinutes\": ${s.notifStartMinutes},")
         appendLine("  \"notifEndMinutes\": ${s.notifEndMinutes},")
+        appendLine("  \"notifDaysMask\": ${s.notifDaysMask and NotificationSchedule.ALL_DAYS},")
+        append("  \"notifAppSchedules\": [")
+        s.notifAppSchedules.entries
+            .filter { it.key.isNotBlank() }
+            .sortedBy { it.key }
+            .forEachIndexed { idx, (pkg, r) ->
+                if (idx > 0) append(", ")
+                append('{')
+                append("\"pkg\":\"").append(esc(pkg)).append("\",")
+                append("\"enabled\":").append(r.enabled).append(',')
+                append("\"start\":").append(r.startMinutes.coerceIn(0, 1439)).append(',')
+                append("\"end\":").append(r.endMinutes.coerceIn(0, 1439)).append(',')
+                append("\"daysMask\":").append(r.daysMask and NotificationSchedule.ALL_DAYS)
+                append('}')
+            }
+        appendLine("],")
         append("  \"allowedPackages\": [")
         s.allowedPackages.forEachIndexed { idx, pkg ->
             if (idx > 0) append(", ")
@@ -190,6 +215,7 @@ object ConfigBackup {
         appendLine("  \"weatherCity\": \"${esc(s.weatherCity)}\",")
         appendLine("  \"weatherLat\": ${s.weatherLat},")
         appendLine("  \"weatherLon\": ${s.weatherLon},")
+        appendLine("  \"weatherModel\": \"${esc(s.weatherModel)}\",")
         appendLine("  \"calendarEnabled\": ${s.calendarEnabled},")
         appendLine("  \"calendarScheduleEnabled\": ${s.calendarScheduleEnabled},")
         appendLine("  \"calendarSlot1Minutes\": ${s.calendarSlot1Minutes},")
@@ -210,6 +236,19 @@ object ConfigBackup {
         fun int(k: String, def: Int): Int = (root[k] as? Number)?.toInt() ?: def
         fun dbl(k: String, def: Double): Double = (root[k] as? Number)?.toDouble() ?: def
         fun str(k: String, def: String = ""): String = (root[k] as? String) ?: def
+
+        val appSchedules = LinkedHashMap<String, NotificationSchedule.Rule>()
+        (root["notifAppSchedules"] as? List<*>)?.forEach { entry ->
+            val m = entry as? Map<*, *> ?: return@forEach
+            val pkg = (m["pkg"] as? String)?.trim().orEmpty()
+            if (pkg.isEmpty()) return@forEach
+            appSchedules[pkg] = NotificationSchedule.Rule(
+                enabled = (m["enabled"] as? Boolean) ?: true,
+                startMinutes = ((m["start"] as? Number)?.toInt() ?: (8 * 60)).coerceIn(0, 1439),
+                endMinutes = ((m["end"] as? Number)?.toInt() ?: (22 * 60)).coerceIn(0, 1439),
+                daysMask = ((m["daysMask"] as? Number)?.toInt() ?: NotificationSchedule.ALL_DAYS) and NotificationSchedule.ALL_DAYS,
+            )
+        }
 
         val pkgs = (root["allowedPackages"] as? List<*>)
             ?.mapNotNull { it as? String }
@@ -246,6 +285,8 @@ object ConfigBackup {
             notifScheduleEnabled = bool("notifScheduleEnabled", false),
             notifStartMinutes = int("notifStartMinutes", 8 * 60).coerceIn(0, 1439),
             notifEndMinutes = int("notifEndMinutes", 22 * 60).coerceIn(0, 1439),
+            notifDaysMask = int("notifDaysMask", NotificationSchedule.ALL_DAYS) and NotificationSchedule.ALL_DAYS,
+            notifAppSchedules = appSchedules,
             allowedPackages = pkgs,
             blockedKeywords = blockedKw,
             callsEnabled = bool("callsEnabled", true),
@@ -256,6 +297,7 @@ object ConfigBackup {
             weatherCity = str("weatherCity"),
             weatherLat = dbl("weatherLat", 0.0),
             weatherLon = dbl("weatherLon", 0.0),
+            weatherModel = str("weatherModel"),
             calendarEnabled = bool("calendarEnabled", false),
             calendarScheduleEnabled = bool("calendarScheduleEnabled", true),
             calendarSlot1Minutes = int("calendarSlot1Minutes", 0).coerceIn(0, 1439),

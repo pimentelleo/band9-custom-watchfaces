@@ -117,6 +117,14 @@
             android:textSize="12sp" />
     </LinearLayout>
 
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:text="Toque no relógio de cada app para definir horário e dias próprios."
+        android:textColor="@color/text_secondary"
+        android:textSize="11.5sp" />
+
     <!-- Apps list -->
     <ScrollView
         android:layout_width="match_parent"
