@@ -63,7 +63,7 @@ object TotpManagerDialog {
         val tzLabel = String.format(Locale.ROOT, "UTC%s%02d:%02d (%s)", sign, absMin / 60, absMin % 60, tz.id)
 
         val tvMeta = TextView(context).apply {
-            text = "Fuso: $tzLabel · Visual Terminal CRT Verde (Layout 2×).\nCofre local protegido via Android Keystore."
+            text = context.getString(R.string.totp_meta, tzLabel)
             setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
             textSize = 11.5f
             setLineSpacing(px(2).toFloat(), 1f)
@@ -99,7 +99,7 @@ object TotpManagerDialog {
 
         // Prominent QR scanner button (standard otpauth:// + Google Authenticator batch export)
         val btnScanQr = MaterialButton(context).apply {
-            text = "📷 Escanear QR Code 2FA"
+            text = context.getString(R.string.totp_btn_scan_qr)
             visibility = if (onRequestQrScan != null) View.VISIBLE else View.GONE
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -117,13 +117,13 @@ object TotpManagerDialog {
             setPadding(0, px(2), 0, px(8))
         }
         val btnAdd = MaterialButton(context, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-            text = "+ Digitar / Colar"
+            text = context.getString(R.string.totp_btn_manual)
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                 marginEnd = px(6)
             }
         }
         val btnDemo = MaterialButton(context, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-            text = "Conta Demo"
+            text = context.getString(R.string.totp_btn_demo)
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
         actionRow.addView(btnAdd)
@@ -146,13 +146,13 @@ object TotpManagerDialog {
             ).apply { topMargin = px(4) }
         }
         val tvLockTitle = TextView(context).apply {
-            text = "🔒 Cofre com PIN na Pulseira"
+            text = context.getString(R.string.totp_lock_title)
             setTextColor(ContextCompat.getColor(context, R.color.text_primary))
             textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
         }
         val tilPin = TextInputLayout(context).apply {
-            hint = "PIN (4 a 8 dígitos · vazio = desativado)"
+            hint = context.getString(R.string.totp_pin_hint)
             boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
             endIconMode = TextInputLayout.END_ICON_PASSWORD_TOGGLE
             layoutParams = LinearLayout.LayoutParams(
@@ -170,7 +170,7 @@ object TotpManagerDialog {
         tilPin.addView(etPin)
 
         val tvAutoLockLabel = TextView(context).apply {
-            text = "Bloquear novamente após:"
+            text = context.getString(R.string.totp_autolock_label)
             setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
             textSize = 11.5f
             setPadding(0, px(8), 0, px(4))
@@ -210,11 +210,11 @@ object TotpManagerDialog {
             val pinText = etPin.text?.toString().orEmpty()
             val valid = TotpVault.isValidPin(pinText)
             val enabled = pinText.isNotEmpty() && valid
-            tilPin.error = if (valid) null else "Use de ${TotpVault.PIN_MIN_LEN} a ${TotpVault.PIN_MAX_LEN} dígitos (ou deixe vazio)"
+            tilPin.error = if (valid) null else context.getString(R.string.totp_pin_error, TotpVault.PIN_MIN_LEN, TotpVault.PIN_MAX_LEN)
             tilPin.helperText = when {
                 !valid -> null
-                enabled -> "Seeds cifradas via PBKDF2-HMAC-SHA256 · 0% bateria bloqueado"
-                else -> "Sem PIN: watchface abre direto nos códigos"
+                enabled -> context.getString(R.string.totp_pin_helper_on)
+                else -> context.getString(R.string.totp_pin_helper_off)
             }
             tvAutoLockLabel.alpha = if (enabled) 1f else 0.45f
             for (c in chipBySec.values) {
@@ -271,7 +271,7 @@ object TotpManagerDialog {
 
             if (accounts.isEmpty()) {
                 val empty = TextView(context).apply {
-                    text = "Nenhuma conta configurada ainda.\nToque em \"📷 Escanear QR Code 2FA\" (Google, GitHub ou exportação do Google Authenticator), digite/cole manualmente ou teste com a \"Conta Demo\"."
+                    text = context.getString(R.string.totp_empty)
                     setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
                     textSize = 12.5f
                     gravity = Gravity.CENTER
@@ -350,11 +350,11 @@ object TotpManagerDialog {
         fun importAccountsFromQr(scannedText: String) {
             val remaining = TotpVault.MAX_ACCOUNTS - accounts.size
             if (remaining <= 0) {
-                Toast.makeText(context, "Limite de ${TotpVault.MAX_ACCOUNTS} contas atingido.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.totp_limit_reached, TotpVault.MAX_ACCOUNTS), Toast.LENGTH_SHORT).show()
                 return
             }
             val parsed = runCatching { TotpVault.parseQrCodePayload(scannedText) }.getOrElse { err ->
-                Toast.makeText(context, err.message ?: "QR Code 2FA inválido.", Toast.LENGTH_LONG).show()
+                Toast.makeText(context, err.message ?: context.getString(R.string.totp_qr_invalid), Toast.LENGTH_LONG).show()
                 return
             }
             val fresh = parsed.filter { cand ->
@@ -365,7 +365,7 @@ object TotpManagerDialog {
                 }
             }
             if (fresh.isEmpty()) {
-                Toast.makeText(context, "Conta(s) deste QR Code já estão no cofre.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.totp_qr_duplicate), Toast.LENGTH_SHORT).show()
                 return
             }
             if (fresh.size <= remaining) {
@@ -373,9 +373,9 @@ object TotpManagerDialog {
                 TotpVault.saveAccounts(context, accounts)
                 rebuildList()
                 val msg = if (fresh.size == 1) {
-                    "${fresh[0].displayTitle()} adicionado via QR ✓"
+                    context.getString(R.string.totp_qr_added_one, fresh[0].displayTitle())
                 } else {
-                    "${fresh.size} contas importadas via QR ✓"
+                    context.getString(R.string.totp_qr_added_many, fresh.size)
                 }
                 Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                 return
@@ -388,28 +388,28 @@ object TotpManagerDialog {
             }.toTypedArray()
             val checked = BooleanArray(fresh.size) { it < remaining }
             MaterialAlertDialogBuilder(context, R.style.ThemeOverlay_Band9_Dialog)
-                .setTitle("Escolha até $remaining conta(s)")
+                .setTitle(context.getString(R.string.totp_pick_accounts_title, remaining))
                 .setMultiChoiceItems(labels, checked) { _, which, isChecked ->
                     checked[which] = isChecked
                 }
-                .setNegativeButton("Cancelar", null)
-                .setPositiveButton("Importar selecionadas") { _, _ ->
+                .setNegativeButton(context.getString(R.string.common_cancel), null)
+                .setPositiveButton(context.getString(R.string.totp_btn_import_selected)) { _, _ ->
                     val picked = fresh.filterIndexed { i, _ -> checked[i] }.take(remaining)
                     if (picked.isEmpty()) {
-                        Toast.makeText(context, "Nenhuma conta selecionada.", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, context.getString(R.string.totp_none_selected), Toast.LENGTH_SHORT).show()
                         return@setPositiveButton
                     }
                     accounts.addAll(picked)
                     TotpVault.saveAccounts(context, accounts)
                     rebuildList()
-                    Toast.makeText(context, "${picked.size} conta(s) importada(s) via QR ✓", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, context.getString(R.string.totp_qr_added_many, picked.size), Toast.LENGTH_SHORT).show()
                 }
                 .show()
         }
 
         btnScanQr.setOnClickListener {
             if (accounts.size >= TotpVault.MAX_ACCOUNTS) {
-                Toast.makeText(context, "Limite de ${TotpVault.MAX_ACCOUNTS} contas atingido.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.totp_limit_reached, TotpVault.MAX_ACCOUNTS), Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             onRequestQrScan?.invoke { scannedText ->
@@ -419,11 +419,11 @@ object TotpManagerDialog {
 
         btnDemo.setOnClickListener {
             if (accounts.size >= TotpVault.MAX_ACCOUNTS) {
-                Toast.makeText(context, "Limite de ${TotpVault.MAX_ACCOUNTS} contas atingido.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.totp_limit_reached, TotpVault.MAX_ACCOUNTS), Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             if (accounts.any { it.id == "demo_rfc6238" }) {
-                Toast.makeText(context, "Conta Demo já está na lista.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.totp_demo_exists), Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             accounts.add(TotpVault.createDemoAccount())
@@ -453,10 +453,10 @@ object TotpManagerDialog {
         }
 
         val dialog = MaterialAlertDialogBuilder(context, R.style.ThemeOverlay_Band9_Dialog)
-            .setTitle("🔐 Autenticador 2FA (TOTP)")
+            .setTitle(context.getString(R.string.totp_dialog_title))
             .setView(outerScroll)
-            .setNegativeButton("Fechar", null)
-            .setPositiveButton("Instalar na Band 9 (ID 78)") { _, _ ->
+            .setNegativeButton(context.getString(R.string.common_close), null)
+            .setPositiveButton(context.getString(R.string.totp_btn_install_band)) { _, _ ->
                 val pinText = etPin.text?.toString().orEmpty()
                 if (accounts.isNotEmpty() && TotpVault.isValidPin(pinText)) {
                     val finalLock = TotpVault.LockSettings(
@@ -510,10 +510,10 @@ object TotpManagerDialog {
             return til to et
         }
 
-        val (tilUri, etUri) = makeField("Colar link otpauth://totp/... (opcional)")
-        val (tilIssuer, etIssuer) = makeField("Serviço (ex: GitHub, Google, AWS)")
-        val (tilLabel, etLabel) = makeField("Conta / usuário (opcional)")
-        val (tilSecret, etSecret) = makeField("Chave secreta Base32 (ex: JBSW Y3DP...)")
+        val (tilUri, etUri) = makeField(context.getString(R.string.totp_hint_uri))
+        val (tilIssuer, etIssuer) = makeField(context.getString(R.string.totp_hint_issuer))
+        val (tilLabel, etLabel) = makeField(context.getString(R.string.totp_hint_label))
+        val (tilSecret, etSecret) = makeField(context.getString(R.string.totp_hint_secret))
 
         val chips = ChipGroup(context).apply {
             isSingleSelection = true
@@ -521,7 +521,7 @@ object TotpManagerDialog {
         }
         val chipSha1 = Chip(context).apply {
             id = View.generateViewId()
-            text = "SHA-1 · 30s (Padrão)"
+            text = context.getString(R.string.totp_chip_sha1_30)
             isCheckable = true
             isChecked = true
         }
@@ -568,10 +568,10 @@ object TotpManagerDialog {
         root.addView(chips)
 
         val dlg = MaterialAlertDialogBuilder(context, R.style.ThemeOverlay_Band9_Dialog)
-            .setTitle("Adicionar conta 2FA")
+            .setTitle(context.getString(R.string.totp_add_title))
             .setView(root)
-            .setNegativeButton("Cancelar", null)
-            .setPositiveButton("Salvar", null)
+            .setNegativeButton(context.getString(R.string.common_cancel), null)
+            .setPositiveButton(context.getString(R.string.common_save), null)
             .create()
 
         dlg.setOnShowListener {
@@ -598,7 +598,7 @@ object TotpManagerDialog {
                 val label = etLabel.text?.toString()?.trim().orEmpty()
                 val secret = etSecret.text?.toString()?.trim().orEmpty()
                 if (issuer.isBlank()) {
-                    tilIssuer.error = "Informe o nome do serviço"
+                    tilIssuer.error = context.getString(R.string.totp_err_issuer)
                     return@setOnClickListener
                 }
                 tilIssuer.error = null
@@ -606,7 +606,7 @@ object TotpManagerDialog {
                     TotpVault.decodeBase32(secret)
                     tilSecret.error = null
                 } catch (e: Exception) {
-                    tilSecret.error = e.message ?: "Chave Base32 inválida"
+                    tilSecret.error = e.message ?: context.getString(R.string.totp_err_secret)
                     return@setOnClickListener
                 }
                 val algo = if (chipSha256.isChecked) TotpVault.ALGO_SHA256 else TotpVault.ALGO_SHA1

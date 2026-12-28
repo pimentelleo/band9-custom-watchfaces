@@ -66,7 +66,7 @@
                     android:id="@+id/tvStatus"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Desconectada"
+                    android:text="@string/main_status_disconnected"
                     android:textColor="@color/text_secondary"
                     android:textSize="11.5sp" />
             </LinearLayout>
@@ -186,7 +186,7 @@
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:layout_marginTop="2dp"
-                                    android:text="Toque em Conectar para iniciar"
+                                    android:text="@string/main_hero_tap_connect"
                                     android:textColor="@color/text_secondary"
                                     android:textSize="12sp" />
                             </LinearLayout>
@@ -199,7 +199,7 @@
                                 android:paddingTop="4dp"
                                 android:paddingEnd="10dp"
                                 android:paddingBottom="4dp"
-                                android:text="Offline"
+                                android:text="@string/common_offline"
                                 android:textSize="11.5sp"
                                 android:textStyle="bold" />
                         </LinearLayout>
@@ -210,7 +210,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="14dp"
-                            android:text="Conectar" />
+                            android:text="@string/common_connect" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
@@ -245,7 +245,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="SAÚDE HOJE"
+                                android:text="@string/main_health_today_kicker"
                                 android:textAppearance="@style/TextAppearance.Band9.Kicker" />
 
                             <com.google.android.material.button.MaterialButton
@@ -254,7 +254,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:minHeight="36dp"
-                                android:text="Atualizar"
+                                android:text="@string/common_refresh"
                                 android:textSize="12sp" />
                         </LinearLayout>
 
@@ -267,7 +267,7 @@
                             android:fontFamily="monospace"
                             android:lineSpacingExtra="6dp"
                             android:padding="12dp"
-                            android:text="Passos: --  ·  Kcal: --\nDistância: -- m  ·  BPM: --"
+                            android:text="@string/main_fitness_placeholder"
                             android:textColor="@color/brand_mint"
                             android:textSize="13.5sp" />
                     </LinearLayout>
@@ -303,7 +303,7 @@
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="MÚSICA ATIVA"
+                                android:text="@string/main_active_music_kicker"
                                 android:textAppearance="@style/TextAppearance.Band9.Kicker" />
                         </LinearLayout>
 
@@ -312,7 +312,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="6dp"
-                            android:text="Nenhuma música tocando no momento."
+                            android:text="@string/main_no_music_playing"
                             android:textColor="@color/text_primary"
                             android:textSize="13.5sp" />
 
@@ -352,7 +352,7 @@
                                     <TextView
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
-                                        android:text="CLIMA"
+                                        android:text="@string/main_weather_kicker"
                                         android:textAppearance="@style/TextAppearance.Band9.Kicker" />
                                 </LinearLayout>
 
@@ -361,7 +361,7 @@
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
                                     android:layout_marginTop="4dp"
-                                    android:text="Configure sua cidade na aba Recursos."
+                                    android:text="@string/main_weather_configure_hint"
                                     android:textColor="@color/text_primary"
                                     android:textSize="13.5sp" />
                             </LinearLayout>
@@ -373,7 +373,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="8dp"
                                 android:minHeight="36dp"
-                                android:text="Enviar"
+                                android:text="@string/common_send"
                                 android:textSize="12sp" />
                         </LinearLayout>
                     </LinearLayout>
@@ -409,7 +409,7 @@
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="AÇÕES RÁPIDAS"
+                                android:text="@string/main_quick_actions_kicker"
                                 android:textAppearance="@style/TextAppearance.Band9.Kicker" />
                         </LinearLayout>
 
@@ -425,7 +425,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="Sincronizar Hora" />
+                                android:text="@string/main_sync_time" />
 
                             <com.google.android.material.button.MaterialButton
                                 android:id="@+id/btnRefreshBattery"
@@ -434,7 +434,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="8dp"
                                 android:layout_weight="1"
-                                android:text="Atualizar Bateria" />
+                                android:text="@string/main_refresh_battery" />
                         </LinearLayout>
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
@@ -478,7 +478,7 @@
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="NOTIFICAÇÕES, MÚSICA E CHAMADAS"
+                                android:text="@string/main_notifs_section_kicker"
                                 android:textAppearance="@style/TextAppearance.Band9.Kicker" />
                         </LinearLayout>
 
@@ -487,7 +487,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
-                            android:text="Notificações filtradas por aplicativo"
+                            android:text="@string/main_sw_enable_notifs"
                             android:textColor="@color/text_primary" />
 
                         <com.google.android.material.materialswitch.MaterialSwitch
@@ -495,7 +495,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
-                            android:text="Só enviar com a tela do celular apagada"
+                            android:text="@string/main_sw_notif_screen_off"
                             android:textColor="@color/text_secondary" />
 
                         <com.google.android.material.materialswitch.MaterialSwitch
@@ -503,7 +503,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
-                            android:text="Horário e dias permitidos (regra geral)"
+                            android:text="@string/main_sw_notif_schedule"
                             android:textColor="@color/text_secondary" />
 
                         <LinearLayout
@@ -519,7 +519,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginEnd="6dp"
                                 android:layout_weight="1"
-                                android:text="Início: 08:00" />
+                                android:text="@string/time_start_default" />
 
                             <com.google.android.material.button.MaterialButton
                                 android:id="@+id/btnNotifEnd"
@@ -528,7 +528,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="6dp"
                                 android:layout_weight="1"
-                                android:text="Fim: 22:00" />
+                                android:text="@string/time_end_default" />
                         </LinearLayout>
 
                         <com.google.android.material.chip.ChipGroup
@@ -545,7 +545,7 @@
                                 style="@style/Widget.Band9.Chip"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="Seg"
+                                android:text="@string/day_mon_short"
                                 android:textSize="11.5sp"
                                 app:checkedIconVisible="false"
                                 app:chipMinTouchTargetSize="36dp" />
@@ -555,7 +555,7 @@
                                 style="@style/Widget.Band9.Chip"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="Ter"
+                                android:text="@string/day_tue_short"
                                 android:textSize="11.5sp"
                                 app:checkedIconVisible="false"
                                 app:chipMinTouchTargetSize="36dp" />
@@ -565,7 +565,7 @@
                                 style="@style/Widget.Band9.Chip"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="Qua"
+                                android:text="@string/day_wed_short"
                                 android:textSize="11.5sp"
                                 app:checkedIconVisible="false"
                                 app:chipMinTouchTargetSize="36dp" />
@@ -575,7 +575,7 @@
                                 style="@style/Widget.Band9.Chip"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="Qui"
+                                android:text="@string/day_thu_short"
                                 android:textSize="11.5sp"
                                 app:checkedIconVisible="false"
                                 app:chipMinTouchTargetSize="36dp" />
@@ -585,7 +585,7 @@
                                 style="@style/Widget.Band9.Chip"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="Sex"
+                                android:text="@string/day_fri_short"
                                 android:textSize="11.5sp"
                                 app:checkedIconVisible="false"
                                 app:chipMinTouchTargetSize="36dp" />
@@ -595,7 +595,7 @@
                                 style="@style/Widget.Band9.Chip"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="Sáb"
+                                android:text="@string/day_sat_short"
                                 android:textSize="11.5sp"
                                 app:checkedIconVisible="false"
                                 app:chipMinTouchTargetSize="36dp" />
@@ -605,7 +605,7 @@
                                 style="@style/Widget.Band9.Chip"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="Dom"
+                                android:text="@string/day_sun_short"
                                 android:textSize="11.5sp"
                                 app:checkedIconVisible="false"
                                 app:chipMinTouchTargetSize="36dp" />
@@ -632,7 +632,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="Apps permitidos (0)" />
+                                android:text="@string/main_btn_pick_apps_zero" />
 
                             <com.google.android.material.button.MaterialButton
                                 android:id="@+id/btnTestNotif"
@@ -640,7 +640,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="8dp"
-                                android:text="Testar" />
+                                android:text="@string/common_test" />
                         </LinearLayout>
 
                         <LinearLayout
@@ -655,7 +655,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="Palavras bloqueadas (0)" />
+                                android:text="@string/main_btn_blocked_keywords_zero" />
 
                             <com.google.android.material.button.MaterialButton
                                 android:id="@+id/btnRefreshNotifIcons"
@@ -663,7 +663,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="8dp"
-                                android:text="Ícones" />
+                                android:text="@string/main_btn_refresh_icons" />
                         </LinearLayout>
 
                         <View
@@ -677,14 +677,14 @@
                             android:id="@+id/swEnableMusic"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="Controle de música pela pulseira"
+                            android:text="@string/main_sw_enable_music"
                             android:textColor="@color/text_primary" />
 
                         <com.google.android.material.materialswitch.MaterialSwitch
                             android:id="@+id/swEnableCallMute"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="Mutar chamadas VoIP (Teams / Discord / áudio)"
+                            android:text="@string/main_sw_enable_call_mute"
                             android:textColor="@color/text_primary" />
 
                         <LinearLayout
@@ -699,7 +699,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
                                 android:lineSpacingExtra="2dp"
-                                android:text="Detecta automaticamente ligações VoIP via AudioManager + notificações: ▶/❚❚ muta mic, ⏭ ensurdece/mão, ⏮ viva-voz, +/- volume."
+                                android:text="@string/main_voip_desc"
                                 android:textColor="@color/text_secondary"
                                 android:textSize="11.5sp" />
 
@@ -709,14 +709,14 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="8dp"
-                                android:text="Testar Mic" />
+                                android:text="@string/main_btn_test_mic" />
                         </LinearLayout>
 
                         <com.google.android.material.materialswitch.MaterialSwitch
                             android:id="@+id/swEnableCalls"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="Alertas de chamadas e rejeição"
+                            android:text="@string/main_sw_enable_calls"
                             android:textColor="@color/text_primary" />
 
                         <View
@@ -730,7 +730,7 @@
                             android:id="@+id/swEnableMapsNav"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="Navegação Google Maps (curva a curva)"
+                            android:text="@string/main_sw_enable_maps_nav"
                             android:textColor="@color/text_primary" />
 
                         <LinearLayout
@@ -744,14 +744,14 @@
                                 android:id="@+id/swMapsNavScreenOff"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:text="Somente com tela do celular apagada"
+                                android:text="@string/main_sw_maps_screen_off"
                                 android:textColor="@color/text_secondary" />
 
                             <TextView
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
-                                android:text="Vibra apenas ao trocar de rua ou ao cruzar 500 m, 200 m e 50 m (0% GPS extra). Substitui o aviso anterior e limpa ao encerrar a rota."
+                                android:text="@string/main_maps_desc"
                                 android:textColor="@color/text_muted"
                                 android:textSize="11.5sp" />
 
@@ -767,7 +767,7 @@
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
                                     android:layout_weight="1"
-                                    android:text="Testar curva" />
+                                    android:text="@string/main_btn_test_maps_turn" />
 
                                 <com.google.android.material.button.MaterialButton
                                     android:id="@+id/btnMapsProtocolLab"
@@ -776,7 +776,7 @@
                                     android:layout_height="wrap_content"
                                     android:layout_marginStart="8dp"
                                     android:layout_weight="1"
-                                    android:text="Testar Focus / Lab" />
+                                    android:text="@string/main_btn_maps_lab" />
                             </LinearLayout>
                         </LinearLayout>
                     </LinearLayout>
@@ -798,7 +798,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="CONTROLE DO PC WINDOWS · REDE LOCAL"
+                            android:text="@string/main_pc_kicker"
                             android:textAppearance="@style/TextAppearance.Band9.Kicker" />
 
                         <com.google.android.material.materialswitch.MaterialSwitch
@@ -806,7 +806,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="6dp"
-                            android:text="Controlar PC pela Band 9 Active (Wi-Fi LAN)"
+                            android:text="@string/main_sw_enable_pc"
                             android:textColor="@color/text_primary" />
 
                         <LinearLayout
@@ -820,7 +820,7 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:lineSpacingExtra="2dp"
-                                android:text="Instale o Band 9 PC Bridge (.exe) no Windows (GitHub Releases / Store). 0% de bateria ociosa no celular (só comunica ao usar os controles de Música na pulseira)."
+                                android:text="@string/main_pc_desc"
                                 android:textColor="@color/text_secondary"
                                 android:textSize="11.5sp" />
 
@@ -837,7 +837,7 @@
                                     android:layout_height="wrap_content"
                                     android:layout_marginEnd="6dp"
                                     android:layout_weight="1"
-                                    android:text="Baixar MSIX (PC)" />
+                                    android:text="@string/main_btn_download_pc_msix" />
 
                                 <com.google.android.material.button.MaterialButton
                                     android:id="@+id/btnSharePcBridge"
@@ -845,7 +845,7 @@
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
                                     android:layout_weight="1"
-                                    android:text="Enviar link p/ PC" />
+                                    android:text="@string/main_btn_share_pc_link" />
                             </LinearLayout>
 
                             <com.google.android.material.chip.ChipGroup
@@ -862,21 +862,21 @@
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:checked="true"
-                                    android:text="Auto (Chamada PC)" />
+                                    android:text="@string/main_chip_pc_auto" />
 
                                 <com.google.android.material.chip.Chip
                                     android:id="@+id/chipPcModeMic"
                                     style="@style/Widget.Material3.Chip.Filter"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:text="PC · Mic" />
+                                    android:text="@string/main_chip_pc_mic" />
 
                                 <com.google.android.material.chip.Chip
                                     android:id="@+id/chipPcModeMedia"
                                     style="@style/Widget.Material3.Chip.Filter"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:text="PC · Mídia" />
+                                    android:text="@string/main_chip_pc_media" />
                             </com.google.android.material.chip.ChipGroup>
 
                             <LinearLayout
@@ -891,7 +891,7 @@
                                     android:layout_height="wrap_content"
                                     android:layout_marginEnd="6dp"
                                     android:layout_weight="1.3"
-                                    android:hint="IP do PC (ex: 192.168.1.10)">
+                                    android:hint="@string/main_hint_pc_ip">
 
                                     <com.google.android.material.textfield.TextInputEditText
                                         android:id="@+id/etPcHost"
@@ -907,7 +907,7 @@
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
                                     android:layout_weight="1"
-                                    android:hint="PIN (bandeja)">
+                                    android:hint="@string/main_hint_pc_pin">
 
                                     <com.google.android.material.textfield.TextInputEditText
                                         android:id="@+id/etPcPin"
@@ -925,7 +925,7 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="8dp"
-                                android:text="Escanear QR Code do PC" />
+                                android:text="@string/main_btn_scan_pc_qr" />
 
                             <LinearLayout
                                 android:layout_width="match_parent"
@@ -940,7 +940,7 @@
                                     android:layout_height="wrap_content"
                                     android:layout_marginEnd="6dp"
                                     android:layout_weight="1"
-                                    android:text="Buscar PC" />
+                                    android:text="@string/main_btn_discover_pc" />
 
                                 <com.google.android.material.button.MaterialButton
                                     android:id="@+id/btnTestPc"
@@ -948,7 +948,7 @@
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
                                     android:layout_weight="1"
-                                    android:text="Testar / Mutar" />
+                                    android:text="@string/main_btn_test_pc" />
                             </LinearLayout>
 
                             <com.google.android.material.materialswitch.MaterialSwitch
@@ -957,14 +957,14 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="8dp"
                                 android:checked="true"
-                                android:text="Receber notificações do PC na pulseira"
+                                android:text="@string/main_sw_pc_notifs"
                                 android:textColor="@color/text_primary" />
 
                             <TextView
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:lineSpacingExtra="2dp"
-                                android:text="Escolha quais apps do Windows (ex.: GitHub / Copilot) encaminhar no painel local do PC (http://127.0.0.1:8942/)."
+                                android:text="@string/main_pc_notifs_desc"
                                 android:textColor="@color/text_secondary"
                                 android:textSize="11.5sp" />
 
@@ -973,7 +973,7 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="6dp"
-                                android:text="PC · Mic: ⏮ / ▶❚❚ / ⏭ mutam o mic ativo (toda a faixa vira botão de mute) e +/- ajusta o volume da saída padrão do Windows."
+                                android:text="@string/main_pc_status_default"
                                 android:textColor="@color/text_muted"
                                 android:textSize="11.5sp" />
                         </LinearLayout>
@@ -1010,7 +1010,7 @@
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="CLIMA · OPEN-METEO SEM GPS"
+                                android:text="@string/main_weather_section_kicker"
                                 android:textAppearance="@style/TextAppearance.Band9.Kicker" />
                         </LinearLayout>
 
@@ -1019,7 +1019,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
-                            android:text="Ativar clima na Band 9 Active"
+                            android:text="@string/main_sw_enable_weather"
                             android:textColor="@color/text_primary" />
 
                         <com.google.android.material.materialswitch.MaterialSwitch
@@ -1027,7 +1027,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
-                            android:text="Localização automática (Wi-Fi/rede, sem GPS)"
+                            android:text="@string/main_sw_weather_auto_loc"
                             android:textColor="@color/text_secondary" />
 
                         <LinearLayout
@@ -1042,7 +1042,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:hint="Cidade (ex: São Paulo)">
+                                android:hint="@string/main_hint_city">
 
                                 <com.google.android.material.textfield.TextInputEditText
                                     android:id="@+id/etWeatherCity"
@@ -1058,14 +1058,14 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="8dp"
-                                android:text="Buscar" />
+                                android:text="@string/common_search" />
                         </LinearLayout>
 
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="10dp"
-                            android:text="Modelo meteorológico (Open-Meteo)"
+                            android:text="@string/main_weather_model_label"
                             android:textColor="@color/text_secondary"
                             android:textSize="12sp" />
 
@@ -1083,7 +1083,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:checked="true"
-                                android:text="Auto" />
+                                android:text="@string/common_auto" />
 
                             <com.google.android.material.chip.Chip
                                 android:id="@+id/chipWeatherModelEcmwf"
@@ -1119,7 +1119,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
-                            android:text="Open-Meteo combina o melhor modelo para a região"
+                            android:text="@string/main_weather_model_hint_default"
                             android:textColor="@color/text_secondary"
                             android:textSize="11.5sp" />
 
@@ -1130,7 +1130,7 @@
                             android:layout_marginTop="8dp"
                             android:background="@drawable/bg_recessed_panel"
                             android:padding="10dp"
-                            android:text="Nenhuma cidade definida."
+                            android:text="@string/main_weather_no_city"
                             android:textColor="@color/brand_mint"
                             android:textSize="12sp" />
 
@@ -1140,7 +1140,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
-                            android:text="Atualizar e enviar clima agora" />
+                            android:text="@string/main_btn_send_weather_now" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
@@ -1174,7 +1174,7 @@
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="CALENDÁRIO · AGENDA"
+                                android:text="@string/main_calendar_kicker"
                                 android:textAppearance="@style/TextAppearance.Band9.Kicker" />
                         </LinearLayout>
 
@@ -1183,7 +1183,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
-                            android:text="Sincronizar eventos (próximos 7 dias)"
+                            android:text="@string/main_sw_enable_calendar"
                             android:textColor="@color/text_primary" />
 
                         <com.google.android.material.materialswitch.MaterialSwitch
@@ -1191,7 +1191,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
-                            android:text="Sincronizar 2× ao dia (janelas inexatas)"
+                            android:text="@string/main_sw_calendar_schedule"
                             android:textColor="@color/text_secondary" />
 
                         <LinearLayout
@@ -1207,7 +1207,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginEnd="6dp"
                                 android:layout_weight="1"
-                                android:text="Horário 1: 00:00" />
+                                android:text="@string/main_btn_calendar_slot1_default" />
 
                             <com.google.android.material.button.MaterialButton
                                 android:id="@+id/btnCalendarSlot2"
@@ -1216,7 +1216,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="6dp"
                                 android:layout_weight="1"
-                                android:text="Horário 2: 18:00" />
+                                android:text="@string/main_btn_calendar_slot2_default" />
                         </LinearLayout>
 
                         <TextView
@@ -1226,7 +1226,7 @@
                             android:layout_marginTop="8dp"
                             android:background="@drawable/bg_recessed_panel"
                             android:padding="10dp"
-                            android:text="Calendário desativado."
+                            android:text="@string/main_calendar_disabled"
                             android:textColor="@color/brand_mint"
                             android:textSize="12sp" />
 
@@ -1236,7 +1236,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
-                            android:text="Sincronizar agenda agora" />
+                            android:text="@string/main_btn_sync_calendar_now" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
@@ -1271,7 +1271,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="ALARMES NA PULSEIRA"
+                                android:text="@string/main_alarms_kicker"
                                 android:textAppearance="@style/TextAppearance.Band9.Kicker" />
 
                             <com.google.android.material.button.MaterialButton
@@ -1280,7 +1280,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:minHeight="36dp"
-                                android:text="+ Novo"
+                                android:text="@string/main_btn_add_alarm"
                                 android:textSize="12sp" />
 
                             <com.google.android.material.button.MaterialButton
@@ -1290,7 +1290,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="6dp"
                                 android:minHeight="36dp"
-                                android:text="Ler"
+                                android:text="@string/common_read"
                                 android:textSize="12sp" />
                         </LinearLayout>
 
@@ -1334,7 +1334,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="CONFIGURAÇÕES NATIVAS DA PULSEIRA"
+                                android:text="@string/main_band_settings_kicker"
                                 android:textAppearance="@style/TextAppearance.Band9.Kicker" />
 
                             <com.google.android.material.button.MaterialButton
@@ -1343,7 +1343,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:minHeight="36dp"
-                                android:text="Ler"
+                                android:text="@string/common_read"
                                 android:textSize="12sp" />
                         </LinearLayout>
 
@@ -1364,7 +1364,7 @@
                                 <TextView
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:text="Menu de aplicativos"
+                                    android:text="@string/main_band_menu_title"
                                     android:textColor="@color/text_primary"
                                     android:textSize="13.5sp"
                                     android:textStyle="bold" />
@@ -1373,7 +1373,7 @@
                                     android:id="@+id/tvBandMenuSummary"
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:text="Conecte e toque em Ler para carregar a lista."
+                                    android:text="@string/main_band_menu_placeholder"
                                     android:textColor="@color/text_secondary"
                                     android:textSize="11.5sp" />
                             </LinearLayout>
@@ -1385,7 +1385,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="8dp"
                                 android:minHeight="36dp"
-                                android:text="Organizar"
+                                android:text="@string/main_btn_organize"
                                 android:textSize="12sp" />
                         </LinearLayout>
 
@@ -1406,7 +1406,7 @@
                                 <TextView
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:text="Levantar pulso para acender"
+                                    android:text="@string/main_band_wrist_title"
                                     android:textColor="@color/text_primary"
                                     android:textSize="13.5sp"
                                     android:textStyle="bold" />
@@ -1415,7 +1415,7 @@
                                     android:id="@+id/tvBandWristSummary"
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:text="Toque em Ler para sincronizar o estado da pulseira"
+                                    android:text="@string/main_band_wrist_placeholder"
                                     android:textColor="@color/text_secondary"
                                     android:textSize="11.5sp" />
                             </LinearLayout>
@@ -1427,7 +1427,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="8dp"
                                 android:minHeight="36dp"
-                                android:text="Ajustar"
+                                android:text="@string/common_adjust"
                                 android:textSize="12sp" />
                         </LinearLayout>
 
@@ -1437,7 +1437,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="10dp"
-                            android:text="Sincronizar Não Perturbe com o celular"
+                            android:text="@string/main_sw_band_dnd"
                             android:textColor="@color/text_primary"
                             android:textSize="13sp" />
 
@@ -1452,7 +1452,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="Espelha o Não Perturbe do celular na pulseira (ative 'Sincronizar com o celular' em Não perturbe na Band)."
+                                android:text="@string/main_band_dnd_hint"
                                 android:textColor="@color/text_secondary"
                                 android:textSize="11sp" />
 
@@ -1463,7 +1463,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="8dp"
                                 android:minHeight="32dp"
-                                android:text="Permissão DND"
+                                android:text="@string/main_btn_grant_dnd"
                                 android:textSize="11sp"
                                 android:visibility="gone" />
                         </LinearLayout>
@@ -1474,7 +1474,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="10dp"
-                            android:text="Notificar apenas quando estiver no pulso"
+                            android:text="@string/main_sw_band_only_wear"
                             android:textColor="@color/text_primary"
                             android:textSize="13sp" />
 
@@ -1482,7 +1482,7 @@
                             android:id="@+id/tvBandNotifyOnlyWearHint"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="Configura o campo nativo only_wear na pulseira e pausa o envio BLE se ela reportar estar fora do pulso."
+                            android:text="@string/main_band_only_wear_hint"
                             android:textColor="@color/text_secondary"
                             android:textSize="11sp" />
 
@@ -1492,7 +1492,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="10dp"
-                            android:text="Obturador remoto de câmera (app Câmera da pulseira)"
+                            android:text="@string/main_sw_band_camera"
                             android:textColor="@color/text_primary"
                             android:textSize="13sp" />
 
@@ -1507,7 +1507,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="Ativa o app Câmera na pulseira e solicita pareamento Bluetooth HID no Android."
+                                android:text="@string/main_band_camera_hint"
                                 android:textColor="@color/text_secondary"
                                 android:textSize="11sp" />
 
@@ -1518,7 +1518,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="8dp"
                                 android:minHeight="32dp"
-                                android:text="Parear HID"
+                                android:text="@string/main_btn_pair_hid"
                                 android:textSize="11sp"
                                 android:visibility="gone" />
                         </LinearLayout>
@@ -1527,7 +1527,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="6dp"
-                            android:text="✓ Emojis nativos Xiaomi (88 ícones) nas notificações e silenciar celular pela pulseira ativos automaticamente."
+                            android:text="@string/main_band_auto_perks"
                             android:textColor="@color/text_secondary"
                             android:textSize="11sp" />
                     </LinearLayout>
@@ -1564,7 +1564,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="SENSORES &amp; BATERIA DA PULSEIRA"
+                                android:text="@string/main_sensors_kicker"
                                 android:textAppearance="@style/TextAppearance.Band9.Kicker" />
                         </LinearLayout>
 
@@ -1572,7 +1572,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
-                            android:text="Desligar medições contínuas estende a bateria da pulseira para ~18–21 dias mantendo a medição manual para emergências."
+                            android:text="@string/main_sensors_desc"
                             android:textColor="@color/text_secondary"
                             android:textSize="11.5sp" />
 
@@ -1592,7 +1592,7 @@
                                 <TextView
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:text="Meta diária de passos"
+                                    android:text="@string/main_steps_goal_title"
                                     android:textColor="@color/text_primary"
                                     android:textSize="13.5sp"
                                     android:textStyle="bold" />
@@ -1601,7 +1601,7 @@
                                     android:id="@+id/tvBandStepsGoalSummary"
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:text="8.000 passos/dia · sincronizada na pulseira e no Studio"
+                                    android:text="@string/main_steps_goal_default"
                                     android:textColor="@color/text_secondary"
                                     android:textSize="11.5sp" />
                             </LinearLayout>
@@ -1613,7 +1613,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="8dp"
                                 android:minHeight="36dp"
-                                android:text="Alterar"
+                                android:text="@string/common_change"
                                 android:textSize="12sp" />
                         </LinearLayout>
 
@@ -1633,7 +1633,7 @@
                                 <TextView
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:text="Batimentos automáticos (FC)"
+                                    android:text="@string/main_hr_title"
                                     android:textColor="@color/text_primary"
                                     android:textSize="13.5sp"
                                     android:textStyle="bold" />
@@ -1642,7 +1642,7 @@
                                     android:id="@+id/tvBandHrSummary"
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:text="Não lido ainda"
+                                    android:text="@string/main_not_read_yet"
                                     android:textColor="@color/text_secondary"
                                     android:textSize="11.5sp" />
                             </LinearLayout>
@@ -1654,7 +1654,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="8dp"
                                 android:minHeight="36dp"
-                                android:text="Alterar"
+                                android:text="@string/common_change"
                                 android:textSize="12sp" />
                         </LinearLayout>
 
@@ -1674,7 +1674,7 @@
                                 <TextView
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:text="Oxigênio no sangue (SpO2)"
+                                    android:text="@string/main_spo2_title"
                                     android:textColor="@color/text_primary"
                                     android:textSize="13.5sp"
                                     android:textStyle="bold" />
@@ -1683,7 +1683,7 @@
                                     android:id="@+id/tvBandSpo2Summary"
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:text="Não lido ainda"
+                                    android:text="@string/main_not_read_yet"
                                     android:textColor="@color/text_secondary"
                                     android:textSize="11.5sp" />
                             </LinearLayout>
@@ -1695,7 +1695,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="8dp"
                                 android:minHeight="36dp"
-                                android:text="Alterar"
+                                android:text="@string/common_change"
                                 android:textSize="12sp" />
                         </LinearLayout>
 
@@ -1704,7 +1704,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
-                            android:text="Monitoramento contínuo de estresse"
+                            android:text="@string/main_sw_band_stress"
                             android:textColor="@color/text_primary"
                             android:textSize="13sp" />
 
@@ -1713,7 +1713,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
-                            android:text="Alerta de sedentarismo (ficar em pé)"
+                            android:text="@string/main_sw_band_standing"
                             android:textColor="@color/text_primary"
                             android:textSize="13sp" />
 
@@ -1723,7 +1723,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="10dp"
-                            android:text="Economia máxima (desligar todos os automáticos)" />
+                            android:text="@string/main_btn_max_battery" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
             </LinearLayout>
@@ -1786,13 +1786,13 @@
                                 <TextView
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:text="WATCHFACE STUDIO"
+                                    android:text="@string/main_studio_kicker"
                                     android:textAppearance="@style/TextAppearance.Band9.Kicker" />
 
                                 <TextView
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:text="55 temas autorais · 222 paletas · Clima &amp; Analóg. v4"
+                                    android:text="@string/main_studio_subtitle"
                                     android:textColor="@color/text_primary"
                                     android:textSize="15sp"
                                     android:textStyle="bold" />
@@ -1804,7 +1804,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
                             android:lineSpacingExtra="2dp"
-                            android:text="Crie watchfaces exclusivas com widgets ARM ao vivo, animações nativas (K7, Radar, Bot, Pet, Synthwave) ou foto da galeria — e envie direto para a pulseira."
+                            android:text="@string/main_studio_desc"
                             android:textColor="@color/text_secondary"
                             android:textSize="12.5sp" />
 
@@ -1814,7 +1814,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="12dp"
-                            android:text="Abrir Watchface Studio" />
+                            android:text="@string/main_btn_open_studio" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
@@ -1861,14 +1861,14 @@
                                 <TextView
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:text="ROTAÇÃO AUTOMÁTICA · ZERO BATERIA"
+                                    android:text="@string/main_rot_kicker"
                                     android:textAppearance="@style/TextAppearance.Band9.Kicker" />
 
                                 <TextView
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:layout_marginTop="1dp"
-                                    android:text="Rotina de Watchfaces"
+                                    android:text="@string/main_rot_title"
                                     android:textColor="@color/text_primary"
                                     android:textSize="15sp"
                                     android:textStyle="bold" />
@@ -1882,7 +1882,7 @@
                                 android:paddingTop="3dp"
                                 android:paddingEnd="8dp"
                                 android:paddingBottom="3dp"
-                                android:text="● PAUSADA"
+                                android:text="@string/main_rot_badge_paused"
                                 android:textSize="10.5sp"
                                 android:textStyle="bold" />
                         </LinearLayout>
@@ -1892,7 +1892,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
-                            android:text="Trocar watchfaces automaticamente"
+                            android:text="@string/main_sw_rot_enabled"
                             android:textColor="@color/text_primary" />
 
                         <LinearLayout
@@ -1908,7 +1908,7 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:lineSpacingExtra="2dp"
-                                android:text="Configure rodízio semanal, watchface por dia ou rotinas de horário."
+                                android:text="@string/main_rot_summary_default"
                                 android:textColor="@color/text_secondary"
                                 android:textSize="12sp" />
 
@@ -1934,7 +1934,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="Configurar rotina" />
+                                android:text="@string/main_btn_configure_rot" />
 
                             <com.google.android.material.button.MaterialButton
                                 android:id="@+id/btnRotateWfNow"
@@ -1942,7 +1942,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="8dp"
-                                android:text="Trocar agora" />
+                                android:text="@string/main_btn_rotate_now" />
                         </LinearLayout>
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
@@ -1963,7 +1963,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="MINI-APP NATIVO · ARMv8-M · OFFLINE"
+                            android:text="@string/main_totp_kicker"
                             android:textAppearance="@style/TextAppearance.Band9.Kicker"
                             android:textColor="@color/brand_mint" />
 
@@ -1971,7 +1971,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
-                            android:text="Autenticador 2FA (TOTP)"
+                            android:text="@string/main_totp_title"
                             android:textColor="@color/text_primary"
                             android:textSize="15sp"
                             android:textStyle="bold" />
@@ -1982,7 +1982,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="6dp"
                             android:lineSpacingExtra="2dp"
-                            android:text="Gera códigos de 6 dígitos (RFC 6238 SHA-1 / SHA-256) direto no Cortex-M33 da pulseira usando o relógio RTC, sem depender do celular. Até 8 contas no slot ID 78 com prévia do próximo código e alerta nos últimos 5s."
+                            android:text="@string/main_totp_desc"
                             android:textColor="@color/text_secondary"
                             android:textSize="12sp" />
 
@@ -1992,7 +1992,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="10dp"
-                            android:text="Gerenciar Contas &amp; Instalar 2FA" />
+                            android:text="@string/main_btn_manage_totp" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
@@ -2010,7 +2010,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="ENVIAR WATCHFACE N69 (.BIN)"
+                            android:text="@string/main_upload_kicker"
                             android:textAppearance="@style/TextAppearance.Band9.Kicker" />
 
                         <com.google.android.material.button.MaterialButton
@@ -2019,7 +2019,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="10dp"
-                            android:text="Escolher arquivo .bin" />
+                            android:text="@string/main_btn_pick_bin" />
 
                         <TextView
                             android:id="@+id/tvBinInfo"
@@ -2028,7 +2028,7 @@
                             android:layout_marginTop="8dp"
                             android:background="@drawable/bg_recessed_panel"
                             android:padding="10dp"
-                            android:text="Nenhum arquivo selecionado."
+                            android:text="@string/main_bin_none"
                             android:textColor="@color/text_secondary"
                             android:textSize="12.5sp" />
 
@@ -2044,7 +2044,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:hint="Face ID (80–99)">
+                                android:hint="@string/main_hint_face_id">
 
                                 <com.google.android.material.textfield.TextInputEditText
                                     android:id="@+id/etFaceId"
@@ -2060,7 +2060,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="8dp"
-                                android:text="Novo ID" />
+                                android:text="@string/main_btn_random_id" />
                         </LinearLayout>
 
                         <CheckBox
@@ -2068,7 +2068,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:checked="true"
-                            android:text="Sincronizar Face ID no cabeçalho N69 e carrossel"
+                            android:text="@string/main_cb_patch_id"
                             android:textColor="@color/text_secondary"
                             android:textSize="12sp" />
 
@@ -2078,7 +2078,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
-                            android:text="Enviar para a Band 9 Active" />
+                            android:text="@string/main_btn_upload_bin" />
 
                         <com.google.android.material.progressindicator.LinearProgressIndicator
                             android:id="@+id/progressUpload"
@@ -2096,7 +2096,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="6dp"
-                            android:text="Aguardando..."
+                            android:text="@string/main_upload_waiting"
                             android:textColor="@color/brand_mint"
                             android:textSize="12sp" />
                     </LinearLayout>
@@ -2124,7 +2124,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="WATCHFACES NA PULSEIRA"
+                                android:text="@string/main_installed_faces_kicker"
                                 android:textAppearance="@style/TextAppearance.Band9.Kicker" />
 
                             <com.google.android.material.button.MaterialButton
@@ -2133,7 +2133,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:minHeight="36dp"
-                                android:text="Atualizar"
+                                android:text="@string/common_refresh"
                                 android:textSize="12sp" />
                         </LinearLayout>
 
@@ -2186,7 +2186,7 @@
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="DISPOSITIVO E CREDENCIAIS"
+                                android:text="@string/main_device_creds_kicker"
                                 android:textAppearance="@style/TextAppearance.Band9.Kicker" />
                         </LinearLayout>
 
@@ -2202,7 +2202,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:hint="MAC da Band 9 Active">
+                                android:hint="@string/main_hint_mac">
 
                                 <com.google.android.material.textfield.TextInputEditText
                                     android:id="@+id/etMac"
@@ -2220,7 +2220,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="8dp"
-                                android:text="Buscar" />
+                                android:text="@string/common_search" />
                         </LinearLayout>
 
                         <com.google.android.material.textfield.TextInputLayout
@@ -2228,7 +2228,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="10dp"
-                            android:hint="Auth Key (oculta por segurança)"
+                            android:hint="@string/main_hint_auth_key"
                             app:endIconMode="password_toggle">
 
                             <com.google.android.material.textfield.TextInputEditText
@@ -2253,7 +2253,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="Salvar credenciais" />
+                                android:text="@string/main_btn_save_creds" />
 
                             <com.google.android.material.button.MaterialButton
                                 android:id="@+id/btnAuthKeyGuide"
@@ -2261,7 +2261,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="8dp"
-                                android:text="Como obter?" />
+                                android:text="@string/main_btn_auth_guide" />
                         </LinearLayout>
 
                         <com.google.android.material.materialswitch.MaterialSwitch
@@ -2270,7 +2270,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
                             android:checked="true"
-                            android:text="Manter conexão passiva em 2º plano (sem WakeLock)"
+                            android:text="@string/main_sw_background"
                             android:textColor="@color/text_primary" />
 
                         <com.google.android.material.button.MaterialButton
@@ -2279,7 +2279,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
-                            android:text="Associar Companion Watch (Android 16)" />
+                            android:text="@string/main_btn_companion_assoc" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnOpenOnboarding"
@@ -2287,7 +2287,62 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="6dp"
-                            android:text="Refazer assistente de configuração" />
+                            android:text="@string/main_btn_open_onboarding" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- Idioma do Aplicativo (Android 13+ Per-App Locale) -->
+                <com.google.android.material.card.MaterialCardView
+                    style="@style/Widget.Band9.Card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:padding="16dp">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/lang_section_kicker"
+                                android:textAppearance="@style/TextAppearance.Band9.Kicker" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:text="@string/lang_row_title"
+                                android:textColor="@color/text_primary"
+                                android:textSize="14sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tvCurrentLanguage"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="@string/lang_system_default"
+                                android:textColor="@color/brand_mint"
+                                android:textSize="12sp" />
+                        </LinearLayout>
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnChangeLanguage"
+                            style="@style/Widget.Band9.Button.Tonal"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:text="@string/common_change" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
@@ -2307,14 +2362,14 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="BACKUP DE CONFIGURAÇÕES"
+                            android:text="@string/main_backup_kicker"
                             android:textAppearance="@style/TextAppearance.Band9.Kicker" />
 
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
-                            android:text="Salva apps permitidos, horários, clima, agenda e favoritos do Studio em JSON (não exporta MAC nem Auth Key)."
+                            android:text="@string/main_backup_desc"
                             android:textColor="@color/text_secondary"
                             android:textSize="12sp" />
 
@@ -2331,7 +2386,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginEnd="6dp"
                                 android:layout_weight="1"
-                                android:text="Exportar JSON" />
+                                android:text="@string/main_btn_export_json" />
 
                             <com.google.android.material.button.MaterialButton
                                 android:id="@+id/btnImportBackup"
@@ -2340,7 +2395,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="6dp"
                                 android:layout_weight="1"
-                                android:text="Importar JSON" />
+                                android:text="@string/main_btn_import_json" />
                         </LinearLayout>
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
@@ -2362,7 +2417,7 @@
                             android:id="@+id/tvDownloadsKicker"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="DOWNLOADS &amp; ATUALIZAÇÕES"
+                            android:text="@string/main_downloads_kicker"
                             android:textAppearance="@style/TextAppearance.Band9.Kicker" />
 
                         <TextView
@@ -2370,7 +2425,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
-                            android:text="Carregue o app direto no Obtainium para receber atualizações assinadas ou baixe/envie o Band 9 PC Bridge para Windows."
+                            android:text="@string/main_downloads_desc"
                             android:textColor="@color/text_secondary"
                             android:textSize="12sp" />
 
@@ -2380,7 +2435,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="10dp"
-                            android:text="Carregar no Obtainium" />
+                            android:text="@string/main_btn_obtainium" />
 
                         <LinearLayout
                             android:layout_width="match_parent"
@@ -2395,7 +2450,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginEnd="6dp"
                                 android:layout_weight="1"
-                                android:text="PC Bridge (.exe)" />
+                                android:text="@string/main_btn_pc_bridge_exe" />
 
                             <com.google.android.material.button.MaterialButton
                                 android:id="@+id/btnSettingsSharePcBridge"
@@ -2403,7 +2458,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="Enviar link p/ PC" />
+                                android:text="@string/main_btn_share_pc_link" />
                         </LinearLayout>
 
                         <com.google.android.material.button.MaterialButton
@@ -2412,7 +2467,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="6dp"
-                            android:text="Ver Releases no GitHub" />
+                            android:text="@string/main_btn_github_releases" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnPrivacyPolicy"
@@ -2420,14 +2475,14 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="6dp"
-                            android:text="Política de Privacidade" />
+                            android:text="@string/main_btn_privacy_policy" />
 
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
                             android:lineSpacingExtra="2dp"
-                            android:text="BandKit é um aplicativo independente e open-source (GPL-3.0), não afiliado nem endossado pela Xiaomi."
+                            android:text="@string/main_disclaimer"
                             android:textColor="@color/text_muted"
                             android:textSize="11sp" />
                     </LinearLayout>
@@ -2449,7 +2504,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="PERMISSÕES DO SISTEMA"
+                            android:text="@string/main_perms_kicker"
                             android:textAppearance="@style/TextAppearance.Band9.Kicker" />
 
                         <TextView
@@ -2475,7 +2530,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="Acesso Notif." />
+                                android:text="@string/main_btn_notif_access" />
 
                             <com.google.android.material.button.MaterialButton
                                 android:id="@+id/btnCallPerms"
@@ -2484,7 +2539,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="8dp"
                                 android:layout_weight="1"
-                                android:text="Perm. Chamadas" />
+                                android:text="@string/main_btn_call_perms" />
                         </LinearLayout>
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
@@ -2512,7 +2567,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="DIAGNÓSTICO · LOG BLE"
+                                android:text="@string/main_diag_kicker"
                                 android:textAppearance="@style/TextAppearance.Band9.Kicker" />
 
                             <com.google.android.material.button.MaterialButton
@@ -2520,7 +2575,7 @@
                                 style="@style/Widget.Material3.Button.TextButton"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="Lab FW"
+                                android:text="@string/main_btn_lab_fw"
                                 android:textColor="@color/brand_brass" />
 
                             <com.google.android.material.button.MaterialButton
@@ -2528,14 +2583,14 @@
                                 style="@style/Widget.Material3.Button.TextButton"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="Copiar" />
+                                android:text="@string/common_copy" />
 
                             <com.google.android.material.button.MaterialButton
                                 android:id="@+id/btnClearLog"
                                 style="@style/Widget.Material3.Button.TextButton"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="Limpar" />
+                                android:text="@string/common_clear" />
                         </LinearLayout>
 
                         <ScrollView

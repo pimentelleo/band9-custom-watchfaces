@@ -1,0 +1,17 @@
+BandKit est un compagnon indépendant, open-source et respectueux de votre vie privée pour le Xiaomi Smart Band 9 Active — communiquant directement en Bluetooth Low Energy (BLE) local chiffré, sans compte cloud, sans traceurs, sans publicité et sans interrogation batterie en veille.
+
+FONCTIONNALITÉS PRINCIPALES
+• Watchface Studio (55 thèmes originaux et 222 palettes) : créez des cadrans personnalisés avec widgets en direct, polices TTF/OTF personnalisées, photos de votre galerie et GIF animés.
+• Rotation automatique des cadrans : faites tourner vos cadrans selon un cycle, par jour de la semaine ou via des routines jour + heure personnalisées — y compris un nombre illimité de cadrans de la galerie Watchface Studio grâce à un slot dynamique dédié (ID 96), avec protection automatique des cadrans ROM, du 2FA et des cadrans épinglés.
+• Notifications intelligentes : filtrage par application, mots-clés bloqués, mode écran éteint uniquement, plages horaires globales et horaires personnalisés par application.
+• Appels, médias et contrôles VoIP : affichage de l'appelant et refus d'appel depuis le bracelet, contrôle de la musique et coupure du micro lors des appels VoIP.
+• Météo (Open-Meteo) avec choix du modèle de prévision (Meilleur modèle, ECMWF, ICON, GFS, GEM) et synchronisation du calendrier sur 7 jours.
+• Authentificateur 2FA hors ligne (TOTP) : générez des codes RFC 6238 à 6 chiffres directement sur le bracelet, sans dépendre du téléphone.
+• Paramètres natifs du bracelet : alarmes, ordre du menu d'applications, lever le poignet pour allumer, objectifs de pas, synchronisation bidirectionnelle Ne pas déranger, réglage des capteurs santé et déclencheur photo Bluetooth HID.
+• PC Bridge Windows facultatif (LAN local) : contrôlez le micro et le volume de votre PC et recevez vos notifications bureau via votre propre réseau Wi-Fi.
+
+NOTE DE CONFIGURATION
+La connexion BLE locale directe requiert l'adresse MAC de votre bracelet et son Auth Key hexadécimale de 32 caractères (un guide pas à pas est intégré dans l'application).
+
+AVERTISSEMENT
+BandKit est un projet open-source indépendant (GPL-3.0) et n'est ni affilié, ni sponsorisé, ni approuvé par Xiaomi Inc.

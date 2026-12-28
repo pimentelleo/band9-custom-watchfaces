@@ -38,14 +38,14 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="ROTINA DE WATCHFACES"
+                android:text="@string/rot_kicker"
                 android:textAppearance="@style/TextAppearance.Band9.Kicker" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="1dp"
-                android:text="Rotação automática"
+                android:text="@string/rot_title"
                 android:textColor="@color/text_primary"
                 android:textSize="17sp"
                 android:textStyle="bold" />
@@ -59,7 +59,7 @@
             android:paddingTop="4dp"
             android:paddingEnd="9dp"
             android:paddingBottom="4dp"
-            android:text="0 faces"
+            android:text="@string/rot_badge_zero"
             android:textSize="11sp"
             android:textStyle="bold" />
     </LinearLayout>
@@ -80,7 +80,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:checked="true"
-            android:text="Rodízio"
+            android:text="@string/rot_mode_cycle"
             android:textSize="12sp"
             app:checkedIconVisible="false" />
 
@@ -89,7 +89,7 @@
             style="@style/Widget.Band9.Chip"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Por dia"
+            android:text="@string/rot_mode_weekly"
             android:textSize="12sp"
             app:checkedIconVisible="false" />
 
@@ -98,7 +98,7 @@
             style="@style/Widget.Band9.Chip"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Rotinas"
+            android:text="@string/rot_mode_routines"
             android:textSize="12sp"
             app:checkedIconVisible="false" />
     </com.google.android.material.chip.ChipGroup>
@@ -120,7 +120,7 @@
         android:background="@drawable/bg_recessed_panel"
         android:lineSpacingExtra="2dp"
         android:padding="10dp"
-        android:text="Conecte a Band 9 Active (e toque em 'Atualizar') ou salve watchfaces no Watchface Studio para montar sua rotina."
+        android:text="@string/rot_empty_faces"
         android:textColor="@color/brand_brass"
         android:textSize="11.5sp"
         android:visibility="gone" />
@@ -152,14 +152,14 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:minHeight="40dp"
-                    android:text="Horário da troca: 07:00"
+                    android:text="@string/rot_btn_time_default"
                     android:textSize="12.5sp" />
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    android:text="ORDEM DE TROCA"
+                    android:text="@string/rot_order_kicker"
                     android:textAppearance="@style/TextAppearance.Band9.Kicker" />
 
                 <com.google.android.material.chip.ChipGroup
@@ -177,7 +177,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:checked="true"
-                        android:text="Sequencial (1 → 2 → 3)"
+                        android:text="@string/rot_order_seq"
                         android:textSize="11.5sp"
                         app:checkedIconVisible="false" />
 
@@ -186,7 +186,7 @@
                         style="@style/Widget.Band9.Chip"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Aleatória"
+                        android:text="@string/rot_order_shuffle"
                         android:textSize="11.5sp"
                         app:checkedIconVisible="false" />
                 </com.google.android.material.chip.ChipGroup>
@@ -195,7 +195,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    android:text="DIAS DA SEMANA PARA GIRAR"
+                    android:text="@string/rot_cycle_days_kicker"
                     android:textAppearance="@style/TextAppearance.Band9.Kicker" />
 
                 <LinearLayout
@@ -215,7 +215,7 @@
                         android:minHeight="34dp"
                         android:paddingStart="6dp"
                         android:paddingEnd="6dp"
-                        android:text="Todos"
+                        android:text="@string/common_all"
                         android:textSize="11sp" />
 
                     <com.google.android.material.button.MaterialButton
@@ -229,7 +229,7 @@
                         android:minHeight="34dp"
                         android:paddingStart="6dp"
                         android:paddingEnd="6dp"
-                        android:text="Seg–Sex"
+                        android:text="@string/days_mon_fri"
                         android:textSize="11sp" />
 
                     <com.google.android.material.button.MaterialButton
@@ -243,7 +243,7 @@
                         android:minHeight="34dp"
                         android:paddingStart="6dp"
                         android:paddingEnd="6dp"
-                        android:text="S/Q/S"
+                        android:text="@string/rot_preset_mwf"
                         android:textSize="11sp" />
 
                     <com.google.android.material.button.MaterialButton
@@ -256,7 +256,7 @@
                         android:minHeight="34dp"
                         android:paddingStart="6dp"
                         android:paddingEnd="6dp"
-                        android:text="1x/sem"
+                        android:text="@string/rot_preset_weekly_once"
                         android:textSize="11sp" />
                 </LinearLayout>
 
@@ -274,7 +274,7 @@
                         style="@style/Widget.Band9.Chip"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Seg"
+                        android:text="@string/day_mon_short"
                         android:textSize="11sp"
                         app:checkedIconVisible="false"
                         app:chipMinTouchTargetSize="34dp" />
@@ -284,7 +284,7 @@
                         style="@style/Widget.Band9.Chip"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Ter"
+                        android:text="@string/day_tue_short"
                         android:textSize="11sp"
                         app:checkedIconVisible="false"
                         app:chipMinTouchTargetSize="34dp" />
@@ -294,7 +294,7 @@
                         style="@style/Widget.Band9.Chip"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Qua"
+                        android:text="@string/day_wed_short"
                         android:textSize="11sp"
                         app:checkedIconVisible="false"
                         app:chipMinTouchTargetSize="34dp" />
@@ -304,7 +304,7 @@
                         style="@style/Widget.Band9.Chip"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Qui"
+                        android:text="@string/day_thu_short"
                         android:textSize="11sp"
                         app:checkedIconVisible="false"
                         app:chipMinTouchTargetSize="34dp" />
@@ -314,7 +314,7 @@
                         style="@style/Widget.Band9.Chip"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Sex"
+                        android:text="@string/day_fri_short"
                         android:textSize="11sp"
                         app:checkedIconVisible="false"
                         app:chipMinTouchTargetSize="34dp" />
@@ -324,7 +324,7 @@
                         style="@style/Widget.Band9.Chip"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Sáb"
+                        android:text="@string/day_sat_short"
                         android:textSize="11sp"
                         app:checkedIconVisible="false"
                         app:chipMinTouchTargetSize="34dp" />
@@ -334,7 +334,7 @@
                         style="@style/Widget.Band9.Chip"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Dom"
+                        android:text="@string/day_sun_short"
                         android:textSize="11sp"
                         app:checkedIconVisible="false"
                         app:chipMinTouchTargetSize="34dp" />
@@ -351,7 +351,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="WATCHFACES NO RODÍZIO"
+                        android:text="@string/rot_pool_kicker"
                         android:textAppearance="@style/TextAppearance.Band9.Kicker" />
 
                     <com.google.android.material.button.MaterialButton
@@ -364,7 +364,7 @@
                         android:minHeight="32dp"
                         android:paddingStart="8dp"
                         android:paddingEnd="8dp"
-                        android:text="Todas"
+                        android:text="@string/common_all_fem"
                         android:textSize="11sp" />
 
                     <com.google.android.material.button.MaterialButton
@@ -376,7 +376,7 @@
                         android:minHeight="32dp"
                         android:paddingStart="8dp"
                         android:paddingEnd="8dp"
-                        android:text="Limpar"
+                        android:text="@string/common_clear"
                         android:textSize="11sp" />
                 </LinearLayout>
 
@@ -402,7 +402,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:minHeight="40dp"
-                    android:text="Horário da troca: 07:00"
+                    android:text="@string/rot_btn_time_default"
                     android:textSize="12.5sp" />
 
                 <LinearLayout
@@ -422,7 +422,7 @@
                         android:minHeight="36dp"
                         android:paddingStart="6dp"
                         android:paddingEnd="6dp"
-                        android:text="Distribuir"
+                        android:text="@string/rot_btn_distribute"
                         android:textSize="11.5sp" />
 
                     <com.google.android.material.button.MaterialButton
@@ -436,7 +436,7 @@
                         android:minHeight="36dp"
                         android:paddingStart="6dp"
                         android:paddingEnd="6dp"
-                        android:text="Úteis / Fds"
+                        android:text="@string/rot_btn_work_weekend"
                         android:textSize="11.5sp" />
 
                     <com.google.android.material.button.MaterialButton
@@ -448,7 +448,7 @@
                         android:minHeight="36dp"
                         android:paddingStart="10dp"
                         android:paddingEnd="10dp"
-                        android:text="Limpar"
+                        android:text="@string/common_clear"
                         android:textSize="11.5sp" />
                 </LinearLayout>
 
@@ -481,7 +481,7 @@
                         android:layout_marginEnd="6dp"
                         android:layout_weight="1"
                         android:minHeight="40dp"
-                        android:text="+ Nova rotina"
+                        android:text="@string/rot_btn_add_routine"
                         android:textSize="12sp" />
 
                     <com.google.android.material.button.MaterialButton
@@ -490,7 +490,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:minHeight="40dp"
-                        android:text="Modelo pronto"
+                        android:text="@string/rot_btn_template"
                         android:textSize="12sp" />
                 </LinearLayout>
 
@@ -515,7 +515,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="LIMITE DE 4 SLOTS · SLOT DINÂMICO (ID 96)"
+                    android:text="@string/rot_slots_kicker"
                     android:textAppearance="@style/TextAppearance.Band9.Kicker" />
 
                 <com.google.android.material.materialswitch.MaterialSwitch
@@ -523,7 +523,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:text="Liberar 1 slot automaticamente se cheia"
+                    android:text="@string/rot_sw_auto_free"
                     android:textColor="@color/text_primary"
                     android:textSize="12.5sp" />
 
@@ -531,7 +531,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:lineSpacingExtra="2dp"
-                    android:text="Watchfaces da Galeria do Studio alternam usando apenas 1 slot (ID 96). Faces ROM, 2FA (ID 78) e faces da rotina são sempre protegidas."
+                    android:text="@string/rot_slots_desc"
                     android:textColor="@color/text_secondary"
                     android:textSize="11sp" />
 
@@ -542,7 +542,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
                     android:minHeight="36dp"
-                    android:text="Proteger outras faces instaladas (0)"
+                    android:text="@string/rot_btn_protected_zero"
                     android:textSize="11.5sp" />
             </LinearLayout>
         </LinearLayout>
@@ -577,7 +577,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginEnd="8dp"
-            android:text="Cancelar" />
+            android:text="@string/common_cancel" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnWfRotSave"
@@ -585,6 +585,6 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:minHeight="42dp"
-            android:text="Salvar rotina" />
+            android:text="@string/rot_btn_save" />
     </LinearLayout>
 </LinearLayout>

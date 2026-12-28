@@ -1,0 +1,17 @@
+BandKit è un'app companion indipendente, open-source e orientata alla privacy per Xiaomi Smart Band 9 Active — comunica direttamente tramite Bluetooth Low Energy (BLE) locale cifrato, senza account cloud, senza tracker, senza pubblicità e senza polling continuo in standby.
+
+FUNZIONALITÀ PRINCIPALI
+• Watchface Studio (55 temi originali e 222 palette): crea quadranti personalizzati con widget live, font TTF/OTF personalizzati, foto dalla galleria e GIF animate.
+• Rotazione automatica dei quadranti: cambia quadrante su base programmata, per giorno della settimana o tramite routine personalizzate giorno+ora — inclusi quadranti illimitati dalla libreria di Watchface Studio usando uno Slot dinamico dedicato (ID 96), con protezione automatica per i quadranti ROM, 2FA e fissati.
+• Notifiche intelligenti: filtra per app, parole chiave bloccate, modalità schermo spento, orari globali settimanali e regole personalizzate per singola app.
+• Chiamate, media e controlli VoIP: ID chiamante e rifiuto chiamata dalla band, controlli musicali e silenziamento del microfono nelle chiamate VoIP.
+• Meteo (Open-Meteo) con scelta del modello di previsione (Best Match, ECMWF, ICON, GFS, GEM) e sincronizzazione del calendario a 7 giorni.
+• Autenticatore 2FA offline (TOTP): genera codici a 6 cifre RFC 6238 direttamente sull'orologio senza dipendere dal telefono.
+• Impostazioni native della band: sveglie, ordine dell'elenco app, alza il polso per attivare, obiettivi passi, sincronizzazione bidirezionale di Non disturbare, controllo dei sensori salute e scatto remoto della fotocamera via Bluetooth HID.
+• PC Bridge opzionale per Windows (LAN locale): controlla muto microfono e volume del PC e inoltra le notifiche desktop sulla tua rete Wi-Fi locale.
+
+NOTA DI CONFIGURAZIONE
+La connessione BLE locale diretta richiede l'indirizzo MAC della band e l'Auth Key esadecimale a 32 caratteri (le istruzioni passo-passo sono incluse nell'app).
+
+DISCLAIMER
+BandKit è un progetto open-source indipendente (GPL-3.0) e non è affiliato, sponsorizzato né approvato da Xiaomi Inc.

@@ -86,14 +86,14 @@ object AppPickerDialog {
         val btnCancel = view.findViewById<MaterialButton>(R.id.btnAppsCancel)
         val btnSave = view.findViewById<MaterialButton>(R.id.btnAppsSave)
 
-        tvTitle.text = "Apps permitidos (${allApps.size})"
+        tvTitle.text = context.getString(R.string.app_picker_title_count, allApps.size)
 
         fun updateBadge() {
             val customCount = selected.count { appSchedules[it]?.enabled == true }
             tvSelectedBadge.text = if (customCount > 0) {
-                "${selected.size} sel. · $customCount regra(s)"
+                context.getString(R.string.app_picker_sel_badge_rules, selected.size, customCount)
             } else {
-                "${selected.size} sel."
+                context.getString(R.string.app_picker_sel_badge, selected.size)
             }
             tvSelectedBadge.setTextColor(if (selected.isNotEmpty()) 0xFF5CE08C.toInt() else 0xFF8E9BA8.toInt())
             tvSelectedBadge.background = GradientDrawable().apply {
@@ -134,7 +134,7 @@ object AppPickerDialog {
                 fun applyScheduleVisual(rule: NotificationSchedule.Rule?) {
                     if (rule != null && rule.enabled) {
                         tvScheduleBadge.visibility = View.VISIBLE
-                        tvScheduleBadge.text = NotificationSchedule.formatRuleSummary(rule)
+                        tvScheduleBadge.text = UiLocalizer.formatScheduleRuleSummary(context, rule)
                         btnAppSchedule.setBackgroundResource(R.drawable.bg_icon_badge)
                         ImageViewCompat.setImageTintList(
                             ivAppScheduleIcon,
@@ -199,7 +199,7 @@ object AppPickerDialog {
             selected.addAll(matched)
             updateBadge()
             renderList(etSearch.text?.toString().orEmpty())
-            Toast.makeText(context, "${matched.size} apps comuns marcados.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, context.getString(R.string.app_picker_common_toast, matched.size), Toast.LENGTH_SHORT).show()
         }
         btnClear.setOnClickListener {
             selected.clear()
@@ -211,7 +211,7 @@ object AppPickerDialog {
             prefs.allowedPackages = selected
             prefs.setNotifAppSchedules(appSchedules)
             onSaved(selected)
-            Toast.makeText(context, "${selected.size} apps salvos no filtro.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, context.getString(R.string.app_picker_saved_toast, selected.size), Toast.LENGTH_SHORT).show()
             dialog.dismiss()
         }
         dialog.show()
@@ -267,8 +267,8 @@ object AppPickerDialog {
 
         fun refreshUi() {
             val active = swEnabled.isChecked
-            btnStart.text = "Início: ${NotificationSchedule.formatMinutes(startMin)}"
-            btnEnd.text = "Fim: ${NotificationSchedule.formatMinutes(endMin)}"
+            btnStart.text = context.getString(R.string.main_notif_start_btn, NotificationSchedule.formatMinutes(startMin))
+            btnEnd.text = context.getString(R.string.main_notif_end_btn, NotificationSchedule.formatMinutes(endMin))
             btnStart.isEnabled = active
             btnEnd.isEnabled = active
             btnWeekdays.isEnabled = active
@@ -277,18 +277,26 @@ object AppPickerDialog {
             dayChips.forEach { (chip, _) -> chip.isEnabled = active }
             tvPreview.text = if (active) {
                 if ((daysMask and NotificationSchedule.ALL_DAYS) == 0) {
-                    "Nenhum dia selecionado — notificações deste app serão bloqueadas."
+                    context.getString(R.string.app_sched_no_days)
                 } else {
-                    "Regra: ${NotificationSchedule.formatRuleSummary(NotificationSchedule.Rule(true, startMin, endMin, daysMask))}"
+                    val summary = UiLocalizer.formatScheduleRuleSummary(
+                        context,
+                        NotificationSchedule.Rule(true, startMin, endMin, daysMask),
+                    )
+                    context.getString(R.string.app_sched_rule_prefix, summary)
                 }
             } else {
-                "Seguindo a regra geral de notificações."
+                context.getString(R.string.app_sched_following_global)
             }
         }
 
         fun pickTime(isStart: Boolean) {
             val cur = if (isStart) startMin else endMin
-            val title = if (isStart) "Início (${app.label})" else "Fim (${app.label})"
+            val title = if (isStart) {
+                context.getString(R.string.app_sched_start_title, app.label)
+            } else {
+                context.getString(R.string.app_sched_end_title, app.label)
+            }
             val onPicked: (Int, Int) -> Unit = { h, m ->
                 val mins = h * 60 + m
                 if (isStart) startMin = mins else endMin = mins

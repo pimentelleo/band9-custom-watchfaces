@@ -1,0 +1,17 @@
+BandKit es una utilidad independiente, de código abierto y centrada en la privacidad para la Xiaomi Smart Band 9 Active: se comunica directamente mediante Bluetooth Low Energy (BLE) cifrado local, sin cuenta en la nube, sin rastreadores, sin anuncios y con cero sondeo de batería en reposo.
+
+FUNCIONES PRINCIPALES
+• Watchface Studio (55 temas originales y 222 paletas): crea esferas personalizadas con widgets en vivo, fuentes TTF/OTF propias, fotos de tu galería y GIFs animados.
+• Rotación automática de esferas: cambia tus esferas por ciclo, por día de la semana o mediante rutinas de día y hora, incluyendo esferas ilimitadas de tu biblioteca de Watchface Studio mediante una ranura dinámica dedicada (ID 96) con protección automática para esferas ROM, 2FA y esferas fijadas.
+• Notificaciones inteligentes: filtra por aplicación, palabras clave bloqueadas, modo pantalla apagada, horarios globales por día y reglas personalizadas de horario y días por app.
+• Llamadas, música y VoIP: identificador y rechazo de llamadas entrantes en la pulsera, controles de música y silenciado de micrófono en llamadas VoIP.
+• Clima (Open-Meteo) con selector de modelo meteorológico (Mejor ajuste, ECMWF, ICON, GFS, GEM) y sincronización de calendario de 7 días.
+• Autenticador 2FA sin conexión (TOTP): genera códigos de 6 dígitos RFC 6238 directamente en la pulsera sin depender del teléfono.
+• Ajustes nativos de la pulsera: alarmas, orden del menú de apps, levantar muñeca para activar, meta de pasos, sincronización bidireccional de No molestar, control de sensores de salud y disparador de cámara Bluetooth HID.
+• PC Bridge opcional para Windows (red local LAN): controla el silencio del micrófono y el volumen del PC y replica notificaciones de escritorio a través de tu propia red Wi-Fi.
+
+NOTA DE CONFIGURACIÓN
+La conexión BLE local directa requiere la dirección MAC de tu pulsera y su Auth Key hexadecimal de 32 caracteres (la app incluye instrucciones paso a paso).
+
+AVISO LEGAL
+BandKit es un proyecto independiente de código abierto (GPL-3.0) y no está afiliado, patrocinado ni respaldado por Xiaomi Inc.

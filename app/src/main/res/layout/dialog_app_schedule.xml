@@ -38,7 +38,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="REGRA POR APLICATIVO"
+                android:text="@string/app_sched_kicker"
                 android:textAppearance="@style/TextAppearance.Band9.Kicker" />
 
             <TextView
@@ -69,13 +69,13 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="12dp"
-        android:text="Usar horário e dias próprios"
+        android:text="@string/app_sched_sw_enabled"
         android:textColor="@color/text_primary" />
 
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Quando ativo, substitui a regra geral apenas para este app."
+        android:text="@string/app_sched_desc"
         android:textColor="@color/text_secondary"
         android:textSize="11.5sp" />
 
@@ -93,7 +93,7 @@
             android:layout_height="wrap_content"
             android:layout_marginEnd="6dp"
             android:layout_weight="1"
-            android:text="Início: 08:00" />
+            android:text="@string/time_start_default" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnAppSchedEnd"
@@ -102,7 +102,7 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="6dp"
             android:layout_weight="1"
-            android:text="Fim: 22:00" />
+            android:text="@string/time_end_default" />
     </LinearLayout>
 
     <!-- Quick presets -->
@@ -120,7 +120,7 @@
             android:layout_marginEnd="4dp"
             android:layout_weight="1"
             android:minHeight="36dp"
-            android:text="Seg–Sex"
+            android:text="@string/days_mon_fri"
             android:textSize="11.5sp" />
 
         <com.google.android.material.button.MaterialButton
@@ -132,7 +132,7 @@
             android:layout_marginEnd="2dp"
             android:layout_weight="1"
             android:minHeight="36dp"
-            android:text="Fim sem."
+            android:text="@string/days_weekend_short"
             android:textSize="11.5sp" />
 
         <com.google.android.material.button.MaterialButton
@@ -143,7 +143,7 @@
             android:layout_marginStart="4dp"
             android:layout_weight="1"
             android:minHeight="36dp"
-            android:text="Todos"
+            android:text="@string/common_all"
             android:textSize="11.5sp" />
     </LinearLayout>
 
@@ -162,7 +162,7 @@
             style="@style/Widget.Band9.Chip"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Seg"
+            android:text="@string/day_mon_short"
             android:textSize="11.5sp"
             app:checkedIconVisible="false"
             app:chipMinTouchTargetSize="36dp" />
@@ -172,7 +172,7 @@
             style="@style/Widget.Band9.Chip"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Ter"
+            android:text="@string/day_tue_short"
             android:textSize="11.5sp"
             app:checkedIconVisible="false"
             app:chipMinTouchTargetSize="36dp" />
@@ -182,7 +182,7 @@
             style="@style/Widget.Band9.Chip"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Qua"
+            android:text="@string/day_wed_short"
             android:textSize="11.5sp"
             app:checkedIconVisible="false"
             app:chipMinTouchTargetSize="36dp" />
@@ -192,7 +192,7 @@
             style="@style/Widget.Band9.Chip"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Qui"
+            android:text="@string/day_thu_short"
             android:textSize="11.5sp"
             app:checkedIconVisible="false"
             app:chipMinTouchTargetSize="36dp" />
@@ -202,7 +202,7 @@
             style="@style/Widget.Band9.Chip"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Sex"
+            android:text="@string/day_fri_short"
             android:textSize="11.5sp"
             app:checkedIconVisible="false"
             app:chipMinTouchTargetSize="36dp" />
@@ -212,7 +212,7 @@
             style="@style/Widget.Band9.Chip"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Sáb"
+            android:text="@string/day_sat_short"
             android:textSize="11.5sp"
             app:checkedIconVisible="false"
             app:chipMinTouchTargetSize="36dp" />
@@ -222,7 +222,7 @@
             style="@style/Widget.Band9.Chip"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Dom"
+            android:text="@string/day_sun_short"
             android:textSize="11.5sp"
             app:checkedIconVisible="false"
             app:chipMinTouchTargetSize="36dp" />
@@ -250,7 +250,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginEnd="6dp"
-            android:text="Usar geral"
+            android:text="@string/app_sched_btn_use_global"
             android:textSize="12sp" />
 
         <com.google.android.material.button.MaterialButton
@@ -259,7 +259,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginEnd="6dp"
-            android:text="Cancelar"
+            android:text="@string/common_cancel"
             android:textSize="12sp" />
 
         <com.google.android.material.button.MaterialButton
@@ -268,7 +268,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:minHeight="42dp"
-            android:text="Salvar"
+            android:text="@string/common_save"
             android:textSize="12.5sp" />
     </LinearLayout>
 </LinearLayout>

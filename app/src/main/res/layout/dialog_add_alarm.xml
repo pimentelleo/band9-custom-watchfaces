@@ -37,7 +37,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="NOVO ALARME NA PULSEIRA"
+                android:text="@string/alarm_dialog_kicker"
                 android:textAppearance="@style/TextAppearance.Band9.Kicker" />
 
             <TextView
@@ -57,7 +57,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="14dp"
-        android:text="REPETIÇÃO"
+        android:text="@string/alarm_repeat_kicker"
         android:textAppearance="@style/TextAppearance.Band9.Kicker" />
 
     <com.google.android.material.chip.ChipGroup
@@ -74,21 +74,21 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:checked="true"
-            android:text="Uma vez" />
+            android:text="@string/alarm_once" />
 
         <com.google.android.material.chip.Chip
             android:id="@+id/chipAlarmDaily"
             style="@style/Widget.Band9.Chip"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Todos os dias" />
+            android:text="@string/alarm_daily" />
 
         <com.google.android.material.chip.Chip
             android:id="@+id/chipAlarmWeekdays"
             style="@style/Widget.Band9.Chip"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Seg–Sex" />
+            android:text="@string/days_mon_fri" />
     </com.google.android.material.chip.ChipGroup>
 
     <com.google.android.material.textfield.TextInputLayout
@@ -96,7 +96,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="12dp"
-        android:hint="Rótulo opcional (ex: Acordar)"
+        android:hint="@string/alarm_hint_label"
         app:boxCornerRadiusBottomEnd="12dp"
         app:boxCornerRadiusBottomStart="12dp"
         app:boxCornerRadiusTopEnd="12dp"
@@ -125,7 +125,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginEnd="8dp"
-            android:text="Cancelar" />
+            android:text="@string/common_cancel" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnAlarmSave"
@@ -133,6 +133,6 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:minHeight="42dp"
-            android:text="Salvar na Band" />
+            android:text="@string/alarm_btn_save" />
     </LinearLayout>
 </LinearLayout>

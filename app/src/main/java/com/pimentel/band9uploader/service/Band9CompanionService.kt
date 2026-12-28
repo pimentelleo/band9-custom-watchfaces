@@ -729,7 +729,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
      */
     fun testMicrophoneMuteCapability(): String {
         val am = getSystemService(android.media.AudioManager::class.java)
-            ?: return "AudioManager indisponível neste aparelho."
+            ?: return getString(R.string.svc_audio_unavailable)
         val mode = try { am.mode } catch (_: Exception) { android.media.AudioManager.MODE_NORMAL }
         currentAudioMode = mode
         val modeName = VoipCallMuteParser.audioModeName(mode)
@@ -741,8 +741,8 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
             activeVoipCall = resolved
             lastVoipControlMs = 0L // allow immediate manual test
             handleVoipMediaControl(resolved, XiaomiProto.MEDIA_CMD_PAUSE, null)
-            val method = if (resolved.muteActionIndex != null) "ação da notificação" else "AudioManager"
-            return "Chamada ${resolved.app.displayName} (áudio=$modeName): mute alternado via $method ✓"
+            val method = if (resolved.muteActionIndex != null) getString(R.string.svc_mic_method_notif) else "AudioManager"
+            return getString(R.string.svc_mic_toggled, resolved.app.displayName, modeName, method)
         }
 
         val before = am.isMicrophoneMute
@@ -754,14 +754,14 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
             am.isMicrophoneMute = before
             val ok = (toggled != before)
             val msg = if (ok) {
-                "Teste Mic OK ✓ (áudio=$modeName · Android aceitou setMicrophoneMute)"
+                getString(R.string.svc_mic_test_ok, modeName)
             } else {
-                "Android bloqueou setMicrophoneMute fora de chamada (áudio=$modeName) — teste novamente dentro de uma ligação Teams/Discord."
+                getString(R.string.svc_mic_test_blocked, modeName)
             }
             onLog(msg)
             msg
         } catch (e: Exception) {
-            val msg = "Erro ao testar microfone (áudio=$modeName): ${e.message}"
+            val msg = getString(R.string.svc_mic_test_err, modeName, e.message ?: "")
             onLog(msg)
             msg
         }
@@ -909,7 +909,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
             if (bleClient.isAuthenticated) {
                 bleClient.sendCalendarEvents(emptyList(), disabled = true)
             }
-            prefs.lastCalendarSummary = "Sincronização de calendário desativada."
+            prefs.lastCalendarSummary = getString(R.string.svc_cal_disabled)
             notifyUiState()
             return
         }
@@ -924,7 +924,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
             }
             lastSyncedCalendarEvents = events
             val ts = timeFmt.format(Date())
-            prefs.lastCalendarSummary = "${events.size} eventos (próx. 7 dias) · sincronizado às $ts"
+            prefs.lastCalendarSummary = getString(R.string.svc_cal_synced, events.size, ts)
             mainHandler.post {
                 if (bleClient.isAuthenticated) {
                     bleClient.sendCalendarEvents(events, disabled = false)
@@ -1305,7 +1305,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
             currentActiveFaceId = currentActiveId,
             nowCal = nowCal,
             forceNow = forceNow,
-        ) ?: return if (forceNow) "Nenhuma watchface disponível configurada na rotina." else null
+        ) ?: return if (forceNow) getString(R.string.svc_rot_no_face) else null
 
         val studioId = WatchfaceRotation.extractStudioId(decision.targetFaceId)
         if (studioId == null) {
@@ -1327,10 +1327,10 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
             val feedback = if (currentActiveId != decision.targetFaceId) {
                 bleClient.activateWatchface(decision.targetFaceId)
                 onLog("Rotação: ativando $faceName (ID=${decision.targetFaceId}) · ${decision.reason}")
-                "Trocando para $faceName ✓"
+                "→ $faceName ✓"
             } else {
                 onLog("Rotação: $faceName já está ativa (${decision.reason})")
-                "$faceName já está ativa na pulseira."
+                getString(R.string.svc_rot_already_active, faceName)
             }
             WatchfaceRotationManager.rescheduleNextAlarm(this, prefs)
             notifyUiState()
@@ -1339,7 +1339,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
 
         // Studio Library face -> Dynamic Slot ID 96
         val saved = studioById[studioId]
-            ?: return if (forceNow) "Watchface do Studio não encontrada na galeria." else null
+            ?: return if (forceNow) getString(R.string.svc_rot_studio_missing) else null
         val bandSnapshots = liveFaces.map {
             WatchfaceRotation.BandFaceSnapshot(it.id, it.name, it.isCurrent, it.canRemove)
         }
@@ -1366,7 +1366,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
                 onLog("Rotação: '${saved.name}' já está ativa no Slot ${WatchfaceRotation.DYNAMIC_SLOT_FACE_ID} (${decision.reason})")
                 WatchfaceRotationManager.rescheduleNextAlarm(this, prefs)
                 notifyUiState()
-                "'${saved.name}' já está ativa na pulseira (Slot ${WatchfaceRotation.DYNAMIC_SLOT_FACE_ID})."
+                getString(R.string.svc_rot_studio_already_active, saved.name, WatchfaceRotation.DYNAMIC_SLOT_FACE_ID)
             }
             is WatchfaceRotation.DynamicSwapPlan.ActivateExistingSlot -> {
                 prefs.setWatchfaceRotationState(
@@ -1393,7 +1393,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
             }
             is WatchfaceRotation.DynamicSwapPlan.UploadToSlot -> {
                 if (!forceNow && batteryPercent in 1 until WatchfaceRotation.MIN_BATTERY_FOR_DYNAMIC_UPLOAD) {
-                    val msg = "Bateria da pulseira baixa ($batteryPercent%) — troca dinâmica do Studio adiada."
+                    val msg = getString(R.string.svc_rot_low_battery, batteryPercent)
                     lastRotationStatusNote = msg
                     onLog("Rotação: $msg")
                     notifyUiState()
@@ -1552,11 +1552,11 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
                     onLog("Rotação pausada: ${retryPlan.reason}")
                 } else {
                     pendingDynamicSwap = null
-                    lastRotationStatusNote = "Falha na troca dinâmica: $message"
+                    lastRotationStatusNote = getString(R.string.svc_rot_dyn_failed, message)
                 }
             } else {
                 pendingDynamicSwap = null
-                lastRotationStatusNote = "Falha na troca dinâmica: $message"
+                lastRotationStatusNote = getString(R.string.svc_rot_dyn_failed, message)
                 onLog("Rotação: falha ao enviar '${swap.studioName}': $message")
             }
         }
@@ -2071,15 +2071,15 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
         val nm = getSystemService(NotificationManager::class.java) ?: return
         val statusCh = NotificationChannel(
             CHANNEL_STATUS,
-            "Conexão Band 9 Active",
+            getString(R.string.svc_channel_status_name),
             NotificationManager.IMPORTANCE_MIN,
         ).apply {
             setShowBadge(false)
-            description = "Notificação silenciosa para manter a conexão BLE passiva."
+            description = getString(R.string.svc_channel_status_desc)
         }
         val findCh = NotificationChannel(
             CHANNEL_FIND,
-            "Encontrar celular",
+            getString(R.string.svc_channel_find_name),
             NotificationManager.IMPORTANCE_HIGH,
         )
         nm.createNotificationChannel(statusCh)
@@ -2097,22 +2097,23 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
         )
         val statusText = when (connectionState) {
             Band9BleClient.State.READY -> {
-                if (batteryPercent >= 0) "Conectada · Bateria $batteryPercent%" else "Conectada e pronta"
+                if (batteryPercent >= 0) getString(R.string.svc_status_connected_bat, batteryPercent)
+                else getString(R.string.svc_status_connected_ready)
             }
-            Band9BleClient.State.UPLOADING -> "Enviando watchface ($uploadPercent%)..."
-            Band9BleClient.State.CONNECTING, Band9BleClient.State.AUTHENTICATING -> "Conectando na Band 9 Active..."
-            Band9BleClient.State.WAITING_RECONNECT -> "Aguardando pulseira por perto (modo passivo)"
-            Band9BleClient.State.DISCONNECTED -> "Desconectada"
+            Band9BleClient.State.UPLOADING -> getString(R.string.svc_status_uploading, uploadPercent)
+            Band9BleClient.State.CONNECTING, Band9BleClient.State.AUTHENTICATING -> getString(R.string.svc_status_connecting)
+            Band9BleClient.State.WAITING_RECONNECT -> getString(R.string.svc_status_waiting)
+            Band9BleClient.State.DISCONNECTED -> getString(R.string.main_status_disconnected)
         }
         return NotificationCompat.Builder(this, CHANNEL_STATUS)
             .setSmallIcon(R.drawable.ic_stat_band)
-            .setContentTitle("BandKit")
+            .setContentTitle(getString(R.string.app_name))
             .setContentText(statusText)
             .setOngoing(true)
             .setSilent(true)
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .setContentIntent(openPi)
-            .addAction(0, "Desconectar", stopPi)
+            .addAction(0, getString(R.string.common_disconnect), stopPi)
             .build()
     }
 
@@ -2143,11 +2144,11 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
         )
         val n = NotificationCompat.Builder(this, CHANNEL_FIND)
             .setSmallIcon(R.drawable.ic_stat_band)
-            .setContentTitle("Band 9 Active está procurando seu celular")
-            .setContentText("Toque para silenciar.")
+            .setContentTitle(getString(R.string.svc_find_title))
+            .setContentText(getString(R.string.svc_find_body))
             .setAutoCancel(true)
             .setContentIntent(stopPi)
-            .addAction(0, "Parar toque", stopPi)
+            .addAction(0, getString(R.string.svc_find_stop), stopPi)
             .build()
         getSystemService(NotificationManager::class.java)?.notify(NOTIF_ID_FIND, n)
     }

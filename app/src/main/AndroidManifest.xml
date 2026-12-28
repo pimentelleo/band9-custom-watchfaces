@@ -54,6 +54,7 @@
         android:enableOnBackInvokedCallback="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
+        android:localeConfig="@xml/locales_config"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.Band9Uploader">
@@ -88,7 +89,7 @@
         <activity
             android:name=".WatchfaceStudioActivity"
             android:exported="true"
-            android:label="BandKit Studio"
+            android:label="@string/studio_app_label"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
@@ -125,7 +126,7 @@
             android:name=".service.PcBridgeTileService"
             android:exported="true"
             android:icon="@drawable/ic_stat_band"
-            android:label="BandKit PC"
+            android:label="@string/pc_tile_label"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />

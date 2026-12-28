@@ -205,6 +205,8 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
     private lateinit var swBackground: MaterialSwitch
     private lateinit var btnCompanionAssociate: MaterialButton
     private lateinit var btnOpenOnboarding: MaterialButton
+    private lateinit var tvCurrentLanguage: TextView
+    private lateinit var btnChangeLanguage: MaterialButton
     private lateinit var btnExportBackup: MaterialButton
     private lateinit var btnImportBackup: MaterialButton
     private lateinit var tvDownloadsKicker: TextView
@@ -249,7 +251,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
         val grantedCount = grants.values.count { it }
-        toast("$grantedCount/${grants.size} permissões concedidas.")
+        toast(getString(R.string.main_perms_granted_count, grantedCount, grants.size))
         if (grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true) {
             prefs.weatherAutoLocation = true
             prefs.weatherEnabled = true
@@ -286,9 +288,9 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         try {
             val json = ConfigBackup.toJson(ConfigBackup.fromPrefs(prefs))
             contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray(Charsets.UTF_8)) }
-            toast("Backup exportado com sucesso ✓")
+            toast(getString(R.string.main_backup_exported))
         } catch (e: Exception) {
-            toast("Erro ao exportar backup: ${e.message}")
+            toast(getString(R.string.main_backup_export_err, e.message ?: ""))
         }
     }
 
@@ -298,16 +300,16 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         if (uri == null) return@registerForActivityResult
         try {
             val json = contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
-                ?: error("Arquivo vazio.")
+                ?: error("Empty file.")
             val snap = ConfigBackup.fromJson(json)
             ConfigBackup.applyToPrefs(snap, prefs)
             WatchfaceRotationManager.rescheduleNextAlarm(this, prefs)
             hydrateSavedPrefs()
             service?.refreshPermissionsDependentBridges()
             refreshAllUi()
-            toast("Backup restaurado (${snap.allowedPackages.size} apps, ${snap.studioFavorites.size} favoritos) ✓")
+            toast(getString(R.string.main_backup_restored, snap.allowedPackages.size, snap.studioFavorites.size))
         } catch (e: Exception) {
-            toast("Backup inválido: ${e.message}")
+            toast(getString(R.string.main_backup_invalid, e.message ?: ""))
         }
     }
 
@@ -554,6 +556,12 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         swBackground = findViewById(R.id.swBackground)
         btnCompanionAssociate = findViewById(R.id.btnCompanionAssociate)
         btnOpenOnboarding = findViewById(R.id.btnOpenOnboarding)
+        tvCurrentLanguage = findViewById(R.id.tvCurrentLanguage)
+        btnChangeLanguage = findViewById(R.id.btnChangeLanguage)
+        tvCurrentLanguage.text = com.pimentel.band9uploader.features.UiLocalizer.languageDisplayName(
+            this,
+            com.pimentel.band9uploader.features.UiLocalizer.currentAppLanguage(),
+        )
         btnExportBackup = findViewById(R.id.btnExportBackup)
         btnImportBackup = findViewById(R.id.btnImportBackup)
         tvDownloadsKicker = findViewById(R.id.tvDownloadsKicker)
@@ -572,10 +580,10 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         if (BuildConfig.IS_PLAY_STORE) {
             btnOpenObtainium.visibility = View.GONE
             btnOpenGithubReleases.visibility = View.GONE
-            tvDownloadsKicker.text = "PC BRIDGE & SOBRE$verSuffix"
-            tvDownloadsDesc.text = "Baixe ou envie o PC Bridge (Windows) para controlar microfone, mídia e notificações do computador pela pulseira."
+            tvDownloadsKicker.text = getString(R.string.main_downloads_play_kicker, verSuffix)
+            tvDownloadsDesc.text = getString(R.string.main_downloads_play_desc)
         } else if (appVer.isNotBlank()) {
-            tvDownloadsKicker.text = "DOWNLOADS & ATUALIZAÇÕES$verSuffix"
+            tvDownloadsKicker.text = getString(R.string.main_downloads_gh_kicker, verSuffix)
         }
         btnOpenNotifSettings = findViewById(R.id.btnOpenNotifSettings)
         btnCallPerms = findViewById(R.id.btnCallPerms)
@@ -587,10 +595,10 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
 
     private fun setupTabs() {
         val tabs = listOf(
-            "Início" to R.drawable.ic_stat_band,
-            "Recursos" to R.drawable.ic_ui_sliders,
-            "Faces" to R.drawable.ic_ui_studio,
-            "Config" to R.drawable.ic_ui_settings,
+            getString(R.string.tab_home) to R.drawable.ic_stat_band,
+            getString(R.string.tab_features) to R.drawable.ic_ui_sliders,
+            getString(R.string.tab_faces) to R.drawable.ic_ui_studio,
+            getString(R.string.tab_config) to R.drawable.ic_ui_settings,
         )
         tabs.forEach { (title, iconRes) ->
             tabLayout.addTab(tabLayout.newTab().setText(title).setIcon(iconRes))
@@ -636,7 +644,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         if (etPcPin.text.isNullOrBlank()) etPcPin.setText(prefs.pcBridgePin)
         if (prefs.pcBridgeMac.isNotBlank()) {
             val pcNm = prefs.pcBridgeName.ifBlank { prefs.pcBridgeHost }
-            tvPcBridgeStatus.text = "Pareado: $pcNm · MAC ${prefs.pcBridgeMac} (redescoberta automática de IP ativa)"
+            tvPcBridgeStatus.text = getString(R.string.main_pc_paired_status, pcNm, prefs.pcBridgeMac)
         }
         when (com.pimentel.band9uploader.features.PcBridgeClient.Mode.fromPref(prefs.pcBridgeMode)) {
             com.pimentel.band9uploader.features.PcBridgeClient.Mode.AUTO -> chipPcModeAuto.isChecked = true
@@ -674,7 +682,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
                 val mac = prefs.mac
                 val key = prefs.authKey
                 if (!BluetoothAdapter.checkBluetoothAddress(mac) || runCatching { XiaomiCrypto.parseAuthKey(key) }.isFailure) {
-                    toast("Configure MAC e Auth Key na aba Config (ou no Assistente).")
+                    toast(getString(R.string.main_configure_mac_key))
                     tabLayout.getTabAt(3)?.select()
                     return@setOnClickListener
                 }
@@ -735,7 +743,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         btnTestCallMute.setOnClickListener {
             val svc = service
             if (svc == null) {
-                toast("Serviço ainda inicializando...")
+                toast(getString(R.string.main_service_starting))
                 return@setOnClickListener
             }
             toast(svc.testMicrophoneMuteCapability())
@@ -744,7 +752,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
             prefs.mapsNavigationEnabled = checked
             boxMapsNavOptions.visibility = if (checked) View.VISIBLE else View.GONE
             if (checked && !Band9NotificationListener.isEnabled(this)) {
-                toast("Libere 'Acesso às notificações' na aba Config para receber curvas do Google Maps.")
+                toast(getString(R.string.main_maps_grant_notif))
             } else if (!checked) {
                 service?.dismissNavigationOnWatch()
             }
@@ -755,42 +763,42 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         btnTestMapsNav.setOnClickListener {
             val svc = service ?: return@setOnClickListener
             if (!svc.bleClient.isAuthenticated) {
-                toast("Conecte na Band 9 Active primeiro.")
+                toast(getString(R.string.common_connect_band_first))
                 return@setOnClickListener
             }
             val wasOff = !prefs.mapsNavigationEnabled
             if (wasOff) prefs.mapsNavigationEnabled = true
             svc.forwardNavigationAlert(
-                title = "👉 200 m · Vire à direita",
-                body = "Av. Paulista\n12 min · 4,2 km · 14:35",
+                title = "👉 200 m · Right turn",
+                body = "Av. Paulista\n12 min · 4.2 km · 14:35",
                 whenMs = System.currentTimeMillis(),
             )
             if (wasOff) prefs.mapsNavigationEnabled = false
-            toast("Alerta de navegação enviado para a Band 9 Active ✓")
+            toast(getString(R.string.main_maps_test_sent))
         }
         val openLab = {
             val svc = service
             if (svc == null || !svc.bleClient.isAuthenticated) {
-                toast("Conecte na Band 9 Active primeiro.")
+                toast(getString(R.string.common_connect_band_first))
             } else {
                 ChronoDialogs.showProtocolLabDialog(
                     context = this,
                     onTestFocusV1 = {
                         svc.bleClient.sendFocusNotificationProbe(v2 = false)
-                        toast("Focus v1 enviado! Veja a tela da pulseira e o Log BLE.")
+                        toast(getString(R.string.main_lab_focus_v1_sent))
                     },
                     onTestFocusV2 = {
                         svc.bleClient.sendFocusNotificationProbe(v2 = true)
-                        toast("Focus v2 enviado! Veja a tela da pulseira e o Log BLE.")
+                        toast(getString(R.string.main_lab_focus_v2_sent))
                     },
                     onTestPhoneAlarm = {
                         svc.bleClient.sendPhoneAlarmProbe()
-                        toast("Teste de Alarme do Celular enviado!")
+                        toast(getString(R.string.main_lab_alarm_sent))
                     },
                     onRunReadOnlyProbes = {
                         svc.bleClient.runProtocolCapabilityProbe()
                         tabLayout.getTabAt(3)?.select()
-                        toast("Sondando 14 recursos na FW... aguarde ~4s e copie o Log BLE.")
+                        toast(getString(R.string.main_lab_probes_running))
                     },
                 )
             }
@@ -822,14 +830,15 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
                 R.id.chipWeatherModelGem -> WeatherClient.WeatherModel.GEM_GLOBAL
                 else -> WeatherClient.WeatherModel.BEST_MATCH
             }
-            tvWeatherModelHint.text = model.description
+            tvWeatherModelHint.text = com.pimentel.band9uploader.features.UiLocalizer.weatherModelDesc(this, model)
             if (prefs.weatherModel != model.apiParam) {
                 prefs.weatherModel = model.apiParam
+                val lbl = com.pimentel.band9uploader.features.UiLocalizer.weatherModelLabel(this, model)
                 if (prefs.hasWeatherCity() || prefs.weatherAutoLocation) {
                     service?.refreshWeatherNow(forceNetwork = true)
-                    toast("Modelo ${model.label} — atualizando clima...")
+                    toast(getString(R.string.main_weather_model_updating, lbl))
                 } else {
-                    toast("Modelo ${model.label} salvo ✓")
+                    toast(getString(R.string.main_weather_model_saved, lbl))
                 }
             }
         }
@@ -842,7 +851,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
             ChronoDialogs.showKeywordFilter(this, prefs.blockedKeywords) { saved ->
                 prefs.blockedKeywords = saved
                 updatePickAppsLabel()
-                toast("${saved.size} palavras bloqueadas salvas ✓")
+                toast(getString(R.string.main_keywords_saved, saved.size))
             }
         }
 
@@ -850,21 +859,21 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
             val nextEpoch = prefs.iconCacheEpoch + 1
             prefs.iconCacheEpoch = nextEpoch
             service?.bleClient?.resetIconCacheEpoch(nextEpoch)
-            toast("Cache de ícones renovado (ciclo #$nextEpoch) ✓ — na próxima notificação cada app reenviará o ícone limpo.")
+            toast(getString(R.string.main_icons_refreshed, nextEpoch))
         }
 
         btnTestNotif.setOnClickListener {
             val svc = service ?: return@setOnClickListener
             if (!svc.bleClient.isAuthenticated) {
-                toast("Conecte na Band 9 Active primeiro.")
+                toast(getString(R.string.common_connect_band_first))
                 return@setOnClickListener
             }
             svc.bleClient.sendNotification(
                 uid = 9991,
                 packageName = packageName,
-                appName = "Band 9 Companion",
-                title = "Teste de Notificação",
-                text = "Se você leu isso no pulso, o filtro está funcionando!",
+                appName = getString(R.string.app_name),
+                title = getString(R.string.main_test_notif_title),
+                text = getString(R.string.main_test_notif_body),
                 whenMs = System.currentTimeMillis(),
                 key = null,
             )
@@ -918,13 +927,13 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         btnDiscoverPc.setOnClickListener {
             val svc = service ?: return@setOnClickListener
             btnDiscoverPc.isEnabled = false
-            tvPcBridgeStatus.text = "Buscando Band 9 PC Bridge na rede Wi-Fi local..."
+            tvPcBridgeStatus.text = getString(R.string.main_pc_searching)
             svc.discoverPcBridgeOnLan { list ->
                 btnDiscoverPc.isEnabled = true
                 val first = list.firstOrNull()
                 if (first == null) {
-                    tvPcBridgeStatus.text = "Nenhum PC encontrado — abra o Band 9 PC Bridge no Windows e verifique se estão no mesmo Wi-Fi."
-                    toast("Nenhum Band 9 PC Bridge encontrado na LAN.")
+                    tvPcBridgeStatus.text = getString(R.string.main_pc_not_found_status)
+                    toast(getString(R.string.main_pc_not_found_toast))
                 } else {
                     val hostStr = if (first.port != com.pimentel.band9uploader.features.PcBridgeClient.DEFAULT_PORT) {
                         "${first.ip}:${first.port}"
@@ -938,8 +947,8 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
                     if (first.mac.isNotBlank()) prefs.pcBridgeMac = first.mac
                     com.pimentel.band9uploader.service.PcBridgeTileService.requestSync(this)
                     val macHint = if (first.mac.isNotBlank()) " · MAC ${first.mac}" else ""
-                    tvPcBridgeStatus.text = "PC encontrado: ${first.host} (${first.ip}:${first.port}$macHint) ✓ — digite o PIN ou escaneie o QR."
-                    toast("PC ${first.host} encontrado (${first.ip}) ✓")
+                    tvPcBridgeStatus.text = getString(R.string.main_pc_found_status, first.host, first.ip, first.port, macHint)
+                    toast(getString(R.string.main_pc_found_toast, first.host, first.ip))
                 }
             }
         }
@@ -950,23 +959,23 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
             val p = prefs.pcBridgePort
             val pin = prefs.pcBridgePin
             if (h.isBlank() || pin.isBlank()) {
-                toast("Preencha o IP do PC (ou use Buscar PC) e o PIN da bandeja.")
+                toast(getString(R.string.main_pc_fill_ip_pin))
                 return@setOnClickListener
             }
             btnTestPc.isEnabled = false
-            tvPcBridgeStatus.text = "Conectando em $h:$p..."
+            tvPcBridgeStatus.text = getString(R.string.main_pc_connecting, h, p)
             svc.testPcBridgeConnection(h, p, pin, toggleMic = true) { res ->
                 btnTestPc.isEnabled = true
                 when (res) {
                     is com.pimentel.band9uploader.features.PcBridgeClient.Result.Ok -> {
                         val st = res.value
-                        val micTxt = if (st.effectiveMuted) "MIC MUTADO" else "MIC ATIVO"
+                        val micTxt = getString(if (st.effectiveMuted) R.string.main_pc_muted else R.string.main_pc_unmuted)
                         val srcTxt = when {
-                            st.activeApp.isNotBlank() -> "${st.activeApp} (${st.activeMicCount}/${st.totalMicCount} mic ativo)"
+                            st.activeApp.isNotBlank() -> getString(R.string.main_pc_mic_active, st.activeApp, st.activeMicCount, st.totalMicCount)
                             st.teamsInMeeting -> "Teams API"
-                            else -> "Windows WASAPI (${st.totalMicCount} mics)"
+                            else -> getString(R.string.main_pc_wasapi_mics, st.totalMicCount)
                         }
-                        tvPcBridgeStatus.text = "Conectado em ${st.host} ✓ · $micTxt · Vol ${st.volumePercent}% ($srcTxt)"
+                        tvPcBridgeStatus.text = getString(R.string.main_pc_connected_status, st.host, micTxt, st.volumePercent, srcTxt)
                         toast("${st.host}: $micTxt · $srcTxt ✓")
                     }
                     is com.pimentel.band9uploader.features.PcBridgeClient.Result.Error -> {
@@ -1018,19 +1027,19 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         // Native Band Settings & Sensors
         btnRefreshBandSettings.setOnClickListener {
             service?.bleClient?.requestBandSettings()
-            toast("Lendo configurações nativas da pulseira...")
+            toast(getString(R.string.main_reading_band_settings))
         }
         btnEditBandMenu.setOnClickListener {
             val svc = service ?: return@setOnClickListener
             val items = svc.displayItems
             if (items.isEmpty()) {
                 svc.bleClient.requestBandSettings()
-                toast("Carregando lista de apps da pulseira... tente novamente em 1 segundo.")
+                toast(getString(R.string.main_loading_band_apps))
                 return@setOnClickListener
             }
             com.pimentel.band9uploader.features.BandSettingsDialogs.showDisplayItemsEditor(this, items) { updated ->
                 svc.bleClient.setDisplayItems(updated)
-                toast("Menu da pulseira atualizado ✓")
+                toast(getString(R.string.main_band_menu_updated))
             }
         }
         btnEditBandWrist.setOnClickListener {
@@ -1038,7 +1047,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
             val cur = svc.wristScreenConfig ?: XiaomiProto.WristScreenConfig()
             com.pimentel.band9uploader.features.BandSettingsDialogs.showWristScreenDialog(this, cur) { updated ->
                 svc.bleClient.setWristScreen(updated)
-                toast("Levantar pulso salvo na pulseira ✓")
+                toast(getString(R.string.main_band_wrist_saved))
             }
         }
         swBandDndSync.setOnCheckedChangeListener { _, checked ->
@@ -1055,7 +1064,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
             try {
                 startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
             } catch (_: Exception) {
-                toast("Abra Configurações > Acesso a Não Perturbe e libere o Band 9 Companion.")
+                toast(getString(R.string.main_dnd_open_settings))
             }
         }
         swBandNotifyOnlyWear.setOnCheckedChangeListener { _, checked ->
@@ -1075,18 +1084,18 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         btnPairCameraHid.setOnClickListener {
             val svc = service ?: return@setOnClickListener
             val started = svc.bleClient.requestBluetoothBondForHid()
-            toast(if (started) "Solicitando pareamento Bluetooth HID..." else "Conecte na pulseira primeiro.")
+            toast(getString(if (started) R.string.main_hid_requesting else R.string.common_connect_band_first))
         }
         btnEditBandStepsGoal.setOnClickListener {
             com.pimentel.band9uploader.features.BandSettingsDialogs.showStepsGoalDialog(this, prefs.dailyStepsGoal) { goal ->
                 prefs.dailyStepsGoal = goal
-                tvBandStepsGoalSummary.text = com.pimentel.band9uploader.features.BandSettingsDialogs.formatStepsGoalSummary(goal)
+                tvBandStepsGoalSummary.text = com.pimentel.band9uploader.features.BandSettingsDialogs.formatStepsGoalSummary(this, goal)
                 val svc = service
                 if (svc != null && svc.bleClient.isAuthenticated) {
                     svc.bleClient.setStepsGoal(goal)
-                    toast("Meta de $goal passos sincronizada na pulseira e no Studio ✓")
+                    toast(getString(R.string.main_steps_goal_synced, goal))
                 } else {
-                    toast("Meta de $goal passos salva para o Studio (conecte para sincronizar na pulseira).")
+                    toast(getString(R.string.main_steps_goal_saved_studio, goal))
                 }
             }
         }
@@ -1095,7 +1104,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
             val cur = svc.heartRateConfig ?: XiaomiProto.HeartRateConfig()
             com.pimentel.band9uploader.features.BandSettingsDialogs.showHeartRatePicker(this, cur) { updated ->
                 svc.bleClient.setHeartRateConfig(updated)
-                toast("Monitoramento de FC atualizado ✓")
+                toast(getString(R.string.main_hr_updated))
             }
         }
         btnEditBandSpo2.setOnClickListener {
@@ -1103,7 +1112,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
             val cur = svc.spo2Config ?: XiaomiProto.Spo2Config()
             com.pimentel.band9uploader.features.BandSettingsDialogs.showSpo2Picker(this, cur) { updated ->
                 svc.bleClient.setSpo2Config(updated)
-                toast("Monitoramento de SpO2 atualizado ✓")
+                toast(getString(R.string.main_spo2_updated))
             }
         }
         swBandStress.setOnCheckedChangeListener { _, checked ->
@@ -1126,7 +1135,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
                 baseStress = svc.stressConfig,
                 baseStanding = svc.standingReminderConfig,
             )
-            toast("Sensores contínuos desligados — medição manual preservada ✓")
+            toast(getString(R.string.main_sensors_off_toast))
         }
 
         // Tab 2 — Watchfaces
@@ -1142,13 +1151,13 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
             service?.onWatchfaceRotationConfigChanged()
             updateWatchfaceRotationCard()
             if (checked && !WatchfaceRotation.hasConfiguredTargets(updated)) {
-                toast("Configure ao menos uma watchface na rotina para começar.")
+                toast(getString(R.string.main_rot_configure_first))
                 WatchfaceRotationDialog.show(this, prefs, service?.installedWatchfaces.orEmpty()) {
                     service?.onWatchfaceRotationConfigChanged()
                     refreshAllUi()
                 }
             } else {
-                toast(if (checked) "Rotação automática ativada ✓" else "Rotação automática pausada.")
+                toast(getString(if (checked) R.string.main_rot_enabled_toast else R.string.main_rot_paused_toast))
             }
         }
         btnConfigureWfRotation.setOnClickListener {
@@ -1160,7 +1169,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         btnRotateWfNow.setOnClickListener {
             val svc = service
             if (svc == null || !svc.bleClient.isAuthenticated) {
-                toast("Conecte a Band 9 Active primeiro.")
+                toast(getString(R.string.common_connect_band_first))
                 return@setOnClickListener
             }
             val msg = svc.evaluateWatchfaceRotation(forceNow = true)
@@ -1169,9 +1178,9 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         }
         fun refreshTotpCard(count: Int = com.pimentel.band9uploader.features.TotpVault.loadAccounts(this).size) {
             btnManageTotp.text = if (count > 0) {
-                "Gerenciar Contas ($count/8) & Instalar 2FA"
+                getString(R.string.main_btn_manage_totp_count, count)
             } else {
-                "Configurar Contas & Instalar 2FA"
+                getString(R.string.main_btn_setup_totp)
             }
         }
         refreshTotpCard()
@@ -1183,19 +1192,19 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
                     pendingTotpQrCallback = onScanned
                     val intent = Intent(this, QrScannerActivity::class.java).putExtra(
                         QrScannerActivity.EXTRA_PROMPT,
-                        "Aponte para o QR Code 2FA (Google, GitHub, otpauth:// ou exportação Google Authenticator)",
+                        getString(R.string.main_totp_qr_prompt),
                     )
                     scanTotpQrLauncher.launch(intent)
                 },
                 onInstallToBand = { accounts, lockSettings ->
                     val svc = service
                     if (svc == null || !svc.bleClient.isAuthenticated) {
-                        toast("Conecte na Band 9 Active primeiro.")
+                        toast(getString(R.string.common_connect_band_first))
                         return@show
                     }
                     btnManageTotp.isEnabled = false
                     val pinTag = if (lockSettings.isPinEnabled) " · PIN PBKDF2" else ""
-                    tvProgress.text = "Sincronizando RTC e compilando 2FA CRT (${accounts.size} conta(s)$pinTag)..."
+                    tvProgress.text = getString(R.string.main_totp_compiling, accounts.size, pinTag)
                     progressUpload.progress = 5
                     // Sync exact phone time & timezone to Band RTC first so TOTP windows align to the second!
                     svc.bleClient.syncTime()
@@ -1208,15 +1217,15 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
                             )
                             val fid = com.pimentel.band9uploader.n69.TotpAppBuilder.DEFAULT_FACE_ID.toString()
                             runOnUiThread {
-                                tvProgress.text = "2FA CRT pronto (${bin.size / 1024} KB, ID=$fid$pinTag). Enviando via BLE..."
+                                tvProgress.text = getString(R.string.main_totp_ready_sending, bin.size / 1024, fid, pinTag)
                                 svc.bleClient.startWatchfaceUpload(fid, bin)
                                 btnManageTotp.isEnabled = true
                             }
                         } catch (e: Exception) {
                             runOnUiThread {
                                 btnManageTotp.isEnabled = true
-                                tvProgress.text = "Erro ao compilar 2FA: ${e.message}"
-                                toast("Erro 2FA: ${e.message}")
+                                tvProgress.text = getString(R.string.main_totp_compile_err, e.message ?: "")
+                                toast(getString(R.string.main_totp_err_toast, e.message ?: ""))
                             }
                         }
                     }
@@ -1235,7 +1244,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         btnUpload.setOnClickListener {
             val svc = service ?: return@setOnClickListener
             val wf = selectedWatchface ?: run {
-                toast("Selecione um arquivo .bin primeiro.")
+                toast(getString(R.string.main_bin_select_first))
                 return@setOnClickListener
             }
             val desiredId = etFaceId.text?.toString()?.trim()?.toLongOrNull() ?: wf.faceId
@@ -1266,16 +1275,16 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
             val mac = etMac.text?.toString()?.trim()?.uppercase(Locale.ROOT).orEmpty()
             val key = etAuthKey.text?.toString()?.trim().orEmpty()
             if (!BluetoothAdapter.checkBluetoothAddress(mac)) {
-                toast("Endereço MAC inválido.")
+                toast(getString(R.string.main_mac_invalid))
                 return@setOnClickListener
             }
             if (runCatching { XiaomiCrypto.parseAuthKey(key) }.isFailure) {
-                toast("Auth Key deve ter 32 caracteres hex (com ou sem 0x).")
+                toast(getString(R.string.main_key_invalid))
                 return@setOnClickListener
             }
             prefs.mac = mac
             prefs.authKey = key
-            toast("Credenciais salvas ✓")
+            toast(getString(R.string.main_creds_saved))
             refreshAllUi()
         }
 
@@ -1292,6 +1301,10 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
 
         btnOpenOnboarding.setOnClickListener {
             startActivity(Intent(this, OnboardingActivity::class.java))
+        }
+
+        btnChangeLanguage.setOnClickListener {
+            com.pimentel.band9uploader.features.UiLocalizer.showLanguagePickerDialog(this)
         }
 
         btnExportBackup.setOnClickListener {
@@ -1322,8 +1335,8 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
 
         btnCopyLog.setOnClickListener {
             val cm = getSystemService(ClipboardManager::class.java)
-            cm?.setPrimaryClip(ClipData.newPlainText("Band9 Companion Log", tvLog.text.toString()))
-            toast("Log copiado!")
+            cm?.setPrimaryClip(ClipData.newPlainText("BandKit Log", tvLog.text.toString()))
+            toast(getString(R.string.main_log_copied))
         }
         btnClearLog.setOnClickListener {
             service?.clearLogs()
@@ -1337,7 +1350,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
     private fun searchWeatherCity() {
         val query = etWeatherCity.text?.toString()?.trim().orEmpty()
         if (query.length < 2) {
-            toast("Digite o nome da cidade.")
+            toast(getString(R.string.main_weather_enter_city))
             return
         }
         btnSearchCity.isEnabled = false
@@ -1347,7 +1360,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
                 runOnUiThread {
                     btnSearchCity.isEnabled = true
                     if (cities.isEmpty()) {
-                        toast("Nenhuma cidade encontrada para '$query'.")
+                        toast(getString(R.string.main_weather_no_city_found, query))
                         return@runOnUiThread
                     }
                     ChronoDialogs.showCityPicker(this, cities) { c ->
@@ -1364,7 +1377,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
             } catch (e: Exception) {
                 runOnUiThread {
                     btnSearchCity.isEnabled = true
-                    toast("Erro ao buscar cidade: ${e.message}")
+                    toast(getString(R.string.main_weather_search_err, e.message ?: ""))
                 }
             }
         }
@@ -1373,12 +1386,12 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
     private fun showAddAlarmDialog() {
         val svc = service ?: return
         if (!svc.bleClient.isAuthenticated) {
-            toast("Conecte na Band 9 Active primeiro.")
+            toast(getString(R.string.common_connect_band_first))
             return
         }
         ChronoDialogs.showTimePicker24h(
             activity = this,
-            title = "Horário do alarme",
+            title = getString(R.string.main_alarm_time_title),
             hour = 7,
             minute = 0,
             tag = "add_alarm_time",
@@ -1427,19 +1440,19 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         try {
             val name = queryFileName(uri) ?: "watchface.bin"
             val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                ?: error("Não foi possível ler o arquivo.")
+                ?: error(getString(R.string.main_bin_read_error))
             val wf = N69Watchface.parse(name, bytes)
             selectedWatchface = wf
             val fmt = when (wf.format) {
-                N69Watchface.Format.N69_CDAB3412 -> "Band 9 Active N69 (CD AB 34 12) ✓"
-                N69Watchface.Format.V2_5AA53412 -> "Xiaomi V2 (5A A5 34 12) ⚠"
-                N69Watchface.Format.UNKNOWN -> "Formato desconhecido ⚠"
+                N69Watchface.Format.N69_CDAB3412 -> getString(R.string.main_bin_fmt_n69)
+                N69Watchface.Format.V2_5AA53412 -> getString(R.string.main_bin_fmt_v2)
+                N69Watchface.Format.UNKNOWN -> getString(R.string.main_bin_fmt_unknown)
             }
-            tvBinInfo.text = "$name (${bytes.size} bytes)\nFormato: $fmt\nNome interno: ${wf.embeddedName} · ID: ${wf.faceId}"
+            tvBinInfo.text = getString(R.string.main_bin_info_fmt, name, bytes.size, fmt, wf.embeddedName, wf.faceId.toString())
             etFaceId.setText(wf.faceId.toString())
             refreshAllUi()
         } catch (e: Exception) {
-            toast("Erro ao abrir arquivo: ${e.message}")
+            toast(getString(R.string.main_bin_open_err, e.message ?: ""))
         }
     }
 
@@ -1465,7 +1478,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
 
     private fun associateCompanionWatch() {
         val cdm = getSystemService(CompanionDeviceManager::class.java) ?: run {
-            toast("CompanionDeviceManager indisponível neste aparelho.")
+            toast(getString(R.string.main_cdm_unavailable))
             return
         }
         val savedMac = etMac.text?.toString()?.trim()?.uppercase(Locale.ROOT)
@@ -1479,7 +1492,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
             reconnectAfterCompanion = true
             svc?.bleClient?.disconnect()
             svc?.onLog("Companion OS: desconectando BLE temporariamente (700ms) para a pulseira anunciar...")
-            toast("Preparando pulseira para associação Companion...")
+            toast(getString(R.string.main_cdm_preparing))
             uiHandler.postDelayed({ launchCompanionAssociateRequest(cdm, savedMac, fallbackBroad = false) }, 700L)
         } else {
             reconnectAfterCompanion = false
@@ -1536,7 +1549,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
                 override fun onFailure(error: CharSequence?) {
                     service?.onLog("Companion falhou: $error")
                     if (!fallbackBroad && !targetMac.isNullOrBlank()) {
-                        toast("Band não detectada direto; abrindo lista completa...")
+                        toast(getString(R.string.main_cdm_fallback))
                         launchCompanionAssociateRequest(cdm, targetMac = null, fallbackBroad = true)
                     } else {
                         toast("Companion: $error")
@@ -1566,7 +1579,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         startObservingCompanionPresence(info)
         refreshCompanionStatus()
         refreshAllUi()
-        toast("Band associada ao Android Companion ✓")
+        toast(getString(R.string.main_cdm_associated))
     }
 
     private fun startObservingCompanionPresence(info: AssociationInfo) {
@@ -1591,10 +1604,13 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         val assocs = cdm.myAssociations
         if (assocs.isNotEmpty()) {
             val first = assocs.first()
-            btnCompanionAssociate.text = "✓ Companion Watch ativo (${first.displayName ?: first.deviceMacAddress ?: "OK"})"
+            btnCompanionAssociate.text = getString(
+                R.string.main_cdm_active_btn,
+                first.displayName ?: first.deviceMacAddress ?: "OK",
+            )
             startObservingCompanionPresence(first)
         } else {
-            btnCompanionAssociate.text = "Associar Companion Watch (Android 16)"
+            btnCompanionAssociate.text = getString(R.string.main_btn_companion_assoc)
         }
     }
 
@@ -1607,7 +1623,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         )
         val missing = perms.filterNot { hasPerm(it) }
         if (missing.isNotEmpty()) permissionLauncher.launch(missing.toTypedArray())
-        else toast("Permissões de chamadas já concedidas ✓")
+        else toast(getString(R.string.main_calls_already_granted))
     }
 
     private fun hasPerm(p: String): Boolean =
@@ -1630,16 +1646,16 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         val callOk = hasPerm(Manifest.permission.READ_PHONE_STATE)
         val btOk = hasPerm(Manifest.permission.BLUETOOTH_SCAN) && hasPerm(Manifest.permission.BLUETOOTH_CONNECT)
         tvNotifPermStatus.text = buildString {
-            append(if (btOk) "✓ Bluetooth: ATIVO\n" else "⚠ Bluetooth: PENDENTE\n")
-            append(if (notifOk) "✓ Acesso a Notificações & Música: ATIVO\n" else "⚠ Acesso a Notificações & Música: DESATIVADO\n")
-            append(if (callOk) "✓ Chamadas: ATIVO" else "○ Chamadas: opcional")
+            append(getString(if (btOk) R.string.main_bt_perm_on else R.string.main_bt_perm_off))
+            append(getString(if (notifOk) R.string.main_notif_perm_on else R.string.main_notif_perm_off))
+            append(getString(if (callOk) R.string.main_calls_perm_on else R.string.main_calls_perm_off))
         }
     }
 
     private fun handlePcBridgePairingUri(rawUri: String) {
         val parsed = com.pimentel.band9uploader.features.PcBridgeClient.parsePairingUri(rawUri)
         if (parsed == null) {
-            toast("QR Code inválido. Escaneie o QR exibido em http://127.0.0.1:8942 no PC.")
+            toast(getString(R.string.main_pc_qr_invalid))
             return
         }
         prefs.pcBridgeEnabled = true
@@ -1660,20 +1676,20 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         )
         etPcPin.setText(parsed.pin)
         val macHint = if (parsed.mac.isNotBlank()) " · MAC ${parsed.mac}" else ""
-        tvPcBridgeStatus.text = "QR lido: ${parsed.name} (${parsed.host}$macHint) — validando conexão..."
+        tvPcBridgeStatus.text = getString(R.string.main_pc_qr_validating, parsed.name, parsed.host, macHint)
         com.pimentel.band9uploader.service.PcBridgeTileService.requestSync(this)
 
         service?.testPcBridgeConnection(parsed.host, parsed.port, parsed.pin, toggleMic = false) { res ->
             when (res) {
                 is com.pimentel.band9uploader.features.PcBridgeClient.Result.Ok -> {
                     val st = res.value
-                    val micTxt = if (st.effectiveMuted) "MIC MUTADO" else "MIC ATIVO"
+                    val micTxt = getString(if (st.effectiveMuted) R.string.main_pc_muted else R.string.main_pc_unmuted)
                     val macFinal = prefs.pcBridgeMac.ifBlank { st.mac }
-                    tvPcBridgeStatus.text = "Pareado com ${st.host} ✓ · $micTxt · Vol ${st.volumePercent}% · MAC $macFinal"
-                    toast("PC ${st.host} pareado com sucesso ✓")
+                    tvPcBridgeStatus.text = getString(R.string.main_pc_qr_paired_status, st.host, micTxt, st.volumePercent, macFinal)
+                    toast(getString(R.string.main_pc_qr_paired_toast, st.host))
                 }
                 is com.pimentel.band9uploader.features.PcBridgeClient.Result.Error -> {
-                    tvPcBridgeStatus.text = "QR salvo, mas falha ao validar: ${res.reason}"
+                    tvPcBridgeStatus.text = getString(R.string.main_pc_qr_save_fail, res.reason)
                     toast(res.reason)
                 }
             }
@@ -1685,18 +1701,18 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         val rules = prefs.getNotifAppSchedules()
         val customCount = allowed.count { rules[it]?.enabled == true }
         btnPickApps.text = if (customCount > 0) {
-            "Apps permitidos (${allowed.size} · $customCount c/ regra)"
+            getString(R.string.main_btn_pick_apps_count_rules, allowed.size, customCount)
         } else {
-            "Apps permitidos (${allowed.size})"
+            getString(R.string.main_btn_pick_apps_count, allowed.size)
         }
-        btnBlockedKeywords.text = "Palavras bloqueadas (${prefs.blockedKeywords.size})"
+        btnBlockedKeywords.text = getString(R.string.main_btn_blocked_keywords_count, prefs.blockedKeywords.size)
     }
 
     private fun pickNotifWindowTime(isStart: Boolean) {
         val cur = if (isStart) prefs.notifStartMinutes else prefs.notifEndMinutes
         ChronoDialogs.showTimePicker24h(
             activity = this,
-            title = if (isStart) "Início das notificações" else "Fim das notificações",
+            title = getString(if (isStart) R.string.main_notif_start_title else R.string.main_notif_end_title),
             hour = cur / 60,
             minute = cur % 60,
             tag = if (isStart) "notif_start_time" else "notif_end_time",
@@ -1704,13 +1720,13 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
             val mins = hour * 60 + minute
             if (isStart) prefs.notifStartMinutes = mins else prefs.notifEndMinutes = mins
             updateNotifScheduleLabel()
-            toast("Horário de notificações atualizado para %02d:%02d ✓".format(Locale.US, hour, minute))
+            toast(getString(R.string.main_notif_time_updated, String.format(Locale.US, "%02d:%02d", hour, minute)))
         }
     }
 
     private fun updateNotifScheduleLabel() {
-        btnNotifStart.text = "Início: ${NotificationSchedule.formatMinutes(prefs.notifStartMinutes)}"
-        btnNotifEnd.text = "Fim: ${NotificationSchedule.formatMinutes(prefs.notifEndMinutes)}"
+        btnNotifStart.text = getString(R.string.main_notif_start_btn, NotificationSchedule.formatMinutes(prefs.notifStartMinutes))
+        btnNotifEnd.text = getString(R.string.main_notif_end_btn, NotificationSchedule.formatMinutes(prefs.notifEndMinutes))
         val schedActive = prefs.notificationsEnabled && prefs.notifScheduleEnabled
         swNotifScreenOff.isEnabled = prefs.notificationsEnabled
         swNotifSchedule.isEnabled = prefs.notificationsEnabled
@@ -1719,15 +1735,14 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         chipNotifDays.forEach { (chip, _) -> chip.isEnabled = schedActive }
         val mask = prefs.notifDaysMask and NotificationSchedule.ALL_DAYS
         tvNotifScheduleSummary.text = when {
-            !prefs.notifScheduleEnabled ->
-                "Regra geral desativada (qualquer dia/horário · regras por app continuam valendo)."
-            mask == 0 ->
-                "Nenhum dia ativo na regra geral — só apps com regra própria enviam."
+            !prefs.notifScheduleEnabled -> getString(R.string.main_notif_sched_off)
+            mask == 0 -> getString(R.string.main_notif_sched_no_days)
             else -> {
-                val summary = NotificationSchedule.formatRuleSummary(
-                    NotificationSchedule.Rule(true, prefs.notifStartMinutes, prefs.notifEndMinutes, mask)
+                val summary = com.pimentel.band9uploader.features.UiLocalizer.formatScheduleRuleSummary(
+                    this,
+                    NotificationSchedule.Rule(true, prefs.notifStartMinutes, prefs.notifEndMinutes, mask),
                 )
-                "Regra geral: $summary · apps com regra própria sobrescrevem."
+                getString(R.string.main_notif_sched_summary, summary)
             }
         }
     }
@@ -1736,7 +1751,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         val cur = if (slot == 1) prefs.calendarSlot1Minutes else prefs.calendarSlot2Minutes
         ChronoDialogs.showTimePicker24h(
             activity = this,
-            title = "Horário $slot da Agenda",
+            title = getString(R.string.main_calendar_slot_title, slot),
             hour = cur / 60,
             minute = cur % 60,
             tag = "cal_slot_$slot",
@@ -1745,31 +1760,31 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
             if (slot == 1) prefs.calendarSlot1Minutes = mins else prefs.calendarSlot2Minutes = mins
             com.pimentel.band9uploader.features.CalendarSyncManager.rescheduleDailySlots(this, prefs)
             updateCalendarLabel()
-            toast("Horário $slot atualizado para %02d:%02d ✓".format(Locale.US, hour, minute))
+            toast(getString(R.string.main_calendar_slot_updated, slot, String.format(Locale.US, "%02d:%02d", hour, minute)))
         }
     }
 
     private fun updateCalendarLabel() {
         val t1 = com.pimentel.band9uploader.features.CalendarSyncManager.formatMinutes(prefs.calendarSlot1Minutes)
         val t2 = com.pimentel.band9uploader.features.CalendarSyncManager.formatMinutes(prefs.calendarSlot2Minutes)
-        btnCalendarSlot1.text = "Horário 1: $t1"
-        btnCalendarSlot2.text = "Horário 2: $t2"
+        btnCalendarSlot1.text = getString(R.string.main_calendar_slot_btn, 1, t1)
+        btnCalendarSlot2.text = getString(R.string.main_calendar_slot_btn, 2, t2)
         btnCalendarSlot1.isEnabled = prefs.calendarEnabled && prefs.calendarScheduleEnabled
         btnCalendarSlot2.isEnabled = prefs.calendarEnabled && prefs.calendarScheduleEnabled
         swCalendarSchedule.isEnabled = prefs.calendarEnabled
         tvCalendarSummary.text = when {
-            !prefs.calendarEnabled -> "Calendário desativado."
+            !prefs.calendarEnabled -> getString(R.string.main_calendar_disabled)
             prefs.lastCalendarSummary.isNotBlank() -> prefs.lastCalendarSummary
-            else -> "Ativo (ao conectar, em alterações e às $t1 / $t2)."
+            else -> getString(R.string.main_calendar_active_sched, t1, t2)
         }
     }
 
     private fun updateWeatherLabel() {
         val summary = when {
             prefs.lastWeatherSummary.isNotBlank() -> prefs.lastWeatherSummary
-            prefs.hasWeatherCity() -> "Cidade: ${prefs.weatherCity} (toque em Enviar)"
-            prefs.weatherAutoLocation -> "Localização automática ativa (toque em Enviar)"
-            else -> "Nenhuma cidade definida."
+            prefs.hasWeatherCity() -> getString(R.string.main_weather_city_summary, prefs.weatherCity)
+            prefs.weatherAutoLocation -> getString(R.string.main_weather_auto_active)
+            else -> getString(R.string.main_weather_no_city)
         }
         tvWeatherSummary.text = summary
         tvHomeWeather.text = summary
@@ -1786,31 +1801,33 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         val disconnectedOrWaiting = state == Band9BleClient.State.DISCONNECTED || state == Band9BleClient.State.WAITING_RECONNECT
 
         val (pillLabel, pillBg, pillFg) = when (state) {
-            Band9BleClient.State.READY -> Triple("● Conectada", 0xFF153021.toInt(), 0xFF5CE08C.toInt())
+            Band9BleClient.State.READY -> Triple(getString(R.string.main_badge_connected), 0xFF153021.toInt(), 0xFF5CE08C.toInt())
             Band9BleClient.State.UPLOADING ->
-                Triple("● Enviando ${s?.uploadPercent ?: 0}%", 0xFF332713.toInt(), 0xFFF5C156.toInt())
+                Triple(getString(R.string.main_badge_uploading, s?.uploadPercent ?: 0), 0xFF332713.toInt(), 0xFFF5C156.toInt())
             Band9BleClient.State.CONNECTING, Band9BleClient.State.AUTHENTICATING ->
-                Triple("● Conectando", 0xFF332713.toInt(), 0xFFF5C156.toInt())
+                Triple(getString(R.string.main_badge_connecting), 0xFF332713.toInt(), 0xFFF5C156.toInt())
             Band9BleClient.State.WAITING_RECONNECT ->
-                Triple("● Passivo", 0xFF152538.toInt(), 0xFF6CB4FF.toInt())
+                Triple(getString(R.string.main_badge_passive), 0xFF152538.toInt(), 0xFF6CB4FF.toInt())
             Band9BleClient.State.DISCONNECTED ->
-                Triple("● Offline", 0xFF1D242C.toInt(), 0xFF8E9BA8.toInt())
+                Triple(getString(R.string.main_badge_offline), 0xFF1D242C.toInt(), 0xFF8E9BA8.toInt())
         }
         setPill(badgeHeroState, pillLabel, pillBg, pillFg)
         cardHeroBand.strokeColor = if (ready) 0xFF36694A.toInt() else 0xFF283440.toInt()
 
         val fwInfo = if (!s?.firmwareVersion.isNullOrBlank()) "FW ${s?.firmwareVersion}" else ""
-        val macTail = if (prefs.mac.length >= 5) "MAC ···${prefs.mac.takeLast(5)}" else "Não configurada"
+        val macTail = if (prefs.mac.length >= 5) "MAC ···${prefs.mac.takeLast(5)}" else getString(R.string.main_mac_not_configured)
         val diagInfo = if (ready && prefs.lastConnectedAtMs > 0L) {
             val since = java.text.SimpleDateFormat("HH:mm", Locale.getDefault()).format(java.util.Date(prefs.lastConnectedAtMs))
             val rec = prefs.backgroundRecoveries
-            if (rec == 0) "Desde $since · 0 reconexões" else "Desde $since · $rec recup. 2º plano"
+            if (rec == 0) getString(R.string.main_connected_since_zero, since)
+            else getString(R.string.main_connected_since_rec, since, rec)
         } else {
             ""
         }
         tvHeroMeta.text = listOf(fwInfo, macTail, if (ready) diagInfo else detail).filter { it.isNotBlank() }.joinToString(" · ")
         tvStatus.text = if (ready) {
-            if (diagInfo.isNotBlank()) "Conectada · $diagInfo" else "Conectada · BLE V2"
+            if (diagInfo.isNotBlank()) getString(R.string.main_status_connected_diag, diagInfo)
+            else getString(R.string.main_status_connected_ble)
         } else {
             pillLabel.removePrefix("● ")
         }
@@ -1820,16 +1837,20 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         setPill(tvBatteryBadge, if (bat >= 0) "$bat%$charge" else "--%", 0xFF1A222B.toInt(), 0xFFE3BC67.toInt())
 
         btnHeroToggleConnect.text = when (state) {
-            Band9BleClient.State.DISCONNECTED -> "Conectar"
-            Band9BleClient.State.WAITING_RECONNECT -> "Reconectar agora"
-            else -> "Desconectar"
+            Band9BleClient.State.DISCONNECTED -> getString(R.string.common_connect)
+            Band9BleClient.State.WAITING_RECONNECT -> getString(R.string.common_reconnect_now)
+            else -> getString(R.string.common_disconnect)
         }
         btnSyncFitness.isEnabled = ready
         btnSyncTime.isEnabled = ready
         btnQuickWeather.isEnabled = ready && (prefs.hasWeatherCity() || prefs.weatherAutoLocation)
         btnRefreshBattery.isEnabled = ready
         btnUpload.isEnabled = ready && selectedWatchface != null
-        btnUpload.text = if (s?.uploadInProgress == true) "Enviando ${s.uploadPercent}%..." else "Enviar Watchface"
+        btnUpload.text = if (s?.uploadInProgress == true) {
+            getString(R.string.main_btn_uploading_pct, s.uploadPercent)
+        } else {
+            getString(R.string.main_btn_send_watchface)
+        }
         btnRefreshFaces.isEnabled = ready
         btnAddAlarm.isEnabled = ready
         btnRefreshAlarms.isEnabled = ready
@@ -1846,11 +1867,15 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         swBandStanding.isEnabled = ready
         btnBandMaxBattery.isEnabled = ready
 
-        // Hydrate live or completed watchface upload progress so UI never gets stuck on "Aguardando..."
+        // Hydrate live or completed watchface upload progress so UI never gets stuck on "Waiting..."
         if (s != null) {
             if (s.uploadInProgress) {
                 progressUpload.progress = s.uploadPercent.coerceIn(0, 100)
-                tvProgress.text = "${s.uploadPercent}% · ${s.uploadDetail.ifBlank { "Enviando..." }}"
+                tvProgress.text = getString(
+                    R.string.main_progress_detail,
+                    s.uploadPercent,
+                    s.uploadDetail.ifBlank { getString(R.string.main_uploading_ellipsis) },
+                )
             } else if (s.lastUploadMessage.isNotBlank()) {
                 progressUpload.progress = s.uploadPercent.coerceIn(0, 100)
                 tvProgress.text = s.lastUploadMessage
@@ -1858,18 +1883,32 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         }
 
         s?.lastFitness?.let { f ->
-            tvFitnessStats.text = "Passos: ${f.steps}  ·  Kcal: ${f.calories}\nDistância: ${f.distanceMeters} m  ·  BPM: ${if (f.heartRate > 0) "${f.heartRate} bpm" else "--"}"
+            tvFitnessStats.text = getString(
+                R.string.main_fitness_stats,
+                f.steps,
+                f.calories,
+                f.distanceMeters,
+                if (f.heartRate > 0) "${f.heartRate} bpm" else "--",
+            )
         }
 
         s?.lastMedia?.let { m ->
             tvMediaNow.text = if (m.state == XiaomiProto.MEDIA_STATE_NONE || m.title.isBlank()) {
-                "Nenhuma música tocando (vol ${m.volumePercent}%)."
+                getString(R.string.main_no_music_vol, m.volumePercent)
             } else {
                 val icon = if (m.state == XiaomiProto.MEDIA_STATE_PLAYING) "▶" else "⏸"
-                "$icon ${m.title}\n${m.artist.ifBlank { m.playerName }} · Vol ${m.volumePercent}%"
+                "$icon ${m.title}\n" + getString(R.string.main_media_artist_vol, m.artist.ifBlank { m.playerName }, m.volumePercent)
             }
         }
 
+        tvCurrentLanguage.text = com.pimentel.band9uploader.features.UiLocalizer.languageDisplayName(
+            this,
+            com.pimentel.band9uploader.features.UiLocalizer.currentAppLanguage(),
+        )
+        tvWeatherModelHint.text = com.pimentel.band9uploader.features.UiLocalizer.weatherModelDesc(
+            this,
+            WeatherClient.WeatherModel.fromPref(prefs.weatherModel),
+        )
         updateWeatherLabel()
         updateCalendarLabel()
         updateWatchfaceRotationCard()
@@ -1893,26 +1932,30 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         hydratingWfRotation = false
 
         when {
-            !cfg.enabled -> setPill(badgeWfRotationStatus, "● PAUSADA", 0xFF1D242C.toInt(), 0xFF8E9BA8.toInt())
-            !hasTargets -> setPill(badgeWfRotationStatus, "⚠ CONFIGURAR", 0xFF332713.toInt(), 0xFFF5C156.toInt())
-            else -> setPill(badgeWfRotationStatus, "● ATIVA", 0xFF153021.toInt(), 0xFF5CE08C.toInt())
+            !cfg.enabled -> setPill(badgeWfRotationStatus, getString(R.string.main_rot_badge_paused), 0xFF1D242C.toInt(), 0xFF8E9BA8.toInt())
+            !hasTargets -> setPill(badgeWfRotationStatus, getString(R.string.main_rot_badge_configure), 0xFF332713.toInt(), 0xFFF5C156.toInt())
+            else -> setPill(badgeWfRotationStatus, getString(R.string.main_rot_badge_active), 0xFF153021.toInt(), 0xFF5CE08C.toInt())
         }
 
         val dynTag = if (WatchfaceRotation.usesDynamicSlot(cfg)) " · Slot ${WatchfaceRotation.DYNAMIC_SLOT_FACE_ID}" else ""
-        tvWfRotationSummary.text = WatchfaceRotation.formatConfigSummary(cfg, faceNames) + dynTag
+        tvWfRotationSummary.text = com.pimentel.band9uploader.features.UiLocalizer.formatRotationConfigSummary(this, cfg, faceNames) + dynTag
         val statusNote = service?.lastRotationStatusNote.orEmpty()
         if (statusNote.isNotBlank()) {
             tvWfRotationNext.text = statusNote
             val isWarn = statusNote.contains("cheia", ignoreCase = true) ||
+                statusNote.contains("full", ignoreCase = true) ||
                 statusNote.contains("Limite", ignoreCase = true) ||
                 statusNote.contains("Erro", ignoreCase = true) ||
                 statusNote.contains("Falha", ignoreCase = true) ||
+                statusNote.contains("fail", ignoreCase = true) ||
+                statusNote.contains("low", ignoreCase = true) ||
                 statusNote.contains("baixa", ignoreCase = true)
             tvWfRotationNext.setTextColor(
                 ContextCompat.getColor(this, if (isWarn) R.color.brand_brass else R.color.brand_mint)
             )
         } else {
-            tvWfRotationNext.text = WatchfaceRotation.formatNextTriggerSummary(
+            tvWfRotationNext.text = com.pimentel.band9uploader.features.UiLocalizer.formatRotationNextSummary(
+                context = this,
                 config = cfg,
                 state = state,
                 installedIds = availableRefs,
@@ -1928,7 +1971,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         containerAlarms.removeAllViews()
         if (alarms.isEmpty()) {
             containerAlarms.addView(TextView(this).apply {
-                text = "Nenhum alarme listado (conecte e toque em Ler)."
+                text = getString(R.string.main_alarms_empty)
                 setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_secondary))
                 textSize = 12f
                 setPadding(4, 6, 4, 2)
@@ -1939,10 +1982,10 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         for (a in alarms) {
             val row = inflater.inflate(R.layout.item_alarm_row, containerAlarms, false)
             val modeText = when (a.mode) {
-                0 -> "Uma vez"
-                1 -> "Todos os dias"
-                4 -> "Seg–Sex"
-                else -> "Personalizado"
+                0 -> getString(R.string.alarm_once)
+                1 -> getString(R.string.alarm_daily)
+                4 -> getString(R.string.days_mon_fri)
+                else -> getString(R.string.common_custom)
             }
             row.findViewById<TextView>(R.id.tvAlarmTime).text =
                 String.format(Locale.US, "%02d:%02d", a.hour, a.minute)
@@ -1963,17 +2006,17 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
     private fun renderBandNativeSettings(s: Band9CompanionService?) {
         val items = s?.displayItems.orEmpty()
         tvBandMenuSummary.text = if (items.isEmpty()) {
-            "Conecte e toque em Ler para carregar a lista."
+            getString(R.string.main_band_menu_placeholder)
         } else {
             val mainCount = items.count { !it.hidden && !it.inMore }
             val moreCount = items.count { !it.hidden && it.inMore }
             val hiddenCount = items.count { it.hidden }
-            "$mainCount principais · $moreCount em Mais · $hiddenCount ocultos"
+            getString(R.string.main_band_menu_counts, mainCount, moreCount, hiddenCount)
         }
-        tvBandWristSummary.text = com.pimentel.band9uploader.features.BandSettingsDialogs.formatWristSummary(s?.wristScreenConfig)
-        tvBandStepsGoalSummary.text = com.pimentel.band9uploader.features.BandSettingsDialogs.formatStepsGoalSummary(prefs.dailyStepsGoal)
-        tvBandHrSummary.text = com.pimentel.band9uploader.features.BandSettingsDialogs.formatHrSummary(s?.heartRateConfig)
-        tvBandSpo2Summary.text = com.pimentel.band9uploader.features.BandSettingsDialogs.formatSpo2Summary(s?.spo2Config)
+        tvBandWristSummary.text = com.pimentel.band9uploader.features.BandSettingsDialogs.formatWristSummary(this, s?.wristScreenConfig)
+        tvBandStepsGoalSummary.text = com.pimentel.band9uploader.features.BandSettingsDialogs.formatStepsGoalSummary(this, prefs.dailyStepsGoal)
+        tvBandHrSummary.text = com.pimentel.band9uploader.features.BandSettingsDialogs.formatHrSummary(this, s?.heartRateConfig)
+        tvBandSpo2Summary.text = com.pimentel.band9uploader.features.BandSettingsDialogs.formatSpo2Summary(this, s?.spo2Config)
 
         val ns = s?.bandNotificationSetting
         val effectiveDndSync = s?.bandReportedDndSync ?: prefs.dndSyncEnabled
@@ -1996,47 +2039,51 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
 
         val wearing = s?.bandIsWearing
         val wearBadge = when (wearing) {
-            true -> "No pulso"
-            false -> "Fora do pulso"
+            true -> getString(R.string.main_wear_on)
+            false -> getString(R.string.main_wear_off)
             null -> null
         }
         val nativeStatus = when (ns?.onlyWear) {
-            XiaomiProto.OPT_ON -> "lido da pulseira: ATIVO"
-            XiaomiProto.OPT_OFF -> "lido da pulseira: DESATIVADO"
-            XiaomiProto.OPT_NO_FEATURE -> "pulseira não reportou only_wear (usando sensor de pulso)"
+            XiaomiProto.OPT_ON -> getString(R.string.main_only_wear_band_on)
+            XiaomiProto.OPT_OFF -> getString(R.string.main_only_wear_band_off)
+            XiaomiProto.OPT_NO_FEATURE -> getString(R.string.main_only_wear_no_feat)
             else -> null
         }
         tvBandNotifyOnlyWearHint.text = when {
             !effectiveOnlyWear -> {
                 val extra = listOfNotNull(wearBadge, nativeStatus).joinToString(" · ")
-                if (extra.isNotEmpty()) "Desativado ($extra)."
-                else "Conecte e toque em Ler para carregar o estado configurado na pulseira."
+                if (extra.isNotEmpty()) getString(R.string.main_only_wear_off_extra, extra)
+                else getString(R.string.main_only_wear_off_connect)
             }
-            wearing == false -> "✓ Ativo · Fora do pulso agora (envio BLE pausado${nativeStatus?.let { " · $it" }.orEmpty()})."
+            wearing == false -> getString(
+                R.string.main_only_wear_active_paused,
+                nativeStatus?.let { " · $it" }.orEmpty(),
+            )
             else -> {
                 val extra = listOfNotNull(wearBadge, nativeStatus).joinToString(" · ")
-                if (extra.isNotEmpty()) "✓ Ativo ($extra)."
-                else "✓ Ativo · Sincronizado com a pulseira."
+                if (extra.isNotEmpty()) getString(R.string.main_only_wear_active_extra, extra)
+                else getString(R.string.main_only_wear_active_synced)
             }
         }
 
         val nm = getSystemService(android.app.NotificationManager::class.java)
         val phoneDndOn = nm != null && nm.currentInterruptionFilter != android.app.NotificationManager.INTERRUPTION_FILTER_ALL
         val policyOk = nm?.isNotificationPolicyAccessGranted == true
-        val dndSourceTag = if (s?.bandReportedDndSync != null) " · lido da pulseira" else ""
+        val dndSourceTag = if (s?.bandReportedDndSync != null) getString(R.string.main_dnd_from_band_tag) else ""
+        val dndStateTxt = getString(if (phoneDndOn) R.string.main_dnd_state_on else R.string.main_dnd_state_normal)
         tvBandDndSyncHint.text = when {
-            !effectiveDndSync -> "Desativado$dndSourceTag · Espelha o Não Perturbe entre celular e pulseira."
-            policyOk -> "✓ Bidirecional ativo$dndSourceTag · Celular agora: ${if (phoneDndOn) "Não Perturbe LIGADO" else "Normal"}."
-            else -> "Celular -> Pulseira ativo$dndSourceTag (${if (phoneDndOn) "DND LIGADO" else "Normal"}). Libere 'Permissão DND' para pulseira -> celular."
+            !effectiveDndSync -> getString(R.string.main_dnd_off_hint, dndSourceTag)
+            policyOk -> getString(R.string.main_dnd_bidir_hint, dndSourceTag, dndStateTxt)
+            else -> getString(R.string.main_dnd_oneway_hint, dndSourceTag, dndStateTxt)
         }
         btnGrantDndPolicy.visibility = if (effectiveDndSync && !policyOk) View.VISIBLE else View.GONE
 
         val camEnabled = s?.cameraRemoteEnabled == true
         val bonded = s?.bleClient?.currentBondState() == android.bluetooth.BluetoothDevice.BOND_BONDED
         tvBandCameraHint.text = when {
-            !camEnabled -> "Ativa o app Câmera na pulseira e solicita pareamento Bluetooth HID no Android."
-            bonded -> "✓ Pareada via Bluetooth HID — abra a câmera do celular e toque na pulseira (confira 'Dispositivo de entrada' no Bluetooth se não disparar)."
-            else -> "⚠ Falta parear Bluetooth HID no Android para o botão de disparo funcionar."
+            !camEnabled -> getString(R.string.main_band_camera_hint)
+            bonded -> getString(R.string.main_camera_bonded_hint)
+            else -> getString(R.string.main_camera_unbonded_hint)
         }
         btnPairCameraHid.visibility = if (camEnabled && !bonded) View.VISIBLE else View.GONE
     }
@@ -2045,7 +2092,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         containerFaces.removeAllViews()
         if (items.isEmpty()) {
             containerFaces.addView(TextView(this).apply {
-                text = "Nenhuma watchface listada."
+                text = getString(R.string.main_faces_empty)
                 setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_secondary))
                 textSize = 12f
                 setPadding(4, 6, 4, 2)
@@ -2059,25 +2106,25 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         for (wf in items) {
             val row = inflater.inflate(R.layout.item_watchface_row, containerFaces, false)
             if (wf.isCurrent) row.setBackgroundResource(R.drawable.bg_list_row_featured)
-            row.findViewById<TextView>(R.id.tvFaceName).text = wf.name.ifBlank { "(Sem nome)" }
+            row.findViewById<TextView>(R.id.tvFaceName).text = wf.name.ifBlank { getString(R.string.common_unnamed) }
             val extraTag = when {
-                wf.id == WatchfaceRotation.DYNAMIC_SLOT_FACE_ID -> " · ↻ Slot Dinâmico"
-                wf.id in rotIds -> " · ↻ Na rotina"
+                wf.id == WatchfaceRotation.DYNAMIC_SLOT_FACE_ID -> getString(R.string.main_face_tag_dynamic)
+                wf.id in rotIds -> getString(R.string.main_face_tag_routine)
                 usesDyn && WatchfaceRotation.isProtectedBandFace(
                     WatchfaceRotation.BandFaceSnapshot(wf.id, wf.name, wf.isCurrent, wf.canRemove),
                     rotCfg,
-                ) && wf.canRemove -> " · 🔒 Protegida"
+                ) && wf.canRemove -> getString(R.string.main_face_tag_protected)
                 else -> ""
             }
             row.findViewById<TextView>(R.id.tvFaceId).text = "ID ${wf.id}$extraTag"
             val badge = row.findViewById<TextView>(R.id.badgeFaceActive)
             if (wf.isCurrent) {
                 badge.visibility = View.VISIBLE
-                setPill(badge, "● ATIVA", 0xFF153021.toInt(), 0xFF5CE08C.toInt())
+                setPill(badge, getString(R.string.item_face_active_badge), 0xFF153021.toInt(), 0xFF5CE08C.toInt())
             }
             val btnUse = row.findViewById<MaterialButton>(R.id.btnFaceUse)
             btnUse.isEnabled = !wf.isCurrent
-            btnUse.text = if (wf.isCurrent) "Em uso" else "Usar"
+            btnUse.text = getString(if (wf.isCurrent) R.string.common_in_use else R.string.common_use)
             btnUse.setOnClickListener { service?.bleClient?.activateWatchface(wf.id) }
             val btnDel = row.findViewById<MaterialButton>(R.id.btnFaceDelete)
             if (wf.canRemove && !wf.isCurrent) {
@@ -2110,10 +2157,10 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
     override fun onUploadProgress(percent: Int, detail: String) {
         val p = percent.coerceIn(0, 100)
         progressUpload.progress = p
-        tvProgress.text = "$p% · $detail"
-        btnUpload.text = "Enviando $p%..."
-        setPill(badgeHeroState, "● Enviando $p%", 0xFF362B16.toInt(), 0xFFFBBF24.toInt())
-        tvStatus.text = "Enviando watchface ($p%)"
+        tvProgress.text = getString(R.string.main_progress_detail, p, detail)
+        btnUpload.text = getString(R.string.main_btn_uploading_pct, p)
+        setPill(badgeHeroState, getString(R.string.main_badge_uploading, p), 0xFF362B16.toInt(), 0xFFFBBF24.toInt())
+        tvStatus.text = getString(R.string.main_status_uploading_wf, p)
     }
 
     override fun onUploadFinished(success: Boolean, message: String) {
@@ -2137,7 +2184,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
     private fun triggerPcBridgeDownload(actionShare: Boolean, triggerButton: MaterialButton) {
         val origLabel = triggerButton.text
         triggerButton.isEnabled = false
-        triggerButton.text = "Buscando..."
+        triggerButton.text = getString(R.string.common_searching)
         bgExecutor.execute {
             val target = ReleaseLinks.resolveLatestPcBridgeDownloadUrl()
             runOnUiThread {
@@ -2148,22 +2195,22 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
                     val cm = getSystemService(ClipboardManager::class.java)
                     cm?.setPrimaryClip(ClipData.newPlainText("Band 9 PC Bridge", target.url))
                     val shareText = if (target.isDirectExe) {
-                        "Band 9 PC Bridge para Windows (MSIX):\n${target.url}"
+                        getString(R.string.main_pc_share_direct, target.url)
                     } else {
-                        "Baixe o Band 9 PC Bridge (MSIX) para Windows na página de Releases:\n${target.url}"
+                        getString(R.string.main_pc_share_text, target.url)
                     }
                     val shareIntent = Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"
                         putExtra(Intent.EXTRA_SUBJECT, "Band 9 PC Bridge (Windows MSIX)")
                         putExtra(Intent.EXTRA_TEXT, shareText)
                     }
-                    toast("Link copiado! Escolha como enviar para o PC.")
-                    startActivity(Intent.createChooser(shareIntent, "Enviar link do PC Bridge"))
+                    toast(getString(R.string.main_pc_link_copied))
+                    startActivity(Intent.createChooser(shareIntent, getString(R.string.main_pc_share_chooser)))
                 } else {
                     if (target.isDirectExe) {
-                        toast("Abrindo download do Band 9 PC Bridge (MSIX)...")
+                        toast(getString(R.string.main_pc_opening_msix))
                     } else {
-                        toast("Abrindo página da versão mais recente...")
+                        toast(getString(R.string.main_pc_opening_release))
                     }
                     openExternalUrl(target.url)
                 }
@@ -2177,7 +2224,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         } catch (_: android.content.ActivityNotFoundException) {
             val cm = getSystemService(ClipboardManager::class.java)
             cm?.setPrimaryClip(ClipData.newPlainText("Link", url))
-            toast("Nenhum navegador encontrado. Link copiado!")
+            toast(getString(R.string.main_no_browser_copied))
         }
     }
 

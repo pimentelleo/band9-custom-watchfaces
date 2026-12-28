@@ -1,0 +1,17 @@
+BandKit ist eine unabhängige, datenschutzfreundliche Open-Source-Begleit-App für das Xiaomi Smart Band 9 Active — sie kommuniziert direkt über lokal verschlüsseltes Bluetooth Low Energy (BLE) ohne Cloud-Konto, ohne Tracker, ohne Werbung und ohne Akkuverbrauch im Standby.
+
+HAUPTFUNKTIONEN
+• Watchface Studio (55 Original-Themen & 222 Paletten): Erstelle eigene Zifferblätter mit Live-Widgets, eigenen TTF/OTF-Schriften, Fotos aus der Galerie und animierten GIFs.
+• Automatischer Watchface-Wechsel: Wechsle Watchfaces nach Zeitplan, pro Wochentag oder über eigene Tag- + Zeit-Routinen — inklusive unbegrenzter Designs aus der Watchface Studio-Galerie über einen eigenen dynamischen Slot (ID 96) mit automatischem Schutz für ROM-Watchfaces, 2FA und fixierte Designs.
+• Intelligente Benachrichtigungen: Filtere nach App, blockierten Schlüsselwörtern, Display-Aus-Modus, globalen Wochentags-Zeitplänen sowie individuellen Zeit- und Wochentagsregeln pro App.
+• Anrufe, Medien & VoIP-Steuerung: Anruferanzeige und Anrufablehnung am Band, Musiksteuerung sowie Mikrofon-Stummschaltung für VoIP-Anrufe.
+• Wetter (Open-Meteo) mit Auswahl des Vorhersagemodells (Auto, ECMWF, ICON, GFS, GEM) und 7-Tage-Kalender-Synchronisation.
+• Offline-2FA-Authentifikator (TOTP): Erzeugt 6-stellige RFC 6238-Codes direkt auf der Uhr — komplett unabhängig vom Smartphone.
+• Native Band-Einstellungen: Wecker, Reihenfolge der App-Liste, Anheben zum Aktivieren, Schrittziele, bidirektionale „Bitte nicht stören“-Synchronisation, Gesundheitssensor-Optionen und Bluetooth-HID-Kameraauslöser.
+• Optionale Windows PC Bridge (Lokales LAN): Steuere PC-Mikrofon (Stumm/Lautstärke) und spiegle Desktop-Benachrichtigungen über dein eigenes WLAN.
+
+EINRICHTUNGSHINWEIS
+Für die direkte lokale BLE-Verbindung werden die MAC-Adresse deines Bands und der 32-stellige Hex-Auth Key benötigt (eine Schritt-für-Schritt-Anleitung ist direkt in der App enthalten).
+
+HAFTUNGSAUSSCHLUSS
+BandKit ist ein unabhängiges Open-Source-Projekt (GPL-3.0) und steht in keiner Verbindung zu Xiaomi Inc., wird nicht von Xiaomi gesponsert und nicht von Xiaomi unterstützt.

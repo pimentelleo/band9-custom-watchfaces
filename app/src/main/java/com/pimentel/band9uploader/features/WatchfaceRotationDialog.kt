@@ -58,7 +58,11 @@ object WatchfaceRotationDialog {
                         isCurrent = wf.isCurrent,
                         isInstalledNow = true,
                         isStudio = false,
-                        subtitleTag = if (wf.isCurrent) "ID ${wf.id} · na pulseira · ativa" else "ID ${wf.id} · na pulseira",
+                        subtitleTag = if (wf.isCurrent) {
+                            context.getString(R.string.rot_face_on_band_active, wf.id)
+                        } else {
+                            context.getString(R.string.rot_face_on_band, wf.id)
+                        },
                     )
                 )
             }
@@ -72,7 +76,7 @@ object WatchfaceRotationDialog {
                         isCurrent = false,
                         isInstalledNow = true,
                         isStudio = false,
-                        subtitleTag = "ID ${wf.id} · na pulseira",
+                        subtitleTag = context.getString(R.string.rot_face_on_band, wf.id),
                     )
                 )
             }
@@ -85,7 +89,11 @@ object WatchfaceRotationDialog {
                     isCurrent = false,
                     isInstalledNow = true,
                     isStudio = true,
-                    subtitleTag = "${saved.kind.badge} · Studio (Slot ${WatchfaceRotation.DYNAMIC_SLOT_FACE_ID})",
+                    subtitleTag = context.getString(
+                        R.string.rot_face_studio_tag,
+                        saved.kind.badge,
+                        WatchfaceRotation.DYNAMIC_SLOT_FACE_ID,
+                    ),
                 )
             )
         }
@@ -190,9 +198,9 @@ object WatchfaceRotationDialog {
                 return if (WatchfaceRotation.isStudioRef(faceId)) "$found (Studio)" else found
             }
             return if (WatchfaceRotation.isStudioRef(faceId)) {
-                "⚠ Removida do Studio"
+                context.getString(R.string.rot_face_removed_studio)
             } else {
-                "⚠ Não instalada (ID $faceId)"
+                context.getString(R.string.rot_face_not_installed, faceId)
             }
         }
 
@@ -217,20 +225,20 @@ object WatchfaceRotationDialog {
             onChosen: (String?) -> Unit,
         ) {
             if (availableFaces.isEmpty()) {
-                Toast.makeText(context, "Conecte a pulseira e atualize a lista de watchfaces primeiro.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.rot_connect_refresh_first), Toast.LENGTH_SHORT).show()
                 return
             }
             val labels = ArrayList<String>()
             val ids = ArrayList<String?>()
             if (allowClear) {
-                labels.add("— Manter anterior (sem troca)")
+                labels.add(context.getString(R.string.rot_keep_previous_opt))
                 ids.add(null)
             }
             for (f in availableFaces) {
                 val label = if (f.isStudio) {
                     "${f.name} · ${f.subtitleTag}"
                 } else {
-                    val activeTag = if (f.isCurrent) " · ATIVA" else ""
+                    val activeTag = if (f.isCurrent) context.getString(R.string.rot_active_suffix) else ""
                     "${f.name} (ID ${f.id}$activeTag)"
                 }
                 labels.add(label)
@@ -243,18 +251,18 @@ object WatchfaceRotationDialog {
                     onChosen(ids[which])
                     dlg.dismiss()
                 }
-                .setNegativeButton("Cancelar", null)
+                .setNegativeButton(context.getString(R.string.common_cancel), null)
                 .show()
         }
 
         fun updateSummaryAndBadge() {
             val draft = currentDraft(enabledFlag = true)
             val (badgeText, active) = when (mode) {
-                WatchfaceRotation.Mode.CYCLE -> "${cyclePool.size} face(s)" to cyclePool.isNotEmpty()
-                WatchfaceRotation.Mode.WEEKLY -> "${weeklyMap.size}/7 dias" to weeklyMap.isNotEmpty()
+                WatchfaceRotation.Mode.CYCLE -> context.getString(R.string.rot_badge_faces, cyclePool.size) to cyclePool.isNotEmpty()
+                WatchfaceRotation.Mode.WEEKLY -> context.getString(R.string.rot_badge_days, weeklyMap.size) to weeklyMap.isNotEmpty()
                 WatchfaceRotation.Mode.ROUTINES -> {
                     val en = routines.count { it.enabled }
-                    "$en regra(s)" to (en > 0)
+                    context.getString(R.string.rot_badge_rules, en) to (en > 0)
                 }
             }
             tvBadge.text = badgeText
@@ -263,13 +271,14 @@ object WatchfaceRotationDialog {
                 cornerRadius = 20f * density
                 setColor(if (active) 0xFF153021.toInt() else 0xFF1D242C.toInt())
             }
-            tvModeDesc.text = mode.description
-            btnCycleTime.text = "Horário da troca: ${NotificationSchedule.formatMinutes(cycleMinutes)}"
-            btnWeeklyTime.text = "Horário da troca: ${NotificationSchedule.formatMinutes(weeklyMinutes)}"
-            btnProtectedFaces.text = "Proteger outras faces instaladas (${protectedFaceIds.size})"
+            tvModeDesc.text = UiLocalizer.rotationModeDesc(context, mode)
+            btnCycleTime.text = context.getString(R.string.rot_btn_time_fmt, NotificationSchedule.formatMinutes(cycleMinutes))
+            btnWeeklyTime.text = context.getString(R.string.rot_btn_time_fmt, NotificationSchedule.formatMinutes(weeklyMinutes))
+            btnProtectedFaces.text = context.getString(R.string.rot_btn_protected_fmt, protectedFaceIds.size)
             btnProtectedFaces.isEnabled = autoFreeSlot
 
-            val nextTxt = WatchfaceRotation.formatNextTriggerSummary(
+            val nextTxt = UiLocalizer.formatRotationNextSummary(
+                context = context,
                 config = draft,
                 state = state,
                 installedIds = installedIds,
@@ -294,14 +303,14 @@ object WatchfaceRotationDialog {
             val merged = ArrayList<FaceOption>()
             val availById = availableFaces.associateBy { it.id }
             for (id in cyclePool) {
-                merged.add(availById[id] ?: FaceOption(id, "Não instalada (ID $id)", isInstalledNow = false))
+                merged.add(availById[id] ?: FaceOption(id, context.getString(R.string.rot_face_not_installed, id), isInstalledNow = false))
             }
             for (f in availableFaces) {
                 if (f.id !in cyclePool) merged.add(f)
             }
             if (merged.isEmpty()) {
                 containerCyclePool.addView(TextView(context).apply {
-                    text = "Nenhuma watchface disponível ainda."
+                    text = context.getString(R.string.rot_no_faces_yet)
                     setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
                     textSize = 12f
                     setPadding(px(4), px(6), px(4), px(6))
@@ -357,9 +366,13 @@ object WatchfaceRotationDialog {
                 })
                 col.addView(TextView(context).apply {
                     val tag = when {
-                        !face.isInstalledNow -> if (WatchfaceRotation.isStudioRef(face.id)) "removida da Galeria do Studio" else "ID ${face.id} · removida da pulseira"
+                        !face.isInstalledNow -> if (WatchfaceRotation.isStudioRef(face.id)) {
+                            context.getString(R.string.rot_removed_from_studio_sub)
+                        } else {
+                            context.getString(R.string.rot_removed_from_band_sub, face.id)
+                        }
                         face.subtitleTag.isNotBlank() -> face.subtitleTag
-                        face.isCurrent -> "ID ${face.id} · ativa agora"
+                        face.isCurrent -> context.getString(R.string.rot_active_now_sub, face.id)
                         else -> "ID ${face.id}"
                     }
                     text = tag
@@ -423,7 +436,8 @@ object WatchfaceRotationDialog {
             val mint = ContextCompat.getColor(context, R.color.brand_mint)
             val brass = ContextCompat.getColor(context, R.color.brand_brass)
 
-            for ((calDay, dayLabel) in WatchfaceRotation.DISPLAY_WEEKDAYS) {
+            for ((calDay, _) in WatchfaceRotation.DISPLAY_WEEKDAYS) {
+                val dayLabel = UiLocalizer.rotationDayShort(context, calDay)
                 val mappedId = weeklyMap[calDay]
                 val hasFace = !mappedId.isNullOrBlank()
                 val installed = hasFace && (installedIds.isEmpty() || mappedId in installedIds)
@@ -458,7 +472,7 @@ object WatchfaceRotationDialog {
                     layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                 }
                 col.addView(TextView(context).apply {
-                    text = if (hasFace) faceLabel(mappedId!!) else "Manter watchface anterior"
+                    text = if (hasFace) faceLabel(mappedId!!) else context.getString(R.string.rot_keep_previous)
                     textSize = 13f
                     setTypeface(typeface, if (hasFace) Typeface.BOLD else Typeface.NORMAL)
                     maxLines = 1
@@ -474,9 +488,9 @@ object WatchfaceRotationDialog {
                 if (hasFace) {
                     col.addView(TextView(context).apply {
                         text = if (WatchfaceRotation.isStudioRef(mappedId!!)) {
-                            "Galeria do Studio · Slot ${WatchfaceRotation.DYNAMIC_SLOT_FACE_ID}"
+                            context.getString(R.string.rot_studio_gallery_slot, WatchfaceRotation.DYNAMIC_SLOT_FACE_ID)
                         } else {
-                            "ID $mappedId · na pulseira"
+                            context.getString(R.string.rot_face_on_band, mappedId)
                         }
                         textSize = 10.5f
                         typeface = Typeface.MONOSPACE
@@ -486,7 +500,7 @@ object WatchfaceRotationDialog {
                 row.addView(col)
 
                 row.addView(TextView(context).apply {
-                    text = if (hasFace) "Alterar" else "Definir"
+                    text = context.getString(if (hasFace) R.string.common_change else R.string.common_set)
                     textSize = 11.5f
                     setTypeface(typeface, Typeface.BOLD)
                     setTextColor(if (hasFace) mint else textMuted)
@@ -494,7 +508,7 @@ object WatchfaceRotationDialog {
 
                 row.setOnClickListener {
                     showFaceChoiceDialog(
-                        title = "Watchface para $dayLabel",
+                        title = context.getString(R.string.rot_pick_face_for_day, dayLabel),
                         currentId = mappedId,
                         allowClear = true,
                     ) { chosen ->
@@ -510,7 +524,7 @@ object WatchfaceRotationDialog {
         lateinit var renderRoutines: () -> Unit
         fun openSlotEditorAndRefresh(existing: WatchfaceRotation.RoutineSlot?, index: Int?) {
             if (availableFaces.isEmpty()) {
-                Toast.makeText(context, "Conecte a pulseira e atualize a lista de watchfaces primeiro.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.rot_connect_refresh_first), Toast.LENGTH_SHORT).show()
                 return
             }
             val slotView = LayoutInflater.from(context).inflate(R.layout.dialog_watchface_slot_editor, null)
@@ -533,7 +547,7 @@ object WatchfaceRotationDialog {
             val btnSlotCancel = slotView.findViewById<MaterialButton>(R.id.btnSlotCancel)
             val btnSlotSave = slotView.findViewById<MaterialButton>(R.id.btnSlotSave)
 
-            tvTitle.text = if (existing == null) "Nova rotina" else "Editar rotina"
+            tvTitle.text = context.getString(if (existing == null) R.string.rot_slot_new_title else R.string.rot_slot_edit_title)
             var selectedFaceId = existing?.faceId ?: availableFaces.first().id
             var triggerMin = existing?.triggerMinutes ?: (8 * 60)
             var daysMask = existing?.daysMask ?: NotificationSchedule.WEEKDAYS
@@ -546,13 +560,18 @@ object WatchfaceRotationDialog {
             }
 
             fun refreshSlotUi() {
-                btnPickFace.text = "Watchface: ${faceLabel(selectedFaceId)}"
-                btnPickTime.text = "Horário: ${NotificationSchedule.formatMinutes(triggerMin)}"
-                val daysTxt = NotificationSchedule.formatDays(daysMask)
+                btnPickFace.text = context.getString(R.string.rot_slot_btn_face, faceLabel(selectedFaceId))
+                btnPickTime.text = context.getString(R.string.rot_slot_btn_time, NotificationSchedule.formatMinutes(triggerMin))
+                val daysTxt = UiLocalizer.formatScheduleDays(context, daysMask)
                 tvSlotPreview.text = if ((daysMask and NotificationSchedule.ALL_DAYS) == 0) {
-                    "Selecione pelo menos um dia da semana."
+                    context.getString(R.string.rot_slot_pick_day_warn)
                 } else {
-                    "$daysTxt às ${NotificationSchedule.formatMinutes(triggerMin)} → ${faceLabel(selectedFaceId)}"
+                    context.getString(
+                        R.string.rot_slot_preview_fmt,
+                        daysTxt,
+                        NotificationSchedule.formatMinutes(triggerMin),
+                        faceLabel(selectedFaceId),
+                    )
                 }
             }
 
@@ -560,7 +579,7 @@ object WatchfaceRotationDialog {
             refreshSlotUi()
 
             btnPickFace.setOnClickListener {
-                showFaceChoiceDialog("Escolher watchface", selectedFaceId, allowClear = false) { chosen ->
+                showFaceChoiceDialog(context.getString(R.string.rot_slot_pick_face_title), selectedFaceId, allowClear = false) { chosen ->
                     if (chosen != null) {
                         selectedFaceId = chosen
                         refreshSlotUi()
@@ -568,7 +587,7 @@ object WatchfaceRotationDialog {
                 }
             }
             btnPickTime.setOnClickListener {
-                pickTime24h("Horário da rotina", triggerMin, "wf_slot_time") { mins ->
+                pickTime24h(context.getString(R.string.rot_slot_time_title), triggerMin, "wf_slot_time") { mins ->
                     triggerMin = mins
                     refreshSlotUi()
                 }
@@ -604,7 +623,7 @@ object WatchfaceRotationDialog {
             btnSlotCancel.setOnClickListener { slotDialog.dismiss() }
             btnSlotSave.setOnClickListener {
                 if ((daysMask and NotificationSchedule.ALL_DAYS) == 0) {
-                    Toast.makeText(context, "Marque ao menos um dia da semana.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, context.getString(R.string.rot_slot_pick_day_toast), Toast.LENGTH_SHORT).show()
                     return@setOnClickListener
                 }
                 val updated = WatchfaceRotation.RoutineSlot(
@@ -630,7 +649,7 @@ object WatchfaceRotationDialog {
             containerRoutines.removeAllViews()
             if (routines.isEmpty()) {
                 containerRoutines.addView(TextView(context).apply {
-                    text = "Nenhuma rotina criada ainda. Toque em '+ Nova rotina' ou em 'Modelo pronto' (Trabalho + Noite + Fim de semana)."
+                    text = context.getString(R.string.rot_routines_empty)
                     setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
                     textSize = 12f
                     setPadding(px(4), px(8), px(4), px(8))
@@ -667,7 +686,7 @@ object WatchfaceRotationDialog {
                         setTextColor(if (installed) textPrimary else brass)
                     })
                     col.addView(TextView(context).apply {
-                        val daysTxt = NotificationSchedule.formatDays(slot.daysMask)
+                        val daysTxt = UiLocalizer.formatScheduleDays(context, slot.daysMask)
                         val timeTxt = NotificationSchedule.formatMinutes(slot.triggerMinutes)
                         text = "$daysTxt · $timeTxt"
                         textSize = 11.5f
@@ -756,7 +775,7 @@ object WatchfaceRotationDialog {
             if (removableCandidates.isEmpty()) {
                 Toast.makeText(
                     context,
-                    "Nenhuma face removível extra listada (faces ROM e 2FA ID 78 já são protegidas automaticamente).",
+                    context.getString(R.string.rot_no_extra_removable),
                     Toast.LENGTH_LONG,
                 ).show()
                 return@setOnClickListener
@@ -764,12 +783,12 @@ object WatchfaceRotationDialog {
             val labels = removableCandidates.map { (id, name) -> "$name (ID $id)" }.toTypedArray()
             val checked = BooleanArray(removableCandidates.size) { idx -> removableCandidates[idx].first in protectedFaceIds }
             MaterialAlertDialogBuilder(context, R.style.ThemeOverlay_Band9_Dialog)
-                .setTitle("Proteger faces contra remoção")
+                .setTitle(context.getString(R.string.rot_protect_dialog_title))
                 .setMultiChoiceItems(labels, checked) { _, which, isChecked ->
                     checked[which] = isChecked
                 }
-                .setNegativeButton("Cancelar", null)
-                .setPositiveButton("Salvar") { _, _ ->
+                .setNegativeButton(context.getString(R.string.common_cancel), null)
+                .setPositiveButton(context.getString(R.string.common_save)) { _, _ ->
                     protectedFaceIds.clear()
                     removableCandidates.forEachIndexed { idx, (id, _) ->
                         if (checked[idx]) protectedFaceIds.add(id)
@@ -793,7 +812,7 @@ object WatchfaceRotationDialog {
             updateSummaryAndBadge()
         }
         btnCycleTime.setOnClickListener {
-            pickTime24h("Horário do rodízio", cycleMinutes, "wf_cycle_time") { mins ->
+            pickTime24h(context.getString(R.string.rot_cycle_time_title), cycleMinutes, "wf_cycle_time") { mins ->
                 cycleMinutes = mins
                 updateSummaryAndBadge()
             }
@@ -838,14 +857,14 @@ object WatchfaceRotationDialog {
         }
 
         btnWeeklyTime.setOnClickListener {
-            pickTime24h("Horário da agenda semanal", weeklyMinutes, "wf_weekly_time") { mins ->
+            pickTime24h(context.getString(R.string.rot_weekly_time_title), weeklyMinutes, "wf_weekly_time") { mins ->
                 weeklyMinutes = mins
                 updateSummaryAndBadge()
             }
         }
         btnWeeklyDistribute.setOnClickListener {
             if (availableFaces.isEmpty()) {
-                Toast.makeText(context, "Conecte a pulseira e atualize a lista de watchfaces primeiro.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.rot_connect_refresh_first), Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             WatchfaceRotation.DISPLAY_WEEKDAYS.forEachIndexed { idx, (calDay, _) ->
@@ -856,12 +875,12 @@ object WatchfaceRotationDialog {
         }
         btnWeeklyWorkWeekend.setOnClickListener {
             if (availableFaces.isEmpty()) {
-                Toast.makeText(context, "Conecte a pulseira e atualize a lista de watchfaces primeiro.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.rot_connect_refresh_first), Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            showFaceChoiceDialog("1/2 · Watchface de Seg a Sex", weeklyMap[Calendar.MONDAY], allowClear = false) { workFace ->
+            showFaceChoiceDialog(context.getString(R.string.rot_work_face_title), weeklyMap[Calendar.MONDAY], allowClear = false) { workFace ->
                 if (workFace == null) return@showFaceChoiceDialog
-                showFaceChoiceDialog("2/2 · Watchface de Sáb e Dom", weeklyMap[Calendar.SATURDAY], allowClear = false) { fdsFace ->
+                showFaceChoiceDialog(context.getString(R.string.rot_weekend_face_title), weeklyMap[Calendar.SATURDAY], allowClear = false) { fdsFace ->
                     if (fdsFace == null) return@showFaceChoiceDialog
                     for (d in listOf(Calendar.MONDAY, Calendar.TUESDAY, Calendar.WEDNESDAY, Calendar.THURSDAY, Calendar.FRIDAY)) {
                         weeklyMap[d] = workFace
@@ -884,7 +903,7 @@ object WatchfaceRotationDialog {
         }
         btnRoutineTemplate.setOnClickListener {
             if (availableFaces.isEmpty()) {
-                Toast.makeText(context, "Conecte a pulseira e atualize a lista de watchfaces primeiro.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.rot_connect_refresh_first), Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             val f1 = availableFaces[0].id
@@ -896,7 +915,7 @@ object WatchfaceRotationDialog {
             routines.add(WatchfaceRotation.RoutineSlot("tpl_fds", f3, NotificationSchedule.WEEKENDS, 9 * 60, true))
             renderRoutines()
             updateSummaryAndBadge()
-            Toast.makeText(context, "Modelo Trabalho + Noite + Fim de semana criado ✓", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, context.getString(R.string.rot_template_created), Toast.LENGTH_SHORT).show()
         }
 
         val dialog = MaterialAlertDialogBuilder(context, R.style.ThemeOverlay_Band9_Dialog)
@@ -912,11 +931,9 @@ object WatchfaceRotationDialog {
             prefs.setWatchfaceRotationConfig(finalConfig)
             WatchfaceRotationManager.rescheduleNextAlarm(context, prefs)
             onSaved(finalConfig)
-            val msg = if (hasTargets) {
-                "Rotina salva e ativada ✓ Toque em 'Trocar agora' se quiser aplicar já."
-            } else {
-                "Configuração salva (adicione watchfaces para ativar a rotação)."
-            }
+            val msg = context.getString(
+                if (hasTargets) R.string.rot_saved_active_toast else R.string.rot_saved_empty_toast
+            )
             Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
             dialog.dismiss()
         }

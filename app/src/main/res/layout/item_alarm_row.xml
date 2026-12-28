@@ -52,7 +52,7 @@
         android:minHeight="34dp"
         android:paddingStart="10dp"
         android:paddingEnd="10dp"
-        android:text="Excluir"
+        android:text="@string/common_delete"
         android:textColor="@color/text_secondary"
         android:textSize="11.5sp" />
 </LinearLayout>

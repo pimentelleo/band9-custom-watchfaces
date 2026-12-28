@@ -31,13 +31,13 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="BUSCA ONLINE · BYOK"
+                    android:text="@string/gif_search_kicker"
                     android:textAppearance="@style/TextAppearance.Band9.Kicker" />
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Stickers &amp; GIFs"
+                    android:text="@string/gif_search_title"
                     android:textColor="@color/text_primary"
                     android:textSize="17sp"
                     android:textStyle="bold" />
@@ -53,7 +53,7 @@
                 android:minWidth="0dp"
                 android:paddingStart="10dp"
                 android:paddingEnd="10dp"
-                android:text="Chave API"
+                android:text="@string/gif_search_btn_api_key"
                 android:textSize="11.5sp" />
 
             <com.google.android.material.button.MaterialButton
@@ -84,7 +84,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="PROVEDOR DA BUSCA"
+                android:text="@string/gif_search_provider_kicker"
                 android:textAppearance="@style/TextAppearance.Band9.Kicker" />
 
             <com.google.android.material.chip.ChipGroup
@@ -108,7 +108,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="Crie uma API Key gratuita em developers.giphy.com"
+                    android:text="@string/gif_search_key_hint"
                     android:textColor="@color/text_secondary"
                     android:textSize="11.5sp" />
 
@@ -122,7 +122,7 @@
                     android:minWidth="0dp"
                     android:paddingStart="8dp"
                     android:paddingEnd="8dp"
-                    android:text="Abrir site ↗"
+                    android:text="@string/gif_search_btn_open_portal"
                     android:textColor="@color/brand_mint"
                     android:textSize="11.5sp" />
             </LinearLayout>
@@ -132,7 +132,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
-                android:hint="Cole sua chave de API aqui"
+                android:hint="@string/gif_search_hint_key"
                 app:endIconMode="password_toggle">
 
                 <com.google.android.material.textfield.TextInputEditText
@@ -159,7 +159,7 @@
                     android:layout_weight="1"
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
-                    android:text="Salvar chave"
+                    android:text="@string/gif_search_btn_save_key"
                     android:textSize="12sp" />
 
                 <com.google.android.material.button.MaterialButton
@@ -170,7 +170,7 @@
                     android:layout_marginStart="6dp"
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
-                    android:text="Remover"
+                    android:text="@string/common_remove"
                     android:textColor="@color/status_warn_fg"
                     android:textSize="12sp" />
             </LinearLayout>
@@ -185,7 +185,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="OU COLE LINK DIRETO .GIF (SEM CHAVE)"
+                android:text="@string/gif_search_direct_url_kicker"
                 android:textAppearance="@style/TextAppearance.Band9.Kicker" />
 
             <LinearLayout
@@ -200,7 +200,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:hint="https://.../arquivo.gif">
+                    android:hint="@string/gif_search_hint_url">
 
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/etGifDirectUrl"
@@ -224,7 +224,7 @@
                     android:minWidth="0dp"
                     android:paddingStart="12dp"
                     android:paddingEnd="12dp"
-                    android:text="Baixar"
+                    android:text="@string/common_download"
                     android:textSize="12sp" />
             </LinearLayout>
         </LinearLayout>
@@ -257,7 +257,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:hint="Ex: pixel cat, anime, neon, retro...">
+                    android:hint="@string/gif_search_hint_query">
 
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/etGifQuery"
@@ -281,7 +281,7 @@
                     android:minWidth="0dp"
                     android:paddingStart="14dp"
                     android:paddingEnd="14dp"
-                    android:text="Buscar"
+                    android:text="@string/common_search"
                     android:textSize="12sp" />
             </LinearLayout>
 
@@ -301,7 +301,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
-                android:text="Toque para usar · segure pressionado para pré-visualizar animado."
+                android:text="@string/gif_search_status_tip"
                 android:textColor="@color/text_secondary"
                 android:textSize="11.5sp" />
 

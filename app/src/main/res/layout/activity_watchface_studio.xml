@@ -49,7 +49,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:letterSpacing="0.08"
-                android:text="55 TEMAS · 222 PALETAS · ENGINE ARM v4"
+                android:text="@string/studio_header_subtitle"
                 android:textColor="@color/brand_mint"
                 android:textSize="9sp"
                 android:textStyle="bold" />
@@ -63,7 +63,7 @@
             android:paddingTop="4dp"
             android:paddingEnd="9dp"
             android:paddingBottom="4dp"
-            android:text="✓ Engine ARM v3"
+            android:text="@string/studio_badge_engine"
             android:textSize="10.5sp"
             android:textStyle="bold" />
     </LinearLayout>
@@ -113,7 +113,7 @@
                     android:layout_width="98dp"
                     android:layout_height="182dp"
                     android:layout_margin="6dp"
-                    android:contentDescription="Preview Watchface Band 9 Active"
+                    android:contentDescription="@string/studio_preview_cd"
                     android:scaleType="fitXY" />
             </com.google.android.material.card.MaterialCardView>
 
@@ -171,7 +171,7 @@
                     android:paddingTop="3dp"
                     android:paddingEnd="7dp"
                     android:paddingBottom="3dp"
-                    android:text="Clássico"
+                    android:text="@string/studio_layout_classic"
                     android:textColor="@color/text_secondary"
                     android:textSize="10sp"
                     android:textStyle="bold" />
@@ -186,7 +186,7 @@
                     android:paddingTop="3dp"
                     android:paddingEnd="7dp"
                     android:paddingBottom="3dp"
-                    android:text="⚡ 1 Hz Eco"
+                    android:text="@string/studio_power_eco"
                     android:textColor="@color/brand_mint"
                     android:textSize="10sp"
                     android:textStyle="bold" />
@@ -236,7 +236,7 @@
                     android:minWidth="0dp"
                     android:paddingStart="8dp"
                     android:paddingEnd="8dp"
-                    android:text="★ Salvar"
+                    android:text="@string/studio_btn_save_fav"
                     android:textColor="@color/brand_brass"
                     android:textSize="11.5sp" />
             </LinearLayout>
@@ -259,7 +259,7 @@
                     android:minHeight="0dp"
                     android:paddingStart="6dp"
                     android:paddingEnd="6dp"
-                    android:text="Foto / GIF"
+                    android:text="@string/studio_btn_photo_gif"
                     android:textSize="11sp" />
 
                 <com.google.android.material.button.MaterialButton
@@ -274,7 +274,7 @@
                     android:minHeight="0dp"
                     android:paddingStart="6dp"
                     android:paddingEnd="6dp"
-                    android:text="Buscar GIF"
+                    android:text="@string/studio_btn_search_gif"
                     android:textColor="@color/brand_mint"
                     android:textSize="11sp" />
 
@@ -326,7 +326,7 @@
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center"
-                android:text="Temas (33)"
+                android:text="@string/studio_tab_themes_default"
                 android:textSize="12sp"
                 android:textStyle="bold" />
 
@@ -338,7 +338,7 @@
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center"
-                android:text="Estilo"
+                android:text="@string/studio_tab_style"
                 android:textSize="12sp"
                 android:textStyle="bold" />
 
@@ -350,7 +350,7 @@
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center"
-                android:text="Ajustes"
+                android:text="@string/studio_tab_adjust"
                 android:textSize="12sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -411,7 +411,7 @@
                 android:layout_weight="1"
                 android:gravity="center"
                 android:padding="24dp"
-                android:text="Nenhum tema salvo ainda.\nToque em '★ Salvar' ao lado do relógio para guardar temas, fotos ou GIFs na galeria e enviar para a pulseira quando quiser."
+                android:text="@string/studio_empty_favs"
                 android:textColor="@color/text_secondary"
                 android:textSize="13sp"
                 android:visibility="gone" />
@@ -447,7 +447,7 @@
                             android:id="@+id/tvStudioColorsHeading"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="PALETA DE CORES"
+                            android:text="@string/studio_colors_heading"
                             android:textAppearance="@style/TextAppearance.Band9.Kicker" />
 
                         <com.google.android.material.chip.ChipGroup
@@ -478,14 +478,14 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="FONTE DOS DÍGITOS (18 NATIVAS + TTF/OTF)"
+                            android:text="@string/studio_fonts_heading"
                             android:textAppearance="@style/TextAppearance.Band9.Kicker" />
 
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
-                            android:text="Misture qualquer fonte com qualquer tema, foto ou GIF — ou importe um arquivo .ttf / .otf do seu celular."
+                            android:text="@string/studio_fonts_desc"
                             android:textColor="@color/text_secondary"
                             android:textSize="11.5sp" />
 
@@ -504,7 +504,7 @@
                                 android:layout_weight="1"
                                 android:insetTop="0dp"
                                 android:insetBottom="0dp"
-                                android:text="Importar fonte .TTF / .OTF"
+                                android:text="@string/studio_btn_import_font"
                                 android:textSize="12sp" />
 
                             <com.google.android.material.button.MaterialButton
@@ -514,7 +514,7 @@
                                 android:layout_height="38dp"
                                 android:insetTop="0dp"
                                 android:insetBottom="0dp"
-                                android:text="Usar nativa"
+                                android:text="@string/studio_btn_clear_font"
                                 android:textColor="@color/status_warn_fg"
                                 android:textSize="12sp"
                                 android:visibility="gone" />
@@ -556,7 +556,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="COR DOS DÍGITOS"
+                                android:text="@string/studio_digit_color_heading"
                                 android:textAppearance="@style/TextAppearance.Band9.Kicker" />
 
                             <com.google.android.material.button.MaterialButton
@@ -569,7 +569,7 @@
                                 android:minHeight="0dp"
                                 android:paddingStart="8dp"
                                 android:paddingEnd="8dp"
-                                android:text="# Cor livre"
+                                android:text="@string/studio_btn_custom_color"
                                 android:textColor="@color/brand_mint"
                                 android:textSize="11.5sp" />
                         </LinearLayout>
@@ -594,7 +594,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="CONTORNO &amp; SOMBRA DOS DÍGITOS"
+                            android:text="@string/studio_digit_outline_heading"
                             android:textAppearance="@style/TextAppearance.Band9.Kicker" />
 
                         <com.google.android.material.chip.ChipGroup
@@ -610,7 +610,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="10dp"
-                            android:text="Dica: o Contorno cria uma borda nítida em volta dos dígitos para leitura perfeita sobre fotos e GIFs claros sem escurecer o fundo."
+                            android:text="@string/studio_digit_outline_tip"
                             android:textColor="@color/text_muted"
                             android:textSize="11.5sp" />
                     </LinearLayout>
@@ -649,14 +649,14 @@
                             android:id="@+id/tvPhotoEditorHeading"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="EDITOR DE FOTO · POSIÇÕES (172×320)"
+                            android:text="@string/studio_photo_editor_heading"
                             android:textAppearance="@style/TextAppearance.Band9.Kicker" />
 
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
-                            android:text="Deslize os controles vendo o preview acima."
+                            android:text="@string/studio_photo_slider_tip"
                             android:textColor="@color/text_secondary"
                             android:textSize="11.5sp" />
 
@@ -668,7 +668,7 @@
                             android:layout_marginTop="8dp"
                             android:insetTop="0dp"
                             android:insetBottom="0dp"
-                            android:text="Fontes (18 + TTF), Cor livre &amp; Contorno →"
+                            android:text="@string/studio_btn_photo_fonts"
                             android:textSize="11.5sp" />
 
                         <!-- GIF Animation Controls (shown only when an animated GIF is loaded) -->
@@ -691,7 +691,7 @@
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
                                     android:layout_weight="1"
-                                    android:text="GIF ANIMADO · ENGINE ARM v3"
+                                    android:text="@string/studio_gif_heading"
                                     android:textAppearance="@style/TextAppearance.Band9.Kicker"
                                     android:textColor="@color/brand_brass" />
 
@@ -699,7 +699,7 @@
                                     android:id="@+id/tvGifEstimate"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:text="8q · 5,6 fps · ~530 KB"
+                                    android:text="@string/studio_gif_est_default"
                                     android:textColor="@color/brand_mint"
                                     android:textSize="11sp"
                                     android:textStyle="bold" />
@@ -710,7 +710,7 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="4dp"
-                                android:text="Original: 0 quadros · pausa automática com tela apagada"
+                                android:text="@string/studio_gif_source_default"
                                 android:textColor="@color/text_secondary"
                                 android:textSize="11sp" />
 
@@ -718,7 +718,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="10dp"
-                                android:text="QUANTIDADE DE QUADROS"
+                                android:text="@string/studio_gif_frames_heading"
                                 android:textAppearance="@style/TextAppearance.Band9.Kicker" />
 
                             <com.google.android.material.chip.ChipGroup
@@ -740,7 +740,7 @@
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
                                     android:layout_weight="1"
-                                    android:text="Intervalo por quadro"
+                                    android:text="@string/studio_gif_interval_label"
                                     android:textColor="@color/text_primary"
                                     android:textSize="12sp" />
 
@@ -748,7 +748,7 @@
                                     android:id="@+id/tvGifSpeedVal"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:text="180 ms (5,6 fps)"
+                                    android:text="@string/studio_gif_speed_default"
                                     android:textColor="@color/brand_mint"
                                     android:textSize="12sp"
                                     android:textStyle="bold" />
@@ -772,7 +772,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="10dp"
-                            android:text="ENQUADRAMENTO"
+                            android:text="@string/studio_photo_fit_heading"
                             android:textAppearance="@style/TextAppearance.Band9.Kicker" />
 
                         <com.google.android.material.chip.ChipGroup
@@ -788,7 +788,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="10dp"
-                            android:text="COR DO FUNDO (MISTURAR COM A IMAGEM)"
+                            android:text="@string/studio_photo_backdrop_heading"
                             android:textAppearance="@style/TextAppearance.Band9.Kicker" />
 
                         <com.google.android.material.chip.ChipGroup
@@ -812,7 +812,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="ZOOM &amp; POSIÇÃO DA IMAGEM"
+                                android:text="@string/studio_photo_zoom_heading"
                                 android:textAppearance="@style/TextAppearance.Band9.Kicker" />
 
                             <com.google.android.material.button.MaterialButton
@@ -825,7 +825,7 @@
                                 android:minHeight="0dp"
                                 android:paddingStart="8dp"
                                 android:paddingEnd="8dp"
-                                android:text="Centralizar"
+                                android:text="@string/studio_btn_center"
                                 android:textColor="@color/brand_mint"
                                 android:textSize="11sp" />
                         </LinearLayout>
@@ -840,7 +840,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="Zoom"
+                                android:text="@string/studio_zoom_label"
                                 android:textColor="@color/text_secondary"
                                 android:textSize="12sp" />
 
@@ -876,7 +876,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="Deslocar Horizontal (X)"
+                                android:text="@string/studio_pan_x_label"
                                 android:textColor="@color/text_secondary"
                                 android:textSize="12sp" />
 
@@ -912,7 +912,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="Deslocar Vertical (Y)"
+                                android:text="@string/studio_pan_y_label"
                                 android:textColor="@color/text_secondary"
                                 android:textSize="12sp" />
 
@@ -943,7 +943,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="10dp"
-                            android:text="ATALHOS RÁPIDOS"
+                            android:text="@string/studio_quick_presets_heading"
                             android:textAppearance="@style/TextAppearance.Band9.Kicker" />
 
                         <com.google.android.material.chip.ChipGroup
@@ -959,7 +959,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="10dp"
-                            android:text="FORMATO DO RELÓGIO"
+                            android:text="@string/studio_clock_format_heading"
                             android:textAppearance="@style/TextAppearance.Band9.Kicker" />
 
                         <com.google.android.material.chip.ChipGroup
@@ -975,7 +975,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="10dp"
-                            android:text="COR DOS DÍGITOS"
+                            android:text="@string/studio_digit_color_heading"
                             android:textAppearance="@style/TextAppearance.Band9.Kicker" />
 
                         <com.google.android.material.chip.ChipGroup
@@ -991,7 +991,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="10dp"
-                            android:text="CONTORNO &amp; SOMBRA"
+                            android:text="@string/studio_outline_shadow_heading"
                             android:textAppearance="@style/TextAppearance.Band9.Kicker" />
 
                         <com.google.android.material.chip.ChipGroup
@@ -1007,7 +1007,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="10dp"
-                            android:text="FUNDO DE LEITURA"
+                            android:text="@string/studio_scrim_heading"
                             android:textAppearance="@style/TextAppearance.Band9.Kicker" />
 
                         <com.google.android.material.chip.ChipGroup
@@ -1029,7 +1029,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="POSIÇÃO DO RELÓGIO"
+                            android:text="@string/studio_clock_pos_heading"
                             android:textAppearance="@style/TextAppearance.Band9.Kicker" />
 
                         <LinearLayout
@@ -1042,7 +1042,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="Vertical (Y)"
+                                android:text="@string/studio_pos_y_label"
                                 android:textColor="@color/text_primary"
                                 android:textSize="12.5sp" />
 
@@ -1078,7 +1078,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="Horizontal (X)"
+                                android:text="@string/studio_pos_x_label"
                                 android:textColor="@color/text_primary"
                                 android:textSize="12.5sp" />
 
@@ -1115,7 +1115,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="DATA &amp; DIA DA SEMANA"
+                            android:text="@string/studio_date_wday_heading"
                             android:textAppearance="@style/TextAppearance.Band9.Kicker" />
 
                         <com.google.android.material.materialswitch.MaterialSwitch
@@ -1124,7 +1124,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
                             android:checked="true"
-                            android:text="Exibir data (DD/MM)"
+                            android:text="@string/studio_sw_photo_date"
                             android:textColor="@color/text_primary" />
 
                         <com.google.android.material.materialswitch.MaterialSwitch
@@ -1132,7 +1132,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:checked="true"
-                            android:text="Exibir dia da semana (DOM..SÁB)"
+                            android:text="@string/studio_sw_photo_wday"
                             android:textColor="@color/text_primary" />
 
                         <com.google.android.material.materialswitch.MaterialSwitch
@@ -1140,7 +1140,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:checked="false"
-                            android:text="Formato americano (MM/DD em vez de DD/MM)"
+                            android:text="@string/studio_sw_photo_mdy"
                             android:textColor="@color/text_primary" />
 
                         <LinearLayout
@@ -1159,7 +1159,7 @@
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
                                     android:layout_weight="1"
-                                    android:text="Data — Vertical (Y)"
+                                    android:text="@string/studio_date_y_label"
                                     android:textColor="@color/text_secondary"
                                     android:textSize="12sp" />
 
@@ -1195,7 +1195,7 @@
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
                                     android:layout_weight="1"
-                                    android:text="Data — Horizontal (X)"
+                                    android:text="@string/studio_date_x_label"
                                     android:textColor="@color/text_secondary"
                                     android:textSize="12sp" />
 
@@ -1233,7 +1233,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="BATERIA"
+                            android:text="@string/studio_battery_heading"
                             android:textAppearance="@style/TextAppearance.Band9.Kicker" />
 
                         <com.google.android.material.materialswitch.MaterialSwitch
@@ -1242,7 +1242,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
                             android:checked="true"
-                            android:text="Exibir bateria"
+                            android:text="@string/studio_sw_photo_batt"
                             android:textColor="@color/text_primary" />
 
                         <com.google.android.material.materialswitch.MaterialSwitch
@@ -1250,7 +1250,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:checked="false"
-                            android:text="Exibir porcentagem numérica (%)"
+                            android:text="@string/studio_sw_photo_batt_pct"
                             android:textColor="@color/text_primary" />
 
                         <LinearLayout
@@ -1269,7 +1269,7 @@
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
                                     android:layout_weight="1"
-                                    android:text="Bateria — Vertical (Y)"
+                                    android:text="@string/studio_batt_y_label"
                                     android:textColor="@color/text_secondary"
                                     android:textSize="12sp" />
 
@@ -1305,7 +1305,7 @@
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
                                     android:layout_weight="1"
-                                    android:text="Bateria — Horizontal (X)"
+                                    android:text="@string/studio_batt_x_label"
                                     android:textColor="@color/text_secondary"
                                     android:textSize="12sp" />
 
@@ -1343,7 +1343,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="PASSOS &amp; CALORIAS"
+                            android:text="@string/studio_steps_kcal_heading"
                             android:textAppearance="@style/TextAppearance.Band9.Kicker" />
 
                         <com.google.android.material.materialswitch.MaterialSwitch
@@ -1352,7 +1352,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
                             android:checked="false"
-                            android:text="Exibir passos"
+                            android:text="@string/studio_sw_photo_steps"
                             android:textColor="@color/text_primary" />
 
                         <com.google.android.material.materialswitch.MaterialSwitch
@@ -1360,7 +1360,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:checked="false"
-                            android:text="Exibir calorias (KCAL) ao lado"
+                            android:text="@string/studio_sw_photo_kcal"
                             android:textColor="@color/text_primary"
                             android:visibility="gone" />
 
@@ -1381,7 +1381,7 @@
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
                                     android:layout_weight="1"
-                                    android:text="Passos — Vertical (Y)"
+                                    android:text="@string/studio_steps_y_label"
                                     android:textColor="@color/text_secondary"
                                     android:textSize="12sp" />
 
@@ -1423,7 +1423,7 @@
                                         android:layout_width="0dp"
                                         android:layout_height="wrap_content"
                                         android:layout_weight="1"
-                                        android:text="Passos — Horizontal (X)"
+                                        android:text="@string/studio_steps_x_label"
                                         android:textColor="@color/text_secondary"
                                         android:textSize="12sp" />
 
@@ -1462,7 +1462,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="CLIMA AO VIVO (ÍCONE)"
+                            android:text="@string/studio_weather_live_heading"
                             android:textAppearance="@style/TextAppearance.Band9.Kicker" />
 
                         <com.google.android.material.materialswitch.MaterialSwitch
@@ -1471,7 +1471,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
                             android:checked="false"
-                            android:text="Exibir ícone de clima (Sol, Nublado, Chuva...)"
+                            android:text="@string/studio_sw_photo_weather"
                             android:textColor="@color/text_primary" />
 
                         <LinearLayout
@@ -1485,7 +1485,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="4dp"
-                                android:text="Estilo do ícone"
+                                android:text="@string/studio_icon_style_label"
                                 android:textColor="@color/text_secondary"
                                 android:textSize="12sp" />
 
@@ -1502,7 +1502,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="6dp"
-                                android:text="Cor &amp; tamanho"
+                                android:text="@string/studio_color_size_label"
                                 android:textColor="@color/text_secondary"
                                 android:textSize="12sp" />
 
@@ -1528,7 +1528,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="6dp"
-                                android:text="Posição"
+                                android:text="@string/studio_position_label"
                                 android:textColor="@color/text_secondary"
                                 android:textSize="12sp" />
 
@@ -1558,7 +1558,7 @@
                                         android:layout_width="0dp"
                                         android:layout_height="wrap_content"
                                         android:layout_weight="1"
-                                        android:text="Clima — Vertical (Y)"
+                                        android:text="@string/studio_weather_y_label"
                                         android:textColor="@color/text_secondary"
                                         android:textSize="12sp" />
 
@@ -1594,7 +1594,7 @@
                                         android:layout_width="0dp"
                                         android:layout_height="wrap_content"
                                         android:layout_weight="1"
-                                        android:text="Clima — Horizontal (X)"
+                                        android:text="@string/studio_weather_x_label"
                                         android:textColor="@color/text_secondary"
                                         android:textSize="12sp" />
 
@@ -1633,7 +1633,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="BARRA DE PROGRESSO"
+                            android:text="@string/studio_bar_heading"
                             android:textAppearance="@style/TextAppearance.Band9.Kicker" />
 
                         <com.google.android.material.chip.ChipGroup
@@ -1662,7 +1662,7 @@
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
                                     android:layout_weight="1"
-                                    android:text="Barra — Vertical (Y)"
+                                    android:text="@string/studio_bar_y_label"
                                     android:textColor="@color/text_secondary"
                                     android:textSize="12sp" />
 
@@ -1698,7 +1698,7 @@
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
                                     android:layout_weight="1"
-                                    android:text="Barra — Horizontal (X)"
+                                    android:text="@string/studio_bar_x_label"
                                     android:textColor="@color/text_secondary"
                                     android:textSize="12sp" />
 
@@ -1736,7 +1736,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="TEXTO / ASSINATURA NA TELA"
+                            android:text="@string/studio_caption_heading"
                             android:textAppearance="@style/TextAppearance.Band9.Kicker" />
 
                         <com.google.android.material.textfield.TextInputLayout
@@ -1744,7 +1744,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
-                            android:hint="Frase ou assinatura curta (até 18 caracteres)">
+                            android:hint="@string/studio_hint_caption">
 
                             <com.google.android.material.textfield.TextInputEditText
                                 android:id="@+id/etPhotoCaption"
@@ -1773,7 +1773,7 @@
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
                                     android:layout_weight="1"
-                                    android:text="Assinatura — Vertical (Y)"
+                                    android:text="@string/studio_caption_y_label"
                                     android:textColor="@color/text_secondary"
                                     android:textSize="12sp" />
 
@@ -1818,7 +1818,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="COMPORTAMENTO NA PULSEIRA"
+                            android:text="@string/studio_behavior_heading"
                             android:textAppearance="@style/TextAppearance.Band9.Kicker" />
 
                         <com.google.android.material.materialswitch.MaterialSwitch
@@ -1827,7 +1827,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
                             android:checked="true"
-                            android:text="Cronógrafo 60s + Segundos (desligue p/ 1 Hz + DOM..SÁB)"
+                            android:text="@string/studio_sw_live_arm"
                             android:textColor="@color/text_primary" />
 
                         <com.google.android.material.materialswitch.MaterialSwitch
@@ -1836,7 +1836,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
                             android:checked="true"
-                            android:text="Exibir passos e calorias (ocultar economiza RAM)"
+                            android:text="@string/studio_sw_steps_kcal"
                             android:textColor="@color/text_primary" />
 
                         <com.google.android.material.materialswitch.MaterialSwitch
@@ -1845,7 +1845,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
                             android:checked="false"
-                            android:text="Ícone de clima ao vivo (Sol, Nublado, Chuva, etc.)"
+                            android:text="@string/studio_sw_weather"
                             android:textColor="@color/text_primary" />
 
                         <LinearLayout
@@ -1860,7 +1860,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
-                                android:text="Estilo do ícone de clima"
+                                android:text="@string/studio_weather_icon_style_label"
                                 android:textColor="@color/text_secondary"
                                 android:textSize="12sp" />
 
@@ -1889,7 +1889,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
                             android:checked="false"
-                            android:text="Animação nativa ARM"
+                            android:text="@string/studio_sw_anim"
                             android:textColor="@color/text_primary"
                             android:visibility="gone" />
 
@@ -1899,7 +1899,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
                             android:checked="true"
-                            android:text="Segmentos fantasma 88:88 no LCD"
+                            android:text="@string/studio_sw_ghosts"
                             android:textColor="@color/text_primary" />
 
                         <com.google.android.material.materialswitch.MaterialSwitch
@@ -1908,7 +1908,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
                             android:checked="false"
-                            android:text="Data no formato MM/DD (padrão DD/MM)"
+                            android:text="@string/studio_sw_date_mdy"
                             android:textColor="@color/text_primary" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
@@ -1929,7 +1929,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="GRAVAÇÃO NO VISOR"
+                            android:text="@string/studio_engraving_heading"
                             android:textAppearance="@style/TextAppearance.Band9.Kicker" />
 
                         <com.google.android.material.textfield.TextInputLayout
@@ -1937,7 +1937,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="10dp"
-                            android:hint="Título principal (até 12 caracteres)">
+                            android:hint="@string/studio_hint_title">
 
                             <com.google.android.material.textfield.TextInputEditText
                                 android:id="@+id/etStudioTitle"
@@ -1954,7 +1954,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
-                            android:hint="Subtítulo (até 22 caracteres)">
+                            android:hint="@string/studio_hint_subtitle">
 
                             <com.google.android.material.textfield.TextInputEditText
                                 android:id="@+id/etStudioSubtitle"
@@ -1994,7 +1994,7 @@
             android:layout_height="wrap_content"
             android:ellipsize="end"
             android:maxLines="1"
-            android:text="Pronto para gerar com Engine ARM v3!"
+            android:text="@string/studio_status_ready"
             android:textColor="@color/brand_mint"
             android:textSize="11sp" />
 
@@ -2021,7 +2021,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="Enviar para Band 9"
+                android:text="@string/studio_btn_build_send"
                 android:textSize="13sp" />
 
             <com.google.android.material.button.MaterialButton
@@ -2033,7 +2033,7 @@
                 android:minHeight="48dp"
                 android:paddingStart="12dp"
                 android:paddingEnd="12dp"
-                android:text="Exportar"
+                android:text="@string/common_export"
                 android:textSize="12.5sp" />
         </LinearLayout>
     </LinearLayout>

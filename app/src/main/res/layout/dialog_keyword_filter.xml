@@ -38,14 +38,14 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="FILTRO DE PALAVRAS-CHAVE"
+                android:text="@string/kw_kicker"
                 android:textAppearance="@style/TextAppearance.Band9.Kicker" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="1dp"
-                android:text="Palavras bloqueadas"
+                android:text="@string/kw_title"
                 android:textColor="@color/text_primary"
                 android:textSize="17sp"
                 android:textStyle="bold" />
@@ -68,7 +68,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:text="Notificações cujo título ou texto contenham qualquer termo abaixo serão silenciadas (ignora maiúsculas e acentos)."
+        android:text="@string/kw_desc"
         android:textColor="@color/text_secondary"
         android:textSize="12sp" />
 
@@ -85,7 +85,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:hint="Ex: promoção, cupom, Grupo..."
+            android:hint="@string/kw_hint_input"
             app:boxCornerRadiusBottomEnd="12dp"
             app:boxCornerRadiusBottomStart="12dp"
             app:boxCornerRadiusTopEnd="12dp"
@@ -108,7 +108,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
-            android:text="+ Add" />
+            android:text="@string/kw_btn_add" />
     </LinearLayout>
 
     <!-- Active Chips -->
@@ -120,7 +120,7 @@
         android:background="@drawable/bg_recessed_panel"
         android:gravity="center"
         android:padding="14dp"
-        android:text="Nenhuma palavra bloqueada ainda."
+        android:text="@string/kw_empty"
         android:textColor="@color/text_muted"
         android:textSize="12sp" />
 
@@ -151,7 +151,7 @@
             style="@style/Widget.Material3.Button.TextButton"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Limpar"
+            android:text="@string/common_clear"
             android:textColor="@color/text_secondary" />
 
         <View
@@ -165,7 +165,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginEnd="8dp"
-            android:text="Cancelar" />
+            android:text="@string/common_cancel" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnKeywordsSave"
@@ -173,6 +173,6 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:minHeight="42dp"
-            android:text="Salvar" />
+            android:text="@string/common_save" />
     </LinearLayout>
 </LinearLayout>

@@ -11,6 +11,7 @@ Checklist pronto para copiar e colar no **Google Play Console** para o lançamen
 | **Package ID (`applicationId`)** | `com.pimentel.bandkit` (flavor `play` — definitivo, não muda após publicar) |
 | **Package ID GitHub / Obtainium** | `com.pimentel.band9uploader` (flavor `github` — preservado para updates do Obtainium) |
 | **Nome no Launcher Android** | `BandKit` |
+| **Idiomas suportados no app (8)** | `en` (padrão), `pt-BR`, `es`, `fr`, `de`, `it`, `ru`, `zh-CN` (via `locales_config.xml` + seletor em *Config → Idioma*) |
 | **URL da Política de Privacidade** | `https://github.com/pimentelleo/band9-custom-watchfaces/blob/main/PRIVACY.md` |
 | **Categoria sugerida** | Ferramentas (*Tools*) |
 | **Preço / Anúncios** | Gratuito · **Não contém anúncios** |
@@ -78,6 +79,17 @@ Checklist pronto para copiar e colar no **Google Play Console** para o lançamen
   DISCLAIMER
   BandKit is an independent open-source project (GPL-3.0) and is not affiliated with, sponsored by, or endorsed by Xiaomi Inc.
   ```
+
+### Outros 6 idiomas já traduzidos (`fastlane/metadata/android/`)
+Os textos prontos de `title.txt` (≤30 chars), `short_description.txt` (≤80 chars) e `full_description.txt` (≤4000 chars), junto com `icon.png` e `featureGraphic.png`, já estão disponíveis nas pastas:
+- **Espanhol:** `fastlane/metadata/android/es-ES/`
+- **Francês:** `fastlane/metadata/android/fr-FR/`
+- **Alemão:** `fastlane/metadata/android/de-DE/`
+- **Italiano:** `fastlane/metadata/android/it-IT/`
+- **Russo:** `fastlane/metadata/android/ru-RU/`
+- **Chinês Simplificado:** `fastlane/metadata/android/zh-CN/`
+
+> **Dica para gravar os vídeos de revisão do Google Play:** vá em **Config → Idioma do aplicativo → English** antes de filmar. A interface inteira muda na hora para inglês, facilitando muito a aprovação pelos revisores do Google!
 
 ---
 

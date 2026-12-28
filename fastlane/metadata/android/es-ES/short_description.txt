@@ -1,0 +1,1 @@
+App local, Watchface Studio, rotación de esferas y 2FA para Band 9 Active.

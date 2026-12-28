@@ -39,7 +39,7 @@
                 android:id="@+id/tvBandDialogKicker"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="PULSEIRA · NATIVO"
+                android:text="@string/band_dialog_kicker"
                 android:textAppearance="@style/TextAppearance.Band9.Kicker" />
 
             <TextView
@@ -47,7 +47,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="1dp"
-                android:text="Configuração"
+                android:text="@string/band_dialog_title"
                 android:textColor="@color/text_primary"
                 android:textSize="17sp"
                 android:textStyle="bold" />
@@ -89,7 +89,7 @@
             style="@style/Widget.Band9.Button.Outlined"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Cancelar" />
+            android:text="@string/common_cancel" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnBandDialogSave"
@@ -97,6 +97,6 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
-            android:text="Salvar na pulseira" />
+            android:text="@string/band_dialog_btn_save" />
     </LinearLayout>
 </LinearLayout>

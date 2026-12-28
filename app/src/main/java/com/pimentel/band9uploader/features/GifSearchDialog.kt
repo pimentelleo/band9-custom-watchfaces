@@ -130,7 +130,7 @@ object GifSearchDialog {
             progress.visibility = View.VISIBLE
             btnSearchGo.isEnabled = false
             btnLoadUrl.isEnabled = false
-            tvStatus.text = "Baixando '$label'..."
+            tvStatus.text = context.getString(R.string.gif_downloading, label)
             searchExec.execute {
                 try {
                     val bytes = GifOnlineClient.downloadBytes(url, GifOnlineClient.MAX_DOWNLOAD_BYTES)
@@ -148,8 +148,9 @@ object GifSearchDialog {
                         progress.visibility = View.GONE
                         btnSearchGo.isEnabled = true
                         btnLoadUrl.isEnabled = true
-                        tvStatus.text = "Erro ao baixar: ${e.message}"
-                        Toast.makeText(context, "Erro ao baixar: ${e.message}", Toast.LENGTH_LONG).show()
+                        val errMsg = context.getString(R.string.gif_download_err, e.message ?: "")
+                        tvStatus.text = errMsg
+                        Toast.makeText(context, errMsg, Toast.LENGTH_LONG).show()
                     }
                 }
             }
@@ -184,7 +185,7 @@ object GifSearchDialog {
             }
             val dimText = if (item.width > 0 && item.height > 0) "${item.width}×${item.height}" else "GIF"
             val tvMeta = TextView(context).apply {
-                text = "$dimText · carregando animação..."
+                text = context.getString(R.string.gif_preview_loading, dimText)
                 textSize = 11.5f
                 setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
                 setPadding(0, (2 * d).toInt(), 0, (10 * d).toInt())
@@ -226,11 +227,11 @@ object GifSearchDialog {
                 setPadding(0, (12 * d).toInt(), 0, 0)
             }
             val btnClosePreview = MaterialButton(context, null, com.google.android.material.R.attr.borderlessButtonStyle).apply {
-                text = "Fechar"
+                text = context.getString(R.string.common_close)
                 setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
             }
             val btnUseGif = MaterialButton(context).apply {
-                text = "Usar no relógio"
+                text = context.getString(R.string.gif_btn_use_watch)
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -272,7 +273,7 @@ object GifSearchDialog {
                         activeAnim = drawable
                         drawable.start()
                     }
-                    tvMeta.text = "$dimText · ${(sizeBytes + 512) / 1024} KB · prévia animada"
+                    tvMeta.text = context.getString(R.string.gif_preview_ready, dimText, (sizeBytes + 512) / 1024)
                 } else {
                     if (fallbackBmp != null) ivPreview.setImageBitmap(fallbackBmp)
                     tvMeta.text = "$dimText · ${(sizeBytes + 512) / 1024} KB"
@@ -303,7 +304,7 @@ object GifSearchDialog {
                     mainHandler.post {
                         if (dismissed.get() || previewClosed.get()) return@post
                         spinner.visibility = View.GONE
-                        tvMeta.text = "Erro na prévia: ${e.message}"
+                        tvMeta.text = context.getString(R.string.gif_preview_err, e.message ?: "")
                     }
                 }
             }
@@ -442,7 +443,7 @@ object GifSearchDialog {
             val activeKey = keyFor(provider)
             if (activeKey.isBlank()) {
                 boxKeyConfig.visibility = View.VISIBLE
-                tvStatus.text = "Informe sua chave de API do ${provider.displayName} (ou cole um link .gif acima)."
+                tvStatus.text = context.getString(R.string.gif_enter_key_prompt, provider.displayName)
                 return
             }
             if (!reset && (isLoadingPage || !hasMorePages)) return
@@ -464,9 +465,9 @@ object GifSearchDialog {
             if (reset) btnSearchGo.isEnabled = false
 
             tvStatus.text = when {
-                !reset -> "Carregando mais resultados (${adapter.itemCount} exibidos)..."
-                q.isEmpty() -> "Carregando ${mediaKind.label} em alta (${provider.displayName})..."
-                else -> "Buscando '$q' em ${provider.displayName}..."
+                !reset -> context.getString(R.string.gif_loading_more, adapter.itemCount)
+                q.isEmpty() -> context.getString(R.string.gif_loading_trending, UiLocalizer.gifMediaKindLabel(context, mediaKind), provider.displayName)
+                else -> context.getString(R.string.gif_searching_query, q, provider.displayName)
             }
 
             searchExec.execute {
@@ -490,11 +491,11 @@ object GifSearchDialog {
 
                         tvStatus.text = when {
                             adapter.itemCount == 0 ->
-                                "Nenhum resultado para '$q'. Tente termos em inglês (ex: cat, pixel, anime)."
+                                context.getString(R.string.gif_no_results, q)
                             hasMorePages ->
-                                "${adapter.itemCount} resultados (${pSnap.displayName}) · role p/ mais · segure p/ prévia"
+                                context.getString(R.string.gif_results_more, adapter.itemCount, pSnap.displayName)
                             else ->
-                                "${adapter.itemCount} resultados (${pSnap.displayName} · fim da lista) · segure p/ prévia"
+                                context.getString(R.string.gif_results_end, adapter.itemCount, pSnap.displayName)
                         }
                     }
                 } catch (e: Exception) {
@@ -504,7 +505,7 @@ object GifSearchDialog {
                         progress.visibility = View.GONE
                         btnSearchGo.isEnabled = true
                         if (!reset) hasMorePages = false
-                        tvStatus.text = e.message ?: "Erro na busca online."
+                        tvStatus.text = e.message ?: context.getString(R.string.gif_search_err)
                     }
                 }
             }
@@ -525,13 +526,13 @@ object GifSearchDialog {
 
         fun syncProviderUi(autoFetchIfReady: Boolean) {
             val k = keyFor(provider)
-            tvKeyHint.text = provider.keyHint
+            tvKeyHint.text = UiLocalizer.gifProviderKeyHint(context, provider)
             etApiKey.setText(k)
             val hasKey = k.isNotBlank()
             btnClearKey.visibility = if (hasKey) View.VISIBLE else View.GONE
             boxSearchArea.visibility = if (hasKey) View.VISIBLE else View.GONE
             boxKeyConfig.visibility = if (hasKey) View.GONE else View.VISIBLE
-            btnToggleKey.text = if (hasKey) "✓ ${provider.displayName}" else "Chave API"
+            btnToggleKey.text = if (hasKey) "✓ ${provider.displayName}" else context.getString(R.string.gif_search_btn_api_key)
             if (hasKey && autoFetchIfReady) {
                 runSearch(etQuery.text?.toString().orEmpty())
             }
@@ -549,9 +550,9 @@ object GifSearchDialog {
                     provider = p
                     prefs.gifSearchProvider = p.id
                     etApiKey.setText(keyFor(p))
-                    tvKeyHint.text = p.keyHint
+                    tvKeyHint.text = UiLocalizer.gifProviderKeyHint(context, p)
                     btnClearKey.visibility = if (keyFor(p).isNotBlank()) View.VISIBLE else View.GONE
-                    btnToggleKey.text = if (keyFor(p).isNotBlank()) "✓ ${p.displayName}" else "Chave API"
+                    btnToggleKey.text = if (keyFor(p).isNotBlank()) "✓ ${p.displayName}" else context.getString(R.string.gif_search_btn_api_key)
                     if (keyFor(p).isNotBlank()) {
                         boxSearchArea.visibility = View.VISIBLE
                         runSearch(etQuery.text?.toString().orEmpty())
@@ -567,7 +568,7 @@ object GifSearchDialog {
             chipGroupKind.addView(Chip(context).apply {
                 id = View.generateViewId()
                 tag = mk
-                text = mk.label
+                text = UiLocalizer.gifMediaKindLabel(context, mk)
                 isCheckable = true
                 isChecked = mk == mediaKind
                 setOnClickListener {
@@ -591,12 +592,12 @@ object GifSearchDialog {
         btnSaveKey.setOnClickListener {
             val entered = etApiKey.text?.toString()?.trim().orEmpty()
             if (entered.length < 8) {
-                Toast.makeText(context, "Chave muito curta — cole a chave completa do ${provider.displayName}.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.gif_key_too_short, provider.displayName), Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             setKeyFor(provider, entered)
             prefs.gifSearchProvider = provider.id
-            Toast.makeText(context, "Chave ${provider.displayName} salva localmente ✓", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, context.getString(R.string.gif_key_saved, provider.displayName), Toast.LENGTH_SHORT).show()
             syncProviderUi(autoFetchIfReady = true)
         }
         btnClearKey.setOnClickListener {
@@ -605,13 +606,13 @@ object GifSearchDialog {
             hasMorePages = false
             isLoadingPage = false
             adapter.replaceAll(emptyList())
-            Toast.makeText(context, "Chave ${provider.displayName} removida.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, context.getString(R.string.gif_key_removed, provider.displayName), Toast.LENGTH_SHORT).show()
             syncProviderUi(autoFetchIfReady = false)
         }
         btnLoadUrl.setOnClickListener {
             val url = etDirectUrl.text?.toString()?.trim().orEmpty()
             if (!url.startsWith("https://", ignoreCase = true) && !url.startsWith("http://", ignoreCase = true)) {
-                Toast.makeText(context, "Cole um link começando com https://...", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.gif_url_invalid), Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             downloadAndReturn(url, "GIF Online")

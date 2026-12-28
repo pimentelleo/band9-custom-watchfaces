@@ -38,7 +38,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="FILTRO DE NOTIFICAÇÕES"
+                android:text="@string/app_picker_kicker"
                 android:textAppearance="@style/TextAppearance.Band9.Kicker" />
 
             <TextView
@@ -46,7 +46,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="1dp"
-                android:text="Apps permitidos"
+                android:text="@string/app_picker_title"
                 android:textColor="@color/text_primary"
                 android:textSize="17sp"
                 android:textStyle="bold" />
@@ -60,7 +60,7 @@
             android:paddingTop="4dp"
             android:paddingEnd="9dp"
             android:paddingBottom="4dp"
-            android:text="0 sel."
+            android:text="@string/app_picker_selected_zero"
             android:textSize="11sp"
             android:textStyle="bold" />
     </LinearLayout>
@@ -71,7 +71,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="12dp"
-        android:hint="Buscar por nome ou pacote..."
+        android:hint="@string/app_picker_hint_search"
         app:boxCornerRadiusBottomEnd="12dp"
         app:boxCornerRadiusBottomStart="12dp"
         app:boxCornerRadiusTopEnd="12dp"
@@ -104,7 +104,7 @@
             android:layout_marginEnd="6dp"
             android:layout_weight="1"
             android:minHeight="38dp"
-            android:text="Marcar comuns"
+            android:text="@string/app_picker_btn_common"
             android:textSize="12sp" />
 
         <com.google.android.material.button.MaterialButton
@@ -113,7 +113,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:minHeight="38dp"
-            android:text="Limpar"
+            android:text="@string/common_clear"
             android:textSize="12sp" />
     </LinearLayout>
 
@@ -121,7 +121,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="6dp"
-        android:text="Toque no relógio de cada app para definir horário e dias próprios."
+        android:text="@string/app_picker_schedule_tip"
         android:textColor="@color/text_secondary"
         android:textSize="11.5sp" />
 
@@ -155,7 +155,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginEnd="8dp"
-            android:text="Cancelar" />
+            android:text="@string/common_cancel" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnAppsSave"
@@ -163,6 +163,6 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:minHeight="42dp"
-            android:text="Salvar" />
+            android:text="@string/common_save" />
     </LinearLayout>
 </LinearLayout>

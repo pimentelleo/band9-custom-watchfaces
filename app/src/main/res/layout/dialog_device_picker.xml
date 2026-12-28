@@ -38,14 +38,14 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="SELEÇÃO BLUETOOTH LE"
+                android:text="@string/device_picker_kicker"
                 android:textAppearance="@style/TextAppearance.Band9.Kicker" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="1dp"
-                android:text="Escolher Band 9 Active"
+                android:text="@string/device_picker_title"
                 android:textColor="@color/text_primary"
                 android:textSize="17sp"
                 android:textStyle="bold" />
@@ -93,14 +93,14 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:checked="true"
-            android:text="Xiaomi e Pareados" />
+            android:text="@string/device_picker_chip_xiaomi" />
 
         <com.google.android.material.chip.Chip
             android:id="@+id/chipFilterAll"
             style="@style/Widget.Band9.Chip"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Todos BLE" />
+            android:text="@string/device_picker_chip_all" />
     </com.google.android.material.chip.ChipGroup>
 
     <!-- Empty state -->
@@ -125,7 +125,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:text="Procurando Band 9 Active..."
+            android:text="@string/device_picker_scanning"
             android:textColor="@color/text_primary"
             android:textSize="14sp"
             android:textStyle="bold" />
@@ -136,7 +136,7 @@
             android:layout_marginTop="4dp"
             android:gravity="center"
             android:lineSpacingExtra="2dp"
-            android:text="Aproxime a pulseira. Se ela estiver conectada em outro app (Mi Fitness / Notify), desconecte primeiro."
+            android:text="@string/device_picker_empty_tip"
             android:textColor="@color/text_secondary"
             android:textSize="12sp" />
     </LinearLayout>
@@ -173,13 +173,13 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginEnd="8dp"
-            android:text="Buscar de novo" />
+            android:text="@string/device_picker_btn_rescan" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnCloseDevicePicker"
             style="@style/Widget.Band9.Button.Outlined"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Fechar" />
+            android:text="@string/common_close" />
     </LinearLayout>
 </LinearLayout>

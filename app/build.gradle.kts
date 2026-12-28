@@ -10,8 +10,8 @@ android {
         applicationId = "com.pimentel.band9uploader"
         minSdk = 33
         targetSdk = 36
-        versionCode = 75
-        versionName = "2.24.0"
+        versionCode = 76
+        versionName = "2.25.0"
     }
 
     buildFeatures {

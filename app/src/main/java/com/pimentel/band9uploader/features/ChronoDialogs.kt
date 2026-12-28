@@ -91,7 +91,7 @@ object ChronoDialogs {
                     d.sourceTag == "Pareado no Android" -> 0xFF152538.toInt() to 0xFF6CB4FF.toInt()
                     else -> 0xFF1D242C.toInt() to 0xFF8E9BA8.toInt()
                 }
-                tvBadge.text = d.sourceTag
+                tvBadge.text = UiLocalizer.deviceSourceTag(context, d.sourceTag)
                 tvBadge.setTextColor(badgeFg)
                 tvBadge.background = GradientDrawable().apply {
                     cornerRadius = 20f
@@ -264,7 +264,7 @@ object ChronoDialogs {
         context: Context,
         title: String,
         message: String,
-        positiveLabel: String = "Entendi",
+        positiveLabel: String = context.getString(R.string.common_got_it),
         onPositive: (() -> Unit)? = null,
         negativeLabel: String? = null,
     ) {
@@ -372,7 +372,7 @@ object ChronoDialogs {
     fun showColorPicker(
         context: Context,
         initialArgb: Int,
-        title: String = "Cor livre dos dígitos",
+        title: String = context.getString(R.string.color_picker_title),
         onSelected: (Int) -> Unit,
     ) {
         val density = context.resources.displayMetrics.density
@@ -449,16 +449,16 @@ object ChronoDialogs {
             root.addView(slider)
         }
 
-        addChannelRow("Vermelho (R)", 0xFFFB7185.toInt(), r) { r = it }
-        addChannelRow("Verde (G)", 0xFF34D399.toInt(), g) { g = it }
-        addChannelRow("Azul (B)", 0xFF38BDF8.toInt(), b) { b = it }
+        addChannelRow(context.getString(R.string.color_channel_red), 0xFFFB7185.toInt(), r) { r = it }
+        addChannelRow(context.getString(R.string.color_channel_green), 0xFF34D399.toInt(), g) { g = it }
+        addChannelRow(context.getString(R.string.color_channel_blue), 0xFF38BDF8.toInt(), b) { b = it }
         refreshPreview()
 
         MaterialAlertDialogBuilder(context, R.style.ThemeOverlay_Band9_Dialog)
             .setTitle(title)
             .setView(root)
-            .setNegativeButton("Cancelar", null)
-            .setPositiveButton("Aplicar") { _, _ -> onSelected(currentColor()) }
+            .setNegativeButton(context.getString(R.string.common_cancel), null)
+            .setPositiveButton(context.getString(R.string.common_apply)) { _, _ -> onSelected(currentColor()) }
             .show()
     }
 
@@ -489,7 +489,7 @@ object ChronoDialogs {
             null,
             com.google.android.material.R.attr.textInputOutlinedStyle,
         ).apply {
-            hint = "Nome na galeria (até 28 caracteres)"
+            hint = context.getString(R.string.save_wf_hint_name)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -506,21 +506,24 @@ object ChronoDialogs {
         root.addView(inputLayout)
 
         val builder = MaterialAlertDialogBuilder(context, R.style.ThemeOverlay_Band9_Dialog)
-            .setTitle(if (canOverwrite) "Salvar na galeria" else "Salvar tema na galeria")
+            .setTitle(
+                if (canOverwrite) context.getString(R.string.save_wf_title_update)
+                else context.getString(R.string.save_wf_title_new)
+            )
             .setView(root)
-            .setNegativeButton("Cancelar", null)
+            .setNegativeButton(context.getString(R.string.common_cancel), null)
 
         if (canOverwrite && onOverwrite != null) {
-            builder.setPositiveButton("Atualizar") { _, _ ->
+            builder.setPositiveButton(context.getString(R.string.common_refresh)) { _, _ ->
                 val name = editText.text?.toString()?.trim().orEmpty().ifBlank { defaultName }
                 onOverwrite(name)
             }
-            builder.setNeutralButton("Salvar cópia") { _, _ ->
+            builder.setNeutralButton(context.getString(R.string.save_wf_btn_copy)) { _, _ ->
                 val name = editText.text?.toString()?.trim().orEmpty().ifBlank { defaultName }
                 onSaveNew(name)
             }
         } else {
-            builder.setPositiveButton("Salvar") { _, _ ->
+            builder.setPositiveButton(context.getString(R.string.common_save)) { _, _ ->
                 val name = editText.text?.toString()?.trim().orEmpty().ifBlank { defaultName }
                 onSaveNew(name)
             }
@@ -546,7 +549,7 @@ object ChronoDialogs {
             null,
             com.google.android.material.R.attr.textInputOutlinedStyle,
         ).apply {
-            hint = "Nome na galeria"
+            hint = context.getString(R.string.saved_wf_hint_name)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -563,11 +566,11 @@ object ChronoDialogs {
         root.addView(inputLayout)
 
         MaterialAlertDialogBuilder(context, R.style.ThemeOverlay_Band9_Dialog)
-            .setTitle("Gerenciar tema salvo")
+            .setTitle(context.getString(R.string.saved_wf_manage_title))
             .setView(root)
-            .setNegativeButton("Cancelar", null)
-            .setNeutralButton("Excluir") { _, _ -> onDelete() }
-            .setPositiveButton("Renomear") { _, _ ->
+            .setNegativeButton(context.getString(R.string.common_cancel), null)
+            .setNeutralButton(context.getString(R.string.common_delete)) { _, _ -> onDelete() }
+            .setPositiveButton(context.getString(R.string.common_rename)) { _, _ ->
                 val n = editText.text?.toString()?.trim().orEmpty()
                 if (n.isNotEmpty()) onRename(n)
             }
@@ -590,7 +593,7 @@ object ChronoDialogs {
         }
 
         val tvDesc = TextView(context).apply {
-            text = "Testes seguros para descobrir o que a firmware da sua Band 9 Active suporta nativamente. Todas as respostas aparecem em Config → Log BLE."
+            text = context.getString(R.string.lab_desc)
             textSize = 12f
             setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
         }
@@ -626,31 +629,31 @@ object ChronoDialogs {
         }
 
         addActionButton(
-            label = "Testar Focus v1 (Live Card · campo 14)",
-            subtitle = "Verifica se a pulseira renderiza cartão de Foco com barra de progresso.",
+            label = context.getString(R.string.lab_focus_v1_btn),
+            subtitle = context.getString(R.string.lab_focus_v1_sub),
             onClick = onTestFocusV1,
         )
         addActionButton(
-            label = "Testar Focus v2 (HyperOS · campo 15)",
-            subtitle = "Verifica o formato FocusV2 mais novo (badge + barra + subtítulo).",
+            label = context.getString(R.string.lab_focus_v2_btn),
+            subtitle = context.getString(R.string.lab_focus_v2_sub),
             onClick = onTestFocusV2,
         )
         addActionButton(
-            label = "Testar Alarme do Celular (17, 16)",
-            subtitle = "Verifica se a pulseira abre tela nativa de Despertador com Soneca/Parar.",
+            label = context.getString(R.string.lab_alarm_btn),
+            subtitle = context.getString(R.string.lab_alarm_sub),
             onClick = onTestPhoneAlarm,
         )
         addActionButton(
-            label = "Sondar 14 recursos (somente leitura)",
-            subtitle = "Armazenamento livre, Widgets, Lembretes, Relógio Mundial, Modo Noturno, Layout Grade, Respostas Rápidas, Apps 3ºs, Status (no pulso/dormindo).",
+            label = context.getString(R.string.lab_probes_btn),
+            subtitle = context.getString(R.string.lab_probes_sub),
             primary = true,
             onClick = onRunReadOnlyProbes,
         )
 
         dlg = MaterialAlertDialogBuilder(context, R.style.ThemeOverlay_Band9_Dialog)
-            .setTitle("Laboratório de Protocolo · Band 9")
+            .setTitle(context.getString(R.string.lab_title))
             .setView(root)
-            .setNegativeButton("Fechar", null)
+            .setNegativeButton(context.getString(R.string.common_close), null)
             .show()
     }
 
@@ -664,7 +667,7 @@ object ChronoDialogs {
         fun copyText(label: String, text: String) {
             val cm = context.getSystemService(android.content.ClipboardManager::class.java)
             cm?.setPrimaryClip(android.content.ClipData.newPlainText(label, text))
-            android.widget.Toast.makeText(context, "$label copiado ✓", android.widget.Toast.LENGTH_SHORT).show()
+            android.widget.Toast.makeText(context, context.getString(R.string.common_copied, label), android.widget.Toast.LENGTH_SHORT).show()
         }
 
         val scroll = android.widget.ScrollView(context)
@@ -715,16 +718,13 @@ object ChronoDialogs {
         }
 
         addSectionCard(
-            title = "Passo 0 · Pré-requisito (pulseira nova ou resetada)",
-            body = "A Band 9 Active só gera sua Auth Key durante o primeiro pareamento com a conta Xiaomi.\n\n" +
-                "• Instale o app oficial Mi Fitness (Xiaomi), faça login e pareie a pulseira normalmente.\n" +
-                "• Depois de copiar a chave por um dos métodos abaixo, você já pode desinstalar o Mi Fitness.",
+            title = context.getString(R.string.auth_guide_s0_title),
+            body = context.getString(R.string.auth_guide_s0_body),
         )
 
         addSectionCard(
-            title = "⚠ Regra de ouro — NÃO despareie no Mi Fitness!",
-            body = "Nunca toque em \"Desparear\" dentro do Mi Fitness e não faça reset de fábrica na pulseira depois de copiar a chave — isso invalida a Auth Key imediatamente.\n" +
-                "Apenas desinstale (ou force a parada) do Mi Fitness para liberar o Bluetooth para o Band 9 Companion.",
+            title = context.getString(R.string.auth_guide_warn_title),
+            body = context.getString(R.string.auth_guide_warn_body),
             accentColor = ContextCompat.getColor(context, R.color.brand_brass),
             bgColor = ContextCompat.getColor(context, R.color.brand_brass_dim),
             strokeColor = 0xFF5A4A24.toInt(),
@@ -734,33 +734,30 @@ object ChronoDialogs {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, px(8), 0, 0)
         }
+        val extractorLabel = context.getString(R.string.auth_guide_lbl_extractor)
         pcActions.addView(MaterialButton(context, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-            text = "Copiar link PC"
+            text = context.getString(R.string.auth_guide_btn_copy_pc)
             textSize = 11.5f
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
                 marginEnd = px(6)
             }
-            setOnClickListener { copyText("Link do Extractor", extractorUrl) }
+            setOnClickListener { copyText(extractorLabel, extractorUrl) }
         })
         pcActions.addView(MaterialButton(context, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-            text = "Abrir GitHub"
+            text = context.getString(R.string.auth_guide_btn_open_gh)
             textSize = 11.5f
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             setOnClickListener {
                 try {
                     context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(extractorUrl)))
                 } catch (_: Exception) {
-                    copyText("Link do Extractor", extractorUrl)
+                    copyText(extractorLabel, extractorUrl)
                 }
             }
         })
         addSectionCard(
-            title = "Método 1 · Pelo PC (mais confiável · sem root)",
-            body = "1. No computador (Windows, Linux ou macOS), baixe o Xiaomi Cloud Tokens Extractor no GitHub.\n" +
-                "2. Execute o programa e faça login com a mesma conta Xiaomi usada no Mi Fitness (aceita QR Code).\n" +
-                "3. Selecione a região do servidor (ou deixe em branco para buscar em todas).\n" +
-                "4. Encontre a Xiaomi Smart Band 9 Active na lista e copie o campo TOKEN / BLE KEY (32 caracteres hex).\n" +
-                "5. Envie a chave para o celular e cole no campo Auth Key.",
+            title = context.getString(R.string.auth_guide_m1_title),
+            body = context.getString(R.string.auth_guide_m1_body),
             actionRow = pcActions,
         )
 
@@ -768,42 +765,33 @@ object ChronoDialogs {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, px(8), 0, 0)
         }
+        val logPathLabel = context.getString(R.string.auth_guide_lbl_logpath)
         usbActions.addView(MaterialButton(context, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-            text = "Copiar caminho do log"
+            text = context.getString(R.string.auth_guide_btn_copy_log)
             textSize = 11.5f
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-            setOnClickListener { copyText("Caminho do log", logPath) }
+            setOnClickListener { copyText(logPathLabel, logPath) }
         })
         addSectionCard(
-            title = "Método 2 · Cabo USB / Log do Mi Fitness (sem login em terceiros)",
-            body = "1. Conecte o celular no PC via cabo USB (Transferência de arquivos / MTP ou adb).\n" +
-                "2. Abra a pasta:\n   /Android/data/com.xiaomi.wearable/files/log/\n" +
-                "3. Abra o arquivo XiaomiFit.device.log (ou similar) e procure por encryptKey ou authKey.\n" +
-                "4. Copie a ÚLTIMA chave de 32 caracteres hex que aparecer no arquivo.\n" +
-                "Obs.: versões mais recentes do Mi Fitness podem não gravar a chave no log externo — nesse caso use o Método 1.",
+            title = context.getString(R.string.auth_guide_m2_title),
+            body = context.getString(R.string.auth_guide_m2_body),
             actionRow = usbActions,
         )
 
         addSectionCard(
-            title = "Método 3 · Somente pelo celular (Notify ou Root)",
-            body = "• Notify for Xiaomi: abra o Menu lateral → Configurações → Auth Key, copie os 32 hex e depois pare/desinstale o Notify.\n\n" +
-                "• Celular com Root (Termux / adb root):\n" +
-                "  sqlite3 /data/data/com.xiaomi.wearable/databases/device_db \"select detail from device\"\n" +
-                "  (procure encrypt_key ou auth_key no JSON).",
+            title = context.getString(R.string.auth_guide_m3_title),
+            body = context.getString(R.string.auth_guide_m3_body),
         )
 
         addSectionCard(
-            title = "Passo final · Conectar offline para sempre",
-            body = "1. Desinstale (ou force a parada) do Mi Fitness / Notify.\n" +
-                "2. Selecione a Band 9 Active em \"1. Dispositivo\".\n" +
-                "3. Cole a chave de 32 hex em \"2. Auth Key\" (com ou sem prefixo 0x).\n" +
-                "4. Toque em \"Testar conexão\" — pronto! A partir daqui tudo roda 100% offline.",
+            title = context.getString(R.string.auth_guide_final_title),
+            body = context.getString(R.string.auth_guide_final_body),
         )
 
         MaterialAlertDialogBuilder(context, R.style.ThemeOverlay_Band9_Dialog)
-            .setTitle("🔑 Como obter sua Auth Key")
+            .setTitle(context.getString(R.string.auth_guide_title))
             .setView(scroll)
-            .setPositiveButton("Entendi", null)
+            .setPositiveButton(context.getString(R.string.common_got_it), null)
             .show()
     }
 }

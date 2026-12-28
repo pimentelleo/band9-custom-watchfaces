@@ -8,8 +8,10 @@ import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import com.pimentel.band9uploader.MainActivity
+import com.pimentel.band9uploader.R
 import com.pimentel.band9uploader.features.AppPrefs
 import com.pimentel.band9uploader.features.PcBridgeClient
+import com.pimentel.band9uploader.features.UiLocalizer
 
 /**
  * Native Android Quick Settings Tile ("Band 9 PC") for instant 1-tap toggle of Windows PC Bridge.
@@ -70,19 +72,19 @@ class PcBridgeTileService : TileService() {
         val mode = PcBridgeClient.Mode.fromPref(prefs.pcBridgeMode)
         val pcName = prefs.pcBridgeName.ifBlank { prefs.pcBridgeHost }
 
-        tile.label = "Band 9 PC"
+        tile.label = getString(R.string.pc_tile_label)
         when {
             !configured -> {
                 tile.state = Tile.STATE_INACTIVE
-                tile.subtitle = "Parear QR"
+                tile.subtitle = getString(R.string.tile_pair_qr)
             }
             prefs.pcBridgeEnabled -> {
                 tile.state = Tile.STATE_ACTIVE
-                tile.subtitle = "${mode.label} · $pcName"
+                tile.subtitle = "${UiLocalizer.pcModeLabel(this, mode)} · $pcName"
             }
             else -> {
                 tile.state = Tile.STATE_INACTIVE
-                tile.subtitle = "Desligado"
+                tile.subtitle = getString(R.string.common_off)
             }
         }
         tile.updateTile()

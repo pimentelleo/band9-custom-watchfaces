@@ -42,7 +42,7 @@
                 android:paddingTop="2dp"
                 android:paddingEnd="7dp"
                 android:paddingBottom="2dp"
-                android:text="● ATIVA"
+                android:text="@string/item_face_active_badge"
                 android:textSize="10sp"
                 android:textStyle="bold"
                 android:visibility="gone" />
@@ -67,7 +67,7 @@
         android:minHeight="34dp"
         android:paddingStart="12dp"
         android:paddingEnd="12dp"
-        android:text="Usar"
+        android:text="@string/common_use"
         android:textSize="11.5sp" />
 
     <com.google.android.material.button.MaterialButton
@@ -80,7 +80,7 @@
         android:minHeight="34dp"
         android:paddingStart="10dp"
         android:paddingEnd="10dp"
-        android:text="Del"
+        android:text="@string/common_del_short"
         android:textColor="@color/text_secondary"
         android:textSize="11.5sp"
         android:visibility="gone" />
