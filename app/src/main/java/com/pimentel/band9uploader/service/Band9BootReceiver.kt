@@ -25,6 +25,7 @@ class Band9BootReceiver : BroadcastReceiver() {
 
         val prefs = AppPrefs(context)
         com.pimentel.band9uploader.features.CalendarSyncManager.rescheduleDailySlots(context, prefs)
+        com.pimentel.band9uploader.features.WatchfaceRotationManager.rescheduleNextAlarm(context, prefs)
         com.pimentel.band9uploader.Band9Application.rearmCompanionPresence(
             context.getSystemService(CompanionDeviceManager::class.java)
         )

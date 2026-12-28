@@ -192,6 +192,10 @@ class Band9BleClient(
         private set
 
     @Volatile
+    var lastUploadPrepareStatus = 0
+        private set
+
+    @Volatile
     var hasHidGattService = false
         private set
 
@@ -849,6 +853,7 @@ class Band9BleClient(
             pendingUploadId = faceId
             pendingUploadDataType = XiaomiProto.MASS_DATA_TYPE_WATCHFACE
             pendingUploadBytes = binBytes
+            lastUploadPrepareStatus = 0
             sentDataFrames.clear()
             unackedDataCount = 0
             uploadParts = emptyList()
@@ -1370,6 +1375,7 @@ class Band9BleClient(
                 val bytes = pendingUploadBytes ?: return
                 log("PrepareInstall: ${XiaomiProto.prepareStatusName(cmd.status)}")
                 if (cmd.status != 0) {
+                    lastUploadPrepareStatus = cmd.status
                     finishUpload(false, "Pulseira recusou preparo: ${XiaomiProto.prepareStatusName(cmd.status)}")
                     return
                 }
@@ -1388,6 +1394,7 @@ class Band9BleClient(
                         log("Pulseira recusou upload do ícone: ${XiaomiProto.prepareStatusName(cmd.status)}")
                         clearUploadState()
                     } else {
+                        lastUploadPrepareStatus = cmd.status
                         finishUpload(false, "Pulseira recusou upload: ${XiaomiProto.prepareStatusName(cmd.status)}")
                     }
                     return

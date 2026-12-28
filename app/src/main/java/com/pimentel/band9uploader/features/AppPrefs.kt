@@ -78,6 +78,66 @@ class AppPrefs(context: Context) {
         get() = sp.getString("studio_favorites_json", "") ?: ""
         set(v) = sp.edit().putString("studio_favorites_json", v).apply()
 
+    var watchfaceRotationConfigRaw: String
+        get() = sp.getString("wf_rotation_config", "") ?: ""
+        set(v) = sp.edit().putString("wf_rotation_config", v).apply()
+
+    fun getWatchfaceRotationConfig(): WatchfaceRotation.Config =
+        WatchfaceRotation.decodeConfig(watchfaceRotationConfigRaw)
+
+    fun setWatchfaceRotationConfig(config: WatchfaceRotation.Config) {
+        watchfaceRotationConfigRaw = WatchfaceRotation.encodeConfig(config)
+    }
+
+    var watchfaceRotationLastKey: String
+        get() = sp.getString("wf_rot_last_key", "") ?: ""
+        set(v) = sp.edit().putString("wf_rot_last_key", v).apply()
+
+    var watchfaceRotationLastIdx: Int
+        get() = sp.getInt("wf_rot_last_idx", -1)
+        set(v) = sp.edit().putInt("wf_rot_last_idx", v).apply()
+
+    var watchfaceRotationLastFaceId: String
+        get() = sp.getString("wf_rot_last_face", "") ?: ""
+        set(v) = sp.edit().putString("wf_rot_last_face", v).apply()
+
+    var watchfaceRotationLastAtMs: Long
+        get() = sp.getLong("wf_rot_last_ms", 0L)
+        set(v) = sp.edit().putLong("wf_rot_last_ms", v).apply()
+
+    var watchfaceRotationLastDynamicStudioId: String
+        get() = sp.getString("wf_rot_dyn_studio_id", "") ?: ""
+        set(v) = sp.edit().putString("wf_rot_dyn_studio_id", v).apply()
+
+    fun getWatchfaceRotationState(): WatchfaceRotation.RuntimeState = WatchfaceRotation.RuntimeState(
+        lastTriggerKey = watchfaceRotationLastKey,
+        lastPoolIndex = watchfaceRotationLastIdx,
+        lastAppliedFaceId = watchfaceRotationLastFaceId,
+        lastAppliedAtMs = watchfaceRotationLastAtMs,
+        lastDynamicStudioId = watchfaceRotationLastDynamicStudioId,
+    )
+
+    fun setWatchfaceRotationState(state: WatchfaceRotation.RuntimeState) {
+        sp.edit()
+            .putString("wf_rot_last_key", state.lastTriggerKey)
+            .putInt("wf_rot_last_idx", state.lastPoolIndex)
+            .putString("wf_rot_last_face", state.lastAppliedFaceId)
+            .putLong("wf_rot_last_ms", state.lastAppliedAtMs)
+            .putString("wf_rot_dyn_studio_id", state.lastDynamicStudioId)
+            .apply()
+    }
+
+    var cachedWatchfacesRaw: String
+        get() = sp.getString("wf_cached_faces", "") ?: ""
+        set(v) = sp.edit().putString("wf_cached_faces", v).apply()
+
+    fun getCachedWatchfaces(): List<WatchfaceRotation.CachedFace> =
+        WatchfaceRotation.decodeCachedFaces(cachedWatchfacesRaw)
+
+    fun setCachedWatchfaces(items: List<WatchfaceRotation.CachedFace>) {
+        cachedWatchfacesRaw = WatchfaceRotation.encodeCachedFaces(items)
+    }
+
     var callsEnabled: Boolean
         get() = sp.getBoolean("feat_calls", true)
         set(v) = sp.edit().putBoolean("feat_calls", v).apply()

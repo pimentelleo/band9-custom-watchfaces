@@ -29,7 +29,10 @@ import com.pimentel.band9uploader.features.CoarseLocationHelper
 import com.pimentel.band9uploader.features.MediaBridge
 import com.pimentel.band9uploader.features.PcBridgeClient
 import com.pimentel.band9uploader.features.PhoneFinder
+import com.pimentel.band9uploader.features.StudioLibrary
 import com.pimentel.band9uploader.features.VoipCallMuteParser
+import com.pimentel.band9uploader.features.WatchfaceRotation
+import com.pimentel.band9uploader.features.WatchfaceRotationManager
 import com.pimentel.band9uploader.features.WeatherClient
 import com.pimentel.band9uploader.protocol.Band9BleClient
 import com.pimentel.band9uploader.protocol.XiaomiProto
@@ -75,6 +78,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
         const val ACTION_CONNECT_FROM_PRESENCE = "com.pimentel.band9uploader.ACTION_CONNECT_FROM_PRESENCE"
         const val ACTION_AUTO_RECONNECT_BOOT = "com.pimentel.band9uploader.ACTION_AUTO_RECONNECT_BOOT"
         const val ACTION_CALENDAR_SCHEDULED_SYNC = "com.pimentel.band9uploader.ACTION_CALENDAR_SCHEDULED_SYNC"
+        const val ACTION_WATCHFACE_ROTATION_TICK = "com.pimentel.band9uploader.ACTION_WATCHFACE_ROTATION_TICK"
         const val EXTRA_MAC = "extra_mac"
 
         @Volatile
@@ -90,7 +94,24 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val weatherExecutor = Executors.newSingleThreadExecutor()
     private val pcBridgeExecutor = Executors.newSingleThreadExecutor()
+    private val rotationExecutor = Executors.newSingleThreadExecutor()
     private val timeFmt = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
+
+    private class PendingDynamicSwap(
+        val studioId: String,
+        val studioName: String,
+        val decision: WatchfaceRotation.SwitchDecision,
+        val config: WatchfaceRotation.Config,
+        val binBytes: ByteArray,
+        var retriedAfterEvict: Boolean = false,
+    )
+
+    @Volatile
+    private var pendingDynamicSwap: PendingDynamicSwap? = null
+    @Volatile
+    private var dynamicCompileInFlight: Boolean = false
+    var lastRotationStatusNote: String = ""
+        private set
 
     lateinit var prefs: AppPrefs
         private set
@@ -298,6 +319,12 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
             when (intent.action) {
                 Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_TIME_CHANGED -> {
                     if (bleClient.isAuthenticated) bleClient.syncTime()
+                    WatchfaceRotationManager.rescheduleNextAlarm(this@Band9CompanionService, prefs)
+                    evaluateWatchfaceRotation(forceNow = false)
+                }
+                Intent.ACTION_DATE_CHANGED -> {
+                    WatchfaceRotationManager.rescheduleNextAlarm(this@Band9CompanionService, prefs)
+                    evaluateWatchfaceRotation(forceNow = false)
                 }
                 BluetoothAdapter.ACTION_STATE_CHANGED -> {
                     val state = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)
@@ -379,6 +406,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_TIMEZONE_CHANGED)
             addAction(Intent.ACTION_TIME_CHANGED)
+            addAction(Intent.ACTION_DATE_CHANGED)
             addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
             addAction(android.bluetooth.BluetoothDevice.ACTION_BOND_STATE_CHANGED)
             addAction(android.media.AudioManager.ACTION_MICROPHONE_MUTE_CHANGED)
@@ -439,6 +467,13 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
                 if (prefs.calendarEnabled && bleClient.isAuthenticated) {
                     onLog("Calendário: sincronização agendada disparada.")
                     syncCalendarNow(force = true)
+                }
+                return START_STICKY
+            }
+            ACTION_WATCHFACE_ROTATION_TICK -> {
+                WatchfaceRotationManager.rescheduleNextAlarm(this, prefs)
+                if (bleClient.isAuthenticated && !uploadInProgress) {
+                    evaluateWatchfaceRotation(forceNow = false)
                 }
                 return START_STICKY
             }
@@ -538,6 +573,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
         bleClient.release()
         weatherExecutor.shutdownNow()
         pcBridgeExecutor.shutdownNow()
+        rotationExecutor.shutdownNow()
     }
 
     fun startForegroundAndConnect(mac: String, authKey: String) {
@@ -1084,6 +1120,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
                 syncCalendarNow(force = false)
             }
             CalendarSyncManager.rescheduleDailySlots(this, prefs)
+            WatchfaceRotationManager.rescheduleNextAlarm(this, prefs)
             reconcilePcNotificationStream()
             notifyUiState()
         } else if (state == Band9BleClient.State.DISCONNECTED || state == Band9BleClient.State.WAITING_RECONNECT) {
@@ -1097,6 +1134,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
             stopPcNotificationStream()
             unregisterWifiMonitor()
             bandIsWearing = null
+            pendingDynamicSwap = null
             if (state == Band9BleClient.State.DISCONNECTED && detail.contains("Auth Key", ignoreCase = true)) {
                 prefs.wantConnected = false
             }
@@ -1218,7 +1256,242 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
 
     override fun onWatchfacesUpdated(items: List<XiaomiProto.InstalledWatchface>) {
         installedWatchfaces = items
+        if (items.isNotEmpty()) {
+            prefs.setCachedWatchfaces(
+                items.map { WatchfaceRotation.CachedFace(it.id, it.name.ifBlank { "Watchface ${it.id}" }) }
+            )
+            evaluateWatchfaceRotation(forceNow = false)
+        }
         notifyUiState()
+    }
+
+    fun onWatchfaceRotationConfigChanged() {
+        lastRotationStatusNote = ""
+        WatchfaceRotationManager.rescheduleNextAlarm(this, prefs)
+        notifyUiState()
+    }
+
+    /**
+     * Evaluates automatic (or manual `forceNow=true`) watchface rotation supporting both:
+     * - Watchfaces already installed on the band (instant ~50ms BLE switch)
+     * - Watchfaces saved in [StudioLibrary] (`studio:<id>`), hot-swapped into Dynamic Slot ID 96
+     *   with automatic `DUPLICATED` / `EXCEED_QUANTITY_LIMIT` / `LOW_STORAGE` recovery and full
+     *   protection for ROM faces, 2FA (ID 78), user-pinned faces, and other rotation faces.
+     */
+    fun evaluateWatchfaceRotation(forceNow: Boolean): String? {
+        val config = prefs.getWatchfaceRotationConfig()
+        if (!forceNow && !config.enabled) return null
+        if (!bleClient.isAuthenticated) {
+            return if (forceNow) "Conecte a Band 9 Active para trocar a watchface." else null
+        }
+        if (uploadInProgress || pendingDynamicSwap != null || dynamicCompileInFlight) {
+            return if (forceNow) "Aguarde a troca/envio de watchface em andamento terminar." else null
+        }
+
+        val liveFaces = installedWatchfaces
+        val studioItems = StudioLibrary.list(this)
+        val studioById = studioItems.associateBy { it.id }
+        val availableRefs = buildSet {
+            liveFaces.forEach { add(it.id) }
+            studioItems.forEach { add(WatchfaceRotation.studioRef(it.id)) }
+        }
+        val currentActiveId = liveFaces.firstOrNull { it.isCurrent }?.id
+        val state = prefs.getWatchfaceRotationState()
+        val nowCal = java.util.Calendar.getInstance()
+        val decision = WatchfaceRotation.evaluate(
+            config = config,
+            state = state,
+            installedIds = availableRefs,
+            currentActiveFaceId = currentActiveId,
+            nowCal = nowCal,
+            forceNow = forceNow,
+        ) ?: return if (forceNow) "Nenhuma watchface disponível configurada na rotina." else null
+
+        val studioId = WatchfaceRotation.extractStudioId(decision.targetFaceId)
+        if (studioId == null) {
+            // Instant switch between already-installed band watchfaces
+            prefs.setWatchfaceRotationState(
+                WatchfaceRotation.RuntimeState(
+                    lastTriggerKey = decision.triggerKey,
+                    lastPoolIndex = decision.nextPoolIndex,
+                    lastAppliedFaceId = decision.targetFaceId,
+                    lastAppliedAtMs = nowCal.timeInMillis,
+                    lastDynamicStudioId = state.lastDynamicStudioId,
+                )
+            )
+            lastRotationStatusNote = ""
+            val faceName = liveFaces.firstOrNull { it.id == decision.targetFaceId }?.name?.takeIf { it.isNotBlank() }
+                ?: prefs.getCachedWatchfaces().firstOrNull { it.id == decision.targetFaceId }?.name
+                ?: "ID ${decision.targetFaceId}"
+
+            val feedback = if (currentActiveId != decision.targetFaceId) {
+                bleClient.activateWatchface(decision.targetFaceId)
+                onLog("Rotação: ativando $faceName (ID=${decision.targetFaceId}) · ${decision.reason}")
+                "Trocando para $faceName ✓"
+            } else {
+                onLog("Rotação: $faceName já está ativa (${decision.reason})")
+                "$faceName já está ativa na pulseira."
+            }
+            WatchfaceRotationManager.rescheduleNextAlarm(this, prefs)
+            notifyUiState()
+            return feedback
+        }
+
+        // Studio Library face -> Dynamic Slot ID 96
+        val saved = studioById[studioId]
+            ?: return if (forceNow) "Watchface do Studio não encontrada na galeria." else null
+        val bandSnapshots = liveFaces.map {
+            WatchfaceRotation.BandFaceSnapshot(it.id, it.name, it.isCurrent, it.canRemove)
+        }
+        val initialPlan = WatchfaceRotation.planDynamicSlotSwap(
+            targetStudioId = studioId,
+            bandFaces = bandSnapshots,
+            config = config,
+            lastDynamicStudioId = state.lastDynamicStudioId,
+            assumeBandFull = false,
+        )
+
+        return when (initialPlan) {
+            is WatchfaceRotation.DynamicSwapPlan.AlreadyActive -> {
+                prefs.setWatchfaceRotationState(
+                    WatchfaceRotation.RuntimeState(
+                        lastTriggerKey = decision.triggerKey,
+                        lastPoolIndex = decision.nextPoolIndex,
+                        lastAppliedFaceId = decision.targetFaceId,
+                        lastAppliedAtMs = nowCal.timeInMillis,
+                        lastDynamicStudioId = studioId,
+                    )
+                )
+                lastRotationStatusNote = ""
+                onLog("Rotação: '${saved.name}' já está ativa no Slot ${WatchfaceRotation.DYNAMIC_SLOT_FACE_ID} (${decision.reason})")
+                WatchfaceRotationManager.rescheduleNextAlarm(this, prefs)
+                notifyUiState()
+                "'${saved.name}' já está ativa na pulseira (Slot ${WatchfaceRotation.DYNAMIC_SLOT_FACE_ID})."
+            }
+            is WatchfaceRotation.DynamicSwapPlan.ActivateExistingSlot -> {
+                prefs.setWatchfaceRotationState(
+                    WatchfaceRotation.RuntimeState(
+                        lastTriggerKey = decision.triggerKey,
+                        lastPoolIndex = decision.nextPoolIndex,
+                        lastAppliedFaceId = decision.targetFaceId,
+                        lastAppliedAtMs = nowCal.timeInMillis,
+                        lastDynamicStudioId = studioId,
+                    )
+                )
+                lastRotationStatusNote = ""
+                bleClient.activateWatchface(initialPlan.slotId)
+                onLog("Rotação: ativando '${saved.name}' em cache no Slot ${initialPlan.slotId} · ${decision.reason}")
+                WatchfaceRotationManager.rescheduleNextAlarm(this, prefs)
+                notifyUiState()
+                "Ativando '${saved.name}' (Slot ${initialPlan.slotId}) ✓"
+            }
+            is WatchfaceRotation.DynamicSwapPlan.Blocked -> {
+                lastRotationStatusNote = initialPlan.reason
+                onLog("Rotação pausada: ${initialPlan.reason}")
+                notifyUiState()
+                initialPlan.reason
+            }
+            is WatchfaceRotation.DynamicSwapPlan.UploadToSlot -> {
+                if (!forceNow && batteryPercent in 1 until WatchfaceRotation.MIN_BATTERY_FOR_DYNAMIC_UPLOAD) {
+                    val msg = "Bateria da pulseira baixa ($batteryPercent%) — troca dinâmica do Studio adiada."
+                    lastRotationStatusNote = msg
+                    onLog("Rotação: $msg")
+                    notifyUiState()
+                    return null
+                }
+                dynamicCompileInFlight = true
+                lastRotationStatusNote = "Compilando '${saved.name}' para o Slot ${initialPlan.slotId}..."
+                onLog("Rotação: compilando '${saved.name}' (Studio) para Slot ${initialPlan.slotId} · ${decision.reason}")
+                notifyUiState()
+                val slotInt = initialPlan.slotId.toInt()
+                val stepsGoal = prefs.dailyStepsGoal
+                rotationExecutor.execute {
+                    try {
+                        val binBytes = StudioLibrary.compileToN69(
+                            context = applicationContext,
+                            item = saved,
+                            faceId = slotInt,
+                            stepsGoal = stepsGoal,
+                        )
+                        mainHandler.post {
+                            dynamicCompileInFlight = false
+                            if (!bleClient.isAuthenticated || uploadInProgress) {
+                                lastRotationStatusNote = ""
+                                notifyUiState()
+                                return@post
+                            }
+                            val freshSnaps = installedWatchfaces.map {
+                                WatchfaceRotation.BandFaceSnapshot(it.id, it.name, it.isCurrent, it.canRemove)
+                            }
+                            val freshPlan = WatchfaceRotation.planDynamicSlotSwap(
+                                targetStudioId = studioId,
+                                bandFaces = freshSnaps,
+                                config = config,
+                                lastDynamicStudioId = prefs.watchfaceRotationLastDynamicStudioId,
+                                assumeBandFull = false,
+                            )
+                            if (freshPlan is WatchfaceRotation.DynamicSwapPlan.UploadToSlot) {
+                                val swap = PendingDynamicSwap(studioId, saved.name, decision, config, binBytes)
+                                pendingDynamicSwap = swap
+                                dispatchDynamicSwapPlan(swap, freshPlan)
+                            } else if (freshPlan is WatchfaceRotation.DynamicSwapPlan.Blocked) {
+                                lastRotationStatusNote = freshPlan.reason
+                                onLog("Rotação pausada: ${freshPlan.reason}")
+                                notifyUiState()
+                            } else {
+                                lastRotationStatusNote = ""
+                                notifyUiState()
+                            }
+                        }
+                    } catch (e: Exception) {
+                        mainHandler.post {
+                            dynamicCompileInFlight = false
+                            lastRotationStatusNote = "Erro ao compilar '${saved.name}': ${e.message}"
+                            onLog("Rotação: erro ao compilar '${saved.name}': ${e.message}")
+                            notifyUiState()
+                        }
+                    }
+                }
+                "Compilando e enviando '${saved.name}' (Slot ${initialPlan.slotId})..."
+            }
+        }
+    }
+
+    private fun dispatchDynamicSwapPlan(
+        swap: PendingDynamicSwap,
+        plan: WatchfaceRotation.DynamicSwapPlan.UploadToSlot,
+    ) {
+        fun startUploadStep() {
+            if (!bleClient.isAuthenticated || pendingDynamicSwap !== swap) return
+            lastRotationStatusNote = "Enviando '${swap.studioName}' (${(swap.binBytes.size + 512) / 1024} KB) para Slot ${plan.slotId}..."
+            notifyUiState()
+            bleClient.startWatchfaceUpload(plan.slotId, swap.binBytes)
+        }
+
+        fun deleteThenUploadStep() {
+            if (!bleClient.isAuthenticated || pendingDynamicSwap !== swap) return
+            val delId = plan.deleteFaceId
+            if (delId != null) {
+                lastRotationStatusNote = "Liberando slot ID=$delId para '${swap.studioName}'..."
+                onLog("Rotação: removendo slot ID=$delId antes de instalar '${swap.studioName}' no Slot ${plan.slotId}...")
+                notifyUiState()
+                bleClient.deleteWatchface(delId)
+                mainHandler.postDelayed({ startUploadStep() }, 950L)
+            } else {
+                startUploadStep()
+            }
+        }
+
+        val anchor = plan.anchorFaceId
+        if (anchor != null) {
+            lastRotationStatusNote = "Preparando Slot ${plan.slotId} para '${swap.studioName}'..."
+            onLog("Rotação: alternando temporariamente para ID=$anchor antes de liberar slot...")
+            notifyUiState()
+            bleClient.activateWatchface(anchor)
+            mainHandler.postDelayed({ deleteThenUploadStep() }, 750L)
+        } else {
+            deleteThenUploadStep()
+        }
     }
 
     override fun onUploadProgress(percent: Int, detail: String) {
@@ -1239,6 +1512,55 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
         uploadDetail = ""
         lastUploadMessage = message
         lastNotifiedUploadBucket = -1
+
+        val swap = pendingDynamicSwap
+        if (swap != null) {
+            if (success) {
+                pendingDynamicSwap = null
+                lastRotationStatusNote = ""
+                prefs.setWatchfaceRotationState(
+                    WatchfaceRotation.RuntimeState(
+                        lastTriggerKey = swap.decision.triggerKey,
+                        lastPoolIndex = swap.decision.nextPoolIndex,
+                        lastAppliedFaceId = swap.decision.targetFaceId,
+                        lastAppliedAtMs = System.currentTimeMillis(),
+                        lastDynamicStudioId = swap.studioId,
+                    )
+                )
+                onLog("Rotação: '${swap.studioName}' instalada e ativada no Slot ${WatchfaceRotation.DYNAMIC_SLOT_FACE_ID} ✓")
+                WatchfaceRotationManager.rescheduleNextAlarm(this, prefs)
+            } else if (!swap.retriedAfterEvict && bleClient.lastUploadPrepareStatus in intArrayOf(3, 7)) {
+                val bandSnaps = installedWatchfaces.map {
+                    WatchfaceRotation.BandFaceSnapshot(it.id, it.name, it.isCurrent, it.canRemove)
+                }
+                val retryPlan = WatchfaceRotation.planDynamicSlotSwap(
+                    targetStudioId = swap.studioId,
+                    bandFaces = bandSnaps,
+                    config = swap.config,
+                    lastDynamicStudioId = prefs.watchfaceRotationLastDynamicStudioId,
+                    assumeBandFull = true,
+                )
+                if (retryPlan is WatchfaceRotation.DynamicSwapPlan.UploadToSlot) {
+                    swap.retriedAfterEvict = true
+                    onLog("Rotação: limite da pulseira atingido (status=${bleClient.lastUploadPrepareStatus}) — liberando slot ID=${retryPlan.deleteFaceId} e tentando novamente...")
+                    updateStatusNotification()
+                    dispatchDynamicSwapPlan(swap, retryPlan)
+                    return
+                } else if (retryPlan is WatchfaceRotation.DynamicSwapPlan.Blocked) {
+                    pendingDynamicSwap = null
+                    lastRotationStatusNote = retryPlan.reason
+                    onLog("Rotação pausada: ${retryPlan.reason}")
+                } else {
+                    pendingDynamicSwap = null
+                    lastRotationStatusNote = "Falha na troca dinâmica: $message"
+                }
+            } else {
+                pendingDynamicSwap = null
+                lastRotationStatusNote = "Falha na troca dinâmica: $message"
+                onLog("Rotação: falha ao enviar '${swap.studioName}': $message")
+            }
+        }
+
         updateStatusNotification()
         for (obs in uiObservers) obs.onUploadFinished(success, message)
     }

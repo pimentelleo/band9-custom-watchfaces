@@ -2,7 +2,13 @@ package com.pimentel.band9uploader.features
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Typeface
+import com.pimentel.band9uploader.n69.GifFrameExtractor
+import com.pimentel.band9uploader.n69.N69CleanRoomBuilder
 import com.pimentel.band9uploader.n69.PhotoLayoutConfig
+import com.pimentel.band9uploader.n69.RetroLcdGenerator
 import com.pimentel.band9uploader.n69.WatchfaceThemes
 import java.io.File
 import java.util.Locale
@@ -219,6 +225,157 @@ object StudioLibrary {
     fun delete(context: Context, id: String): Boolean {
         val dir = entryDir(context, id)
         return if (dir.exists()) dir.deleteRecursively() else false
+    }
+
+    /**
+     * Headlessly compiles any saved Watchface Studio entry (Theme, Photo, or animated GIF) into a
+     * ready-to-upload Band 9 Active N69 `.bin` payload for [faceId] — used by Dynamic Slot rotation.
+     * Must be called on a background thread.
+     */
+    fun compileToN69(
+        context: Context,
+        item: SavedWatchface,
+        faceId: Int,
+        stepsGoal: Int = 8000,
+    ): ByteArray {
+        val theme = WatchfaceThemes.ThemeStyle.entries.firstOrNull { it.name == item.themeName }
+            ?: WatchfaceThemes.ThemeStyle.CHRONO_ATELIER
+        val pal = theme.palettes.firstOrNull { it.id == item.paletteId } ?: theme.palettes.first()
+        val pl = item.photoLayout.copy(dateDmy = item.dateDmy)
+        val backdrop = pl.resolveExplicitBackdropArgb(pal)
+
+        val customTf = fontFile(context, item)?.takeIf { it.isFile }?.let { f ->
+            try {
+                Typeface.createFromFile(f).takeIf { it != Typeface.DEFAULT }
+            } catch (_: Exception) {
+                null
+            }
+        }
+
+        val bitmapsToRecycle = ArrayList<Bitmap>()
+        var customPhoto: Bitmap? = null
+        var gifFrames: List<Bitmap> = emptyList()
+        var gifViewport = GifFrameExtractor.GifViewport(0, 0, 172, 320)
+        var gifPeriodMs = item.gifPeriodMs.coerceIn(GifFrameExtractor.MIN_PERIOD_MS, GifFrameExtractor.MAX_PERIOD_MS)
+
+        try {
+            val mediaF = mediaFile(context, item)?.takeIf { it.isFile }
+            when (item.kind) {
+                Kind.GIF -> {
+                    require(mediaF != null) { "Arquivo GIF ausente para '${item.name}'." }
+                    val bytes = mediaF.readBytes()
+                    val gif = GifFrameExtractor.decode(bytes, maxCapturedFrames = 24, maxEdgePx = 420)
+                    val vp = GifFrameExtractor.computeViewport(
+                        gif.sourceWidth,
+                        gif.sourceHeight,
+                        pl.fitMode,
+                        zoom = pl.resolvedZoom(),
+                        panX = pl.resolvedPanX(),
+                        panY = pl.resolvedPanY(),
+                    )
+                    val safeCap = N69CleanRoomBuilder.maxSafeGifFrames(
+                        gifW = vp.width,
+                        gifH = vp.height,
+                        timeW = pl.clockStyle.digitW,
+                        timeH = pl.clockStyle.digitH,
+                        hideSteps = !pl.showSteps,
+                    )
+                    val maxFrames = minOf(safeCap, gif.frames.size).coerceAtLeast(2)
+                    val count = item.gifTargetFrames.coerceIn(2, maxFrames)
+                    val rendered = GifFrameExtractor.renderBandFrames(
+                        gif,
+                        count,
+                        pl.fitMode,
+                        zoom = pl.resolvedZoom(),
+                        panX = pl.resolvedPanX(),
+                        panY = pl.resolvedPanY(),
+                        backdropArgb = backdrop,
+                    )
+                    bitmapsToRecycle.addAll(rendered)
+                    gifFrames = rendered
+                    gifViewport = vp
+                }
+                Kind.PHOTO -> {
+                    require(mediaF != null) { "Imagem ausente para '${item.name}'." }
+                    val raw = BitmapFactory.decodeFile(mediaF.absolutePath)
+                        ?: throw IllegalStateException("Não foi possível decodificar a foto de '${item.name}'.")
+                    bitmapsToRecycle.add(raw)
+                    val framed = Bitmap.createBitmap(172, 320, Bitmap.Config.ARGB_8888)
+                    GifFrameExtractor.renderFramedBitmap(
+                        Canvas(framed),
+                        raw,
+                        172,
+                        320,
+                        pl.fitMode,
+                        zoom = pl.resolvedZoom(),
+                        panX = pl.resolvedPanX(),
+                        panY = pl.resolvedPanY(),
+                        backdropArgb = backdrop,
+                    )
+                    bitmapsToRecycle.add(framed)
+                    customPhoto = framed
+                }
+                Kind.THEME -> Unit
+            }
+
+            val hasMedia = gifFrames.isNotEmpty() || customPhoto != null
+            val cfg = RetroLcdGenerator.Config(
+                theme = theme,
+                palette = pal,
+                title = item.title.ifBlank { theme.defaultTitle },
+                subtitle = item.subtitle.ifBlank { theme.defaultSubtitle },
+                showGhosts = item.ghosts,
+                liveArmMode = item.liveArm && !hasMedia,
+                enableAnimation = item.anim && theme.animMode != 0 && !hasMedia,
+                showStepsKcal = item.showStepsKcal && !hasMedia,
+                showWeather = if (hasMedia) pl.showWeather else item.showWeather,
+                weatherIconStyle = if (hasMedia) {
+                    pl.weatherIconStyle
+                } else {
+                    WatchfaceThemes.WeatherIconStyle.entries.firstOrNull { it.name == item.weatherStyle }
+                        ?: WatchfaceThemes.WeatherIconStyle.AUTO
+                },
+                weatherColorMode = if (hasMedia) {
+                    pl.weatherColorMode
+                } else {
+                    WatchfaceThemes.WeatherColorMode.entries.firstOrNull { it.name == item.weatherColor }
+                        ?: WatchfaceThemes.WeatherColorMode.COLORFUL
+                },
+                stepsGoal = stepsGoal,
+                dateDmy = item.dateDmy,
+                digitStyleOverride = if (customTf == null) {
+                    WatchfaceThemes.DigitStyle.entries.firstOrNull { it.name == item.fontOverride }
+                } else {
+                    null
+                },
+                customTypeface = customTf,
+                customInkArgbOverride = if (item.inkOverride != 0) item.inkOverride else null,
+                digitEffectOverride = PhotoLayoutConfig.TextEffect.entries.firstOrNull { it.name == item.effectOverride },
+                customPhoto = customPhoto,
+                customGifFrames = gifFrames,
+                gifPeriodMs = gifPeriodMs,
+                gifViewport = gifViewport,
+                photoLayout = pl,
+            )
+
+            val pack = RetroLcdGenerator.generate(cfg)
+            val binBytes = N69CleanRoomBuilder.buildFromStudioPack(
+                context = context.applicationContext,
+                pack = pack,
+                faceId = faceId,
+                displayTitle = item.name.trim().take(20).ifBlank { theme.defaultTitle },
+                dateDmy = pack.dateDmy,
+                stepsGoal = stepsGoal,
+            )
+            require(binBytes.size <= N69CleanRoomBuilder.MAX_SAFE_BIN_BYTES) {
+                "Watchface '${item.name}' (${(binBytes.size + 512) / 1024} KB) excede o limite seguro (~535 KB)."
+            }
+            return binBytes
+        } finally {
+            for (b in bitmapsToRecycle) {
+                if (!b.isRecycled) b.recycle()
+            }
+        }
     }
 
     // =========================================================================

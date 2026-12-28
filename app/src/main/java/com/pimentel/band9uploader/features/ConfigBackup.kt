@@ -52,6 +52,7 @@ object ConfigBackup {
         val notifyOnlyWhenWorn: Boolean = false,
         val mapsNavigationEnabled: Boolean = false,
         val mapsNavOnlyScreenOff: Boolean = false,
+        val watchfaceRotation: WatchfaceRotation.Config = WatchfaceRotation.Config(),
         val studioFavorites: List<StudioFavorite> = emptyList(),
     )
 
@@ -84,6 +85,7 @@ object ConfigBackup {
         notifyOnlyWhenWorn = prefs.notifyOnlyWhenWorn,
         mapsNavigationEnabled = prefs.mapsNavigationEnabled,
         mapsNavOnlyScreenOff = prefs.mapsNavOnlyScreenOff,
+        watchfaceRotation = prefs.getWatchfaceRotationConfig(),
         studioFavorites = decodeFavorites(prefs.studioFavoritesRaw),
     )
 
@@ -116,6 +118,7 @@ object ConfigBackup {
         prefs.notifyOnlyWhenWorn = snapshot.notifyOnlyWhenWorn
         prefs.mapsNavigationEnabled = snapshot.mapsNavigationEnabled
         prefs.mapsNavOnlyScreenOff = snapshot.mapsNavOnlyScreenOff
+        prefs.setWatchfaceRotationConfig(snapshot.watchfaceRotation)
         prefs.studioFavoritesRaw = encodeFavorites(snapshot.studioFavorites)
     }
 
@@ -225,6 +228,7 @@ object ConfigBackup {
         appendLine("  \"notifyOnlyWhenWorn\": ${s.notifyOnlyWhenWorn},")
         appendLine("  \"mapsNavigationEnabled\": ${s.mapsNavigationEnabled},")
         appendLine("  \"mapsNavOnlyScreenOff\": ${s.mapsNavOnlyScreenOff},")
+        appendLine("  \"watchfaceRotation\": ${encodeWatchfaceRotationJson(s.watchfaceRotation)},")
         appendLine("  \"studioFavorites\": ${encodeFavorites(s.studioFavorites)}")
         append("}")
     }
@@ -260,6 +264,9 @@ object ConfigBackup {
             ?.map { it.trim() }
             ?.filter { it.isNotEmpty() }
             ?: emptyList()
+
+        val wfRot = (root["watchfaceRotation"] as? Map<*, *>)?.let { decodeWatchfaceRotationMap(it) }
+            ?: WatchfaceRotation.Config()
 
         val favs = (root["studioFavorites"] as? List<*>)?.mapNotNull { entry ->
             val m = entry as? Map<*, *> ?: return@mapNotNull null
@@ -307,7 +314,98 @@ object ConfigBackup {
             notifyOnlyWhenWorn = bool("notifyOnlyWhenWorn", false),
             mapsNavigationEnabled = bool("mapsNavigationEnabled", false),
             mapsNavOnlyScreenOff = bool("mapsNavOnlyScreenOff", false),
+            watchfaceRotation = wfRot,
             studioFavorites = favs,
+        )
+    }
+
+    private fun encodeWatchfaceRotationJson(c: WatchfaceRotation.Config): String = buildString {
+        append('{')
+        append("\"enabled\":").append(c.enabled).append(',')
+        append("\"mode\":\"").append(esc(c.mode.wire)).append("\",")
+        append("\"cycleFaceIds\":[")
+        c.cycleFaceIds.filter { it.isNotBlank() }.distinct().forEachIndexed { idx, id ->
+            if (idx > 0) append(',')
+            append('"').append(esc(id)).append('"')
+        }
+        append("],")
+        append("\"cycleDaysMask\":").append(c.cycleDaysMask and NotificationSchedule.ALL_DAYS).append(',')
+        append("\"cycleMinutes\":").append(c.cycleMinutes.coerceIn(0, 1439)).append(',')
+        append("\"cycleShuffle\":").append(c.cycleShuffle).append(',')
+        append("\"weeklyMinutes\":").append(c.weeklyMinutes.coerceIn(0, 1439)).append(',')
+        append("\"autoFreeSlot\":").append(c.autoFreeSlot).append(',')
+        append("\"protectedFaceIds\":[")
+        c.protectedFaceIds.filter { it.isNotBlank() }.sorted().forEachIndexed { idx, id ->
+            if (idx > 0) append(',')
+            append('"').append(esc(id)).append('"')
+        }
+        append("],")
+        append("\"weeklyMap\":{")
+        c.weeklyMap.entries
+            .filter { (d, id) -> d in java.util.Calendar.SUNDAY..java.util.Calendar.SATURDAY && id.isNotBlank() }
+            .sortedBy { it.key }
+            .forEachIndexed { idx, (day, id) ->
+                if (idx > 0) append(',')
+                append('"').append(day).append("\":\"").append(esc(id)).append('"')
+            }
+        append("},")
+        append("\"routines\":[")
+        c.routines.filter { it.faceId.isNotBlank() }.forEachIndexed { idx, slot ->
+            if (idx > 0) append(',')
+            append('{')
+            append("\"id\":\"").append(esc(slot.id)).append("\",")
+            append("\"faceId\":\"").append(esc(slot.faceId)).append("\",")
+            append("\"daysMask\":").append(slot.daysMask and NotificationSchedule.ALL_DAYS).append(',')
+            append("\"triggerMinutes\":").append(slot.triggerMinutes.coerceIn(0, 1439)).append(',')
+            append("\"enabled\":").append(slot.enabled)
+            append('}')
+        }
+        append("]}")
+    }
+
+    private fun decodeWatchfaceRotationMap(m: Map<*, *>): WatchfaceRotation.Config {
+        val cycleIds = (m["cycleFaceIds"] as? List<*>)
+            ?.mapNotNull { (it as? String)?.trim()?.takeIf { s -> s.isNotEmpty() } }
+            ?.distinct()
+            ?: emptyList()
+        val weekly = LinkedHashMap<Int, String>()
+        (m["weeklyMap"] as? Map<*, *>)?.forEach { (k, v) ->
+            val day = (k as? String)?.toIntOrNull()
+            val fid = (v as? String)?.trim().orEmpty()
+            if (day != null && day in java.util.Calendar.SUNDAY..java.util.Calendar.SATURDAY && fid.isNotEmpty()) {
+                weekly[day] = fid
+            }
+        }
+        val routines = (m["routines"] as? List<*>)?.mapNotNull { entry ->
+            val rm = entry as? Map<*, *> ?: return@mapNotNull null
+            val fid = (rm["faceId"] as? String)?.trim().orEmpty()
+            if (fid.isEmpty()) return@mapNotNull null
+            WatchfaceRotation.RoutineSlot(
+                id = (rm["id"] as? String)?.trim().orEmpty().ifEmpty { "slot_${fid}" },
+                faceId = fid,
+                daysMask = ((rm["daysMask"] as? Number)?.toInt() ?: NotificationSchedule.ALL_DAYS) and NotificationSchedule.ALL_DAYS,
+                triggerMinutes = ((rm["triggerMinutes"] as? Number)?.toInt() ?: (8 * 60)).coerceIn(0, 1439),
+                enabled = (rm["enabled"] as? Boolean) ?: true,
+            )
+        } ?: emptyList()
+
+        val protectedIds = (m["protectedFaceIds"] as? List<*>)
+            ?.mapNotNull { (it as? String)?.trim()?.takeIf { s -> s.isNotEmpty() } }
+            ?.toSet()
+            ?: emptySet()
+
+        return WatchfaceRotation.Config(
+            enabled = (m["enabled"] as? Boolean) ?: false,
+            mode = WatchfaceRotation.Mode.fromWire(m["mode"] as? String),
+            cycleFaceIds = cycleIds,
+            cycleDaysMask = ((m["cycleDaysMask"] as? Number)?.toInt() ?: NotificationSchedule.ALL_DAYS) and NotificationSchedule.ALL_DAYS,
+            cycleMinutes = ((m["cycleMinutes"] as? Number)?.toInt() ?: (7 * 60)).coerceIn(0, 1439),
+            cycleShuffle = (m["cycleShuffle"] as? Boolean) ?: false,
+            weeklyMinutes = ((m["weeklyMinutes"] as? Number)?.toInt() ?: (7 * 60)).coerceIn(0, 1439),
+            weeklyMap = weekly,
+            routines = routines,
+            autoFreeSlot = (m["autoFreeSlot"] as? Boolean) ?: true,
+            protectedFaceIds = protectedIds,
         )
     }
 

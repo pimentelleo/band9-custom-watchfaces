@@ -2404,9 +2404,10 @@ class WatchfaceStudioActivity : AppCompatActivity(), Band9CompanionService.UiObs
     }
 
     private fun pickCarouselSafeFaceId(): Long {
-        val used = service?.installedWatchfaces.orEmpty().mapNotNull { it.id.toIntOrNull() }.toSet()
+        val reserved = com.pimentel.band9uploader.features.WatchfaceRotation.DYNAMIC_SLOT_FACE_ID.toInt()
+        val used = service?.installedWatchfaces.orEmpty().mapNotNull { it.id.toIntOrNull() }.toSet() + reserved
         val available = (80..99).filter { it !in used }
-        return (if (available.isNotEmpty()) available.random() else (80..99).random()).toLong()
+        return (if (available.isNotEmpty()) available.random() else (80..99).filter { it != reserved }.random()).toLong()
     }
 
     // ---- Visual 3-Column Theme Gallery Adapter with Async LRU Thumbnail Cache ----

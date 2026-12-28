@@ -6,6 +6,7 @@ import com.pimentel.band9uploader.features.NotificationSchedule
 import com.pimentel.band9uploader.features.PcBridgeClient
 import com.pimentel.band9uploader.features.TotpVault
 import com.pimentel.band9uploader.features.VoipCallMuteParser
+import com.pimentel.band9uploader.features.WatchfaceRotation
 import com.pimentel.band9uploader.n69.N69Watchface
 import com.pimentel.band9uploader.protocol.AesCcm
 import com.pimentel.band9uploader.protocol.BleReconnectPolicy
@@ -741,6 +742,411 @@ class MutationHardeningTest {
         val decodedNoisy = NotificationSchedule.decodeAppRules(noisy)
         assertEquals(1, decodedNoisy.size)
         assertEquals(NotificationSchedule.Rule(true, 60, 120, NotificationSchedule.WEEKENDS), decodedNoisy["com.ok.app"])
+    }
+
+    @Test
+    fun watchfaceRotationCycleWeeklyRoutinesSchedulingAndCodecs() {
+        // Mode wire parsing & day helpers
+        assertEquals(WatchfaceRotation.Mode.CYCLE, WatchfaceRotation.Mode.fromWire(null))
+        assertEquals(WatchfaceRotation.Mode.CYCLE, WatchfaceRotation.Mode.fromWire("unknown"))
+        assertEquals(WatchfaceRotation.Mode.WEEKLY, WatchfaceRotation.Mode.fromWire("weekly"))
+        assertEquals(WatchfaceRotation.Mode.ROUTINES, WatchfaceRotation.Mode.fromWire(" ROUTINES "))
+        assertEquals("Seg", WatchfaceRotation.dayShortLabel(Calendar.MONDAY))
+        assertEquals("Ter", WatchfaceRotation.dayShortLabel(Calendar.TUESDAY))
+        assertEquals("Qua", WatchfaceRotation.dayShortLabel(Calendar.WEDNESDAY))
+        assertEquals("Qui", WatchfaceRotation.dayShortLabel(Calendar.THURSDAY))
+        assertEquals("Sex", WatchfaceRotation.dayShortLabel(Calendar.FRIDAY))
+        assertEquals("Sáb", WatchfaceRotation.dayShortLabel(Calendar.SATURDAY))
+        assertEquals("Dom", WatchfaceRotation.dayShortLabel(Calendar.SUNDAY))
+        assertEquals("?", WatchfaceRotation.dayShortLabel(99))
+
+        val mon0659 = GregorianCalendar(2026, Calendar.MAY, 4, 6, 59)
+        val mon0700 = GregorianCalendar(2026, Calendar.MAY, 4, 7, 0)
+        val mon1000 = GregorianCalendar(2026, Calendar.MAY, 4, 10, 0)
+        val mon1905 = GregorianCalendar(2026, Calendar.MAY, 4, 19, 5)
+        val tue0700 = GregorianCalendar(2026, Calendar.MAY, 5, 7, 0)
+        val sat1000 = GregorianCalendar(2026, Calendar.MAY, 9, 10, 0)
+        val sun0600 = GregorianCalendar(2026, Calendar.MAY, 10, 6, 0)
+        assertEquals(20260504, WatchfaceRotation.dateKey(mon0700))
+
+        // hasConfiguredTargets & referencedFaceIds across all 3 modes
+        assertFalse(WatchfaceRotation.hasConfiguredTargets(WatchfaceRotation.Config(mode = WatchfaceRotation.Mode.CYCLE)))
+        assertFalse(WatchfaceRotation.hasConfiguredTargets(WatchfaceRotation.Config(mode = WatchfaceRotation.Mode.CYCLE, cycleFaceIds = listOf("80"), cycleDaysMask = 0)))
+        assertTrue(WatchfaceRotation.hasConfiguredTargets(WatchfaceRotation.Config(mode = WatchfaceRotation.Mode.CYCLE, cycleFaceIds = listOf("80"), cycleDaysMask = NotificationSchedule.DAY_MON)))
+        assertEquals(setOf("80", "81"), WatchfaceRotation.referencedFaceIds(WatchfaceRotation.Config(mode = WatchfaceRotation.Mode.CYCLE, cycleFaceIds = listOf("80", "", "81"))))
+
+        assertFalse(WatchfaceRotation.hasConfiguredTargets(WatchfaceRotation.Config(mode = WatchfaceRotation.Mode.WEEKLY, weeklyMap = mapOf(99 to "80"))))
+        assertTrue(WatchfaceRotation.hasConfiguredTargets(WatchfaceRotation.Config(mode = WatchfaceRotation.Mode.WEEKLY, weeklyMap = mapOf(Calendar.MONDAY to "80"))))
+        assertEquals(setOf("80"), WatchfaceRotation.referencedFaceIds(WatchfaceRotation.Config(mode = WatchfaceRotation.Mode.WEEKLY, weeklyMap = mapOf(Calendar.MONDAY to "80", Calendar.TUESDAY to ""))))
+
+        val slotWork = WatchfaceRotation.RoutineSlot("w", "80", NotificationSchedule.WEEKDAYS, 8 * 60, enabled = true)
+        val slotNight = WatchfaceRotation.RoutineSlot("n", "81", NotificationSchedule.ALL_DAYS, 19 * 60, enabled = true)
+        val slotDisabled = WatchfaceRotation.RoutineSlot("d", "82", NotificationSchedule.ALL_DAYS, 12 * 60, enabled = false)
+        assertFalse(WatchfaceRotation.hasConfiguredTargets(WatchfaceRotation.Config(mode = WatchfaceRotation.Mode.ROUTINES, routines = listOf(slotDisabled))))
+        assertTrue(WatchfaceRotation.hasConfiguredTargets(WatchfaceRotation.Config(mode = WatchfaceRotation.Mode.ROUTINES, routines = listOf(slotDisabled, slotWork))))
+        assertEquals(setOf("80"), WatchfaceRotation.referencedFaceIds(WatchfaceRotation.Config(mode = WatchfaceRotation.Mode.ROUTINES, routines = listOf(slotDisabled, slotWork))))
+
+        // pickCycleFace: single, sequential wrap & active-skip, shuffle non-repeat
+        assertThrowsIllegalArgument { WatchfaceRotation.pickCycleFace(emptyList(), -1, null, false, 0L) }
+        assertEquals(0 to "80", WatchfaceRotation.pickCycleFace(listOf("80"), 5, "80", false, 1L))
+        assertEquals(0 to "80", WatchfaceRotation.pickCycleFace(listOf("80", "81", "82"), -1, null, false, 0L))
+        assertEquals(1 to "81", WatchfaceRotation.pickCycleFace(listOf("80", "81", "82"), -1, "80", false, 0L))
+        assertEquals(2 to "82", WatchfaceRotation.pickCycleFace(listOf("80", "81", "82"), 1, "81", false, 0L))
+        assertEquals(0 to "80", WatchfaceRotation.pickCycleFace(listOf("80", "81", "82"), 2, "82", false, 0L))
+        val (shufIdx, shufFace) = WatchfaceRotation.pickCycleFace(listOf("80", "81", "82"), 0, "80", shuffle = true, seed = 42L)
+        assertTrue(shufIdx in 1..2)
+        assertNotEquals("80", shufFace)
+        // Shuffle fallback when all entries equal currentActiveFaceId
+        assertEquals(0 to "80", WatchfaceRotation.pickCycleFace(listOf("80", "80"), 0, "80", shuffle = true, seed = 7L).let { 0 to it.second })
+
+        // Evaluate Mode.CYCLE
+        val cycleCfg = WatchfaceRotation.Config(
+            enabled = true,
+            mode = WatchfaceRotation.Mode.CYCLE,
+            cycleFaceIds = listOf("80", "81", "99"), // 99 not installed
+            cycleDaysMask = NotificationSchedule.WEEKDAYS,
+            cycleMinutes = 7 * 60,
+            cycleShuffle = false,
+        )
+        val installed = setOf("80", "81", "82")
+        val emptyState = WatchfaceRotation.RuntimeState()
+
+        // Disabled config returns null unless forceNow=true
+        assertNull(WatchfaceRotation.evaluate(cycleCfg.copy(enabled = false), emptyState, installed, "80", mon0700, forceNow = false))
+        // Before trigger time or on disabled weekday -> null
+        assertNull(WatchfaceRotation.evaluate(cycleCfg, emptyState, installed, "80", mon0659))
+        assertNull(WatchfaceRotation.evaluate(cycleCfg, emptyState, installed, "80", sat1000))
+        // Exact trigger minute -> picks next available installed face (skips active "80" -> picks "81")
+        val c1 = WatchfaceRotation.evaluate(cycleCfg, emptyState, installed, "80", mon0700)
+        assertNotNull(c1)
+        assertEquals("81", c1!!.targetFaceId)
+        assertEquals(1, c1.nextPoolIndex)
+        assertEquals("CYCLE:20260504:420", c1.triggerKey)
+        // Same-day reconnect is idempotent (same triggerKey -> null)
+        val stateAfterMon = WatchfaceRotation.RuntimeState(c1.triggerKey, c1.nextPoolIndex, c1.targetFaceId, mon0700.timeInMillis)
+        assertNull(WatchfaceRotation.evaluate(cycleCfg, stateAfterMon, installed, "81", mon1000))
+        // Next weekday advances back to "80" (99 filtered out)
+        val c2 = WatchfaceRotation.evaluate(cycleCfg, stateAfterMon, installed, "81", tue0700)
+        assertNotNull(c2)
+        assertEquals("80", c2!!.targetFaceId)
+        assertEquals(0, c2.nextPoolIndex)
+        // Manual forceNow on weekend still rotates immediately and preserves lastTriggerKey
+        val cManual = WatchfaceRotation.evaluate(cycleCfg, stateAfterMon, installed, "81", sat1000, forceNow = true)
+        assertNotNull(cManual)
+        assertEquals("80", cManual!!.targetFaceId)
+        assertEquals(stateAfterMon.lastTriggerKey, cManual.triggerKey)
+        // Empty installed intersection -> null
+        assertNull(WatchfaceRotation.evaluate(cycleCfg, emptyState, setOf("55"), "55", mon0700, forceNow = true))
+
+        // Evaluate Mode.WEEKLY
+        val weeklyCfg = WatchfaceRotation.Config(
+            enabled = true,
+            mode = WatchfaceRotation.Mode.WEEKLY,
+            weeklyMinutes = 7 * 60,
+            weeklyMap = mapOf(Calendar.MONDAY to "80", Calendar.SATURDAY to "82"),
+        )
+        assertNull(WatchfaceRotation.evaluate(weeklyCfg, emptyState, installed, "81", mon0659))
+        assertNull(WatchfaceRotation.evaluate(weeklyCfg, emptyState, installed, "81", tue0700)) // Tuesday unmapped
+        val w1 = WatchfaceRotation.evaluate(weeklyCfg, emptyState, installed, "81", mon0700)
+        assertNotNull(w1)
+        assertEquals("80", w1!!.targetFaceId)
+        assertEquals("WEEKLY:20260504:420:80", w1.triggerKey)
+        // Same-day idempotency
+        assertNull(WatchfaceRotation.evaluate(weeklyCfg, WatchfaceRotation.RuntimeState(lastTriggerKey = w1.triggerKey), installed, "80", mon1000))
+        // Manual forceNow on Sunday 06:00 walks back to Saturday ("82")
+        val wSun = WatchfaceRotation.evaluate(weeklyCfg, emptyState, installed, "80", sun0600, forceNow = true)
+        assertNotNull(wSun)
+        assertEquals("82", wSun!!.targetFaceId)
+        // Manual forceNow on Monday 06:59 walks back across Sunday -> Saturday ("82")
+        val wMonEarly = WatchfaceRotation.evaluate(weeklyCfg, emptyState, installed, "80", mon0659, forceNow = true)
+        assertNotNull(wMonEarly)
+        assertEquals("82", wMonEarly!!.targetFaceId)
+        // Manual forceNow when ONLY today is mapped (before trigger hour) still falls back to todayTarget
+        val monOnlyWeekly = weeklyCfg.copy(weeklyMap = mapOf(Calendar.MONDAY to "80"))
+        assertEquals("80", WatchfaceRotation.evaluate(monOnlyWeekly, emptyState, installed, "81", mon0659, forceNow = true)?.targetFaceId)
+
+        // Evaluate Mode.ROUTINES
+        val routinesCfg = WatchfaceRotation.Config(
+            enabled = true,
+            mode = WatchfaceRotation.Mode.ROUTINES,
+            routines = listOf(slotDisabled, slotWork, slotNight, WatchfaceRotation.RoutineSlot("fds", "82", NotificationSchedule.WEEKENDS, 9 * 60, true)),
+        )
+        // Monday 07:00 (before 08:00) -> null when automatic, walks back to Sunday 19:00 ("81") when forceNow=true
+        assertNull(WatchfaceRotation.evaluate(routinesCfg, emptyState, installed, "82", mon0700))
+        assertEquals("81", WatchfaceRotation.evaluate(routinesCfg, emptyState, installed, "82", mon0700, forceNow = true)?.targetFaceId)
+        // Monday 10:00 -> Work slot ("80") due
+        val rWork = WatchfaceRotation.evaluate(routinesCfg, emptyState, installed, "81", mon1000)
+        assertNotNull(rWork)
+        assertEquals("80", rWork!!.targetFaceId)
+        assertEquals("ROUTINE:w:20260504:480:80", rWork.triggerKey)
+        // Same slot idempotent at 10:00
+        val stateAfterWork = WatchfaceRotation.RuntimeState(lastTriggerKey = rWork.triggerKey)
+        assertNull(WatchfaceRotation.evaluate(routinesCfg, stateAfterWork, installed, "80", mon1000))
+        // Monday 19:05 -> latest due slot today is Night ("81"), NOT Work ("80")!
+        val rNight = WatchfaceRotation.evaluate(routinesCfg, stateAfterWork, installed, "80", mon1905)
+        assertNotNull(rNight)
+        assertEquals("81", rNight!!.targetFaceId)
+        assertEquals("ROUTINE:n:20260504:1140:81", rNight.triggerKey)
+
+        // findNextTrigger across all 3 modes (same day, tomorrow, next week +7d, disabled)
+        assertNull(WatchfaceRotation.findNextTrigger(cycleCfg.copy(enabled = false), emptyState, installed, mon0659))
+        val nextCycleToday = WatchfaceRotation.findNextTrigger(cycleCfg, emptyState, installed, mon0659)
+        assertNotNull(nextCycleToday)
+        assertEquals("Hoje às 07:00", nextCycleToday!!.label)
+        assertEquals("80", nextCycleToday.faceId)
+        assertTrue(nextCycleToday.epochMs > mon0659.timeInMillis)
+
+        val nextCycleTomorrow = WatchfaceRotation.findNextTrigger(cycleCfg, stateAfterMon, installed, mon1000)
+        assertNotNull(nextCycleTomorrow)
+        assertEquals("Amanhã às 07:00", nextCycleTomorrow!!.label)
+        assertEquals("80", nextCycleTomorrow.faceId)
+
+        // Once-a-week Monday rule evaluated Monday 10:00 wraps +7 days to next Monday
+        val onceWeeklyCfg = cycleCfg.copy(cycleDaysMask = NotificationSchedule.DAY_MON, cycleShuffle = true)
+        val nextWeek = WatchfaceRotation.findNextTrigger(onceWeeklyCfg, emptyState, installed, mon1000)
+        assertNotNull(nextWeek)
+        assertEquals("Seg às 07:00", nextWeek!!.label)
+        assertNull(nextWeek.faceId) // shuffle with >1 faces returns null preview id
+
+        val nextWeekly = WatchfaceRotation.findNextTrigger(weeklyCfg, emptyState, installed, mon1000)
+        assertNotNull(nextWeekly)
+        assertEquals("Sáb às 07:00", nextWeekly!!.label)
+        assertEquals("82", nextWeekly.faceId)
+
+        val nextRoutineToday = WatchfaceRotation.findNextTrigger(routinesCfg, emptyState, installed, mon1000)
+        assertNotNull(nextRoutineToday)
+        assertEquals("Hoje às 19:00", nextRoutineToday!!.label)
+        assertEquals("81", nextRoutineToday.faceId)
+
+        val nextRoutineTomorrow = WatchfaceRotation.findNextTrigger(routinesCfg, emptyState, installed, mon1905)
+        assertNotNull(nextRoutineTomorrow)
+        assertEquals("Amanhã às 08:00", nextRoutineTomorrow!!.label)
+        assertEquals("80", nextRoutineTomorrow.faceId)
+
+        // Formatting helpers
+        val names = mapOf("80" to "Cyber Deck", "81" to "Bauhaus", "82" to "Retro K7")
+        assertTrue(WatchfaceRotation.formatConfigSummary(cycleCfg, names).contains("Rodízio sequencial"))
+        assertTrue(WatchfaceRotation.formatConfigSummary(cycleCfg.copy(cycleShuffle = true), names).contains("aleatório"))
+        assertTrue(WatchfaceRotation.formatConfigSummary(WatchfaceRotation.Config(mode = WatchfaceRotation.Mode.CYCLE), names).contains("nenhuma"))
+        assertTrue(WatchfaceRotation.formatConfigSummary(weeklyCfg, names).contains("2/7"))
+        assertTrue(WatchfaceRotation.formatConfigSummary(WatchfaceRotation.Config(mode = WatchfaceRotation.Mode.WEEKLY), names).contains("nenhum dia"))
+        assertTrue(WatchfaceRotation.formatConfigSummary(routinesCfg, names).contains("3 regra(s)"))
+        assertTrue(WatchfaceRotation.formatConfigSummary(WatchfaceRotation.Config(mode = WatchfaceRotation.Mode.ROUTINES), names).contains("nenhuma regra"))
+
+        assertTrue(WatchfaceRotation.formatNextTriggerSummary(cycleCfg.copy(enabled = false), emptyState, installed, names, mon0659).contains("pausada"))
+        assertEquals(
+            "Próxima troca: Hoje às 07:00 → Cyber Deck",
+            WatchfaceRotation.formatNextTriggerSummary(cycleCfg, emptyState, installed, names, mon0659),
+        )
+        assertEquals(
+            "Próxima troca: Seg às 07:00 → Aleatória",
+            WatchfaceRotation.formatNextTriggerSummary(onceWeeklyCfg, emptyState, installed, names, mon1000),
+        )
+        assertTrue(
+            WatchfaceRotation.formatNextTriggerSummary(cycleCfg, emptyState, setOf("55"), names, mon0659).contains("Nenhuma watchface"),
+        )
+
+        // encodeConfig / decodeConfig round-trip + malformed tolerance
+        val fullCfg = WatchfaceRotation.Config(
+            enabled = true,
+            mode = WatchfaceRotation.Mode.ROUTINES,
+            cycleFaceIds = listOf("80", "81", "80", ""),
+            cycleDaysMask = NotificationSchedule.WEEKDAYS,
+            cycleMinutes = 6 * 60 + 30,
+            cycleShuffle = true,
+            weeklyMinutes = 8 * 60 + 15,
+            weeklyMap = mapOf(Calendar.MONDAY to "80", Calendar.SUNDAY to "82", 99 to "bad"),
+            routines = listOf(slotWork, slotNight, slotDisabled),
+        )
+        val encodedCfg = WatchfaceRotation.encodeConfig(fullCfg)
+        val decodedCfg = WatchfaceRotation.decodeConfig(encodedCfg)
+        assertTrue(decodedCfg.enabled)
+        assertEquals(WatchfaceRotation.Mode.ROUTINES, decodedCfg.mode)
+        assertEquals(listOf("80", "81"), decodedCfg.cycleFaceIds)
+        assertEquals(NotificationSchedule.WEEKDAYS, decodedCfg.cycleDaysMask)
+        assertEquals(6 * 60 + 30, decodedCfg.cycleMinutes)
+        assertTrue(decodedCfg.cycleShuffle)
+        assertEquals(8 * 60 + 15, decodedCfg.weeklyMinutes)
+        assertEquals(mapOf(Calendar.MONDAY to "80", Calendar.SUNDAY to "82"), decodedCfg.weeklyMap)
+        assertEquals(listOf(slotWork, slotNight, slotDisabled), decodedCfg.routines)
+
+        assertEquals(WatchfaceRotation.Config(), WatchfaceRotation.decodeConfig(""))
+        val noisyCfg = WatchfaceRotation.decodeConfig(
+            "badline\n=noname\nenabled=0\nmode=WEEKLY\nweek|99|80\nweek|2|\nweek|2|80\nslot|bad|only|4\nslot|a|80|62|480|2\nslot|ok|81|127|9999|1\n",
+        )
+        assertFalse(noisyCfg.enabled)
+        assertEquals(WatchfaceRotation.Mode.WEEKLY, noisyCfg.mode)
+        assertEquals(mapOf(2 to "80"), noisyCfg.weeklyMap)
+        assertEquals(1, noisyCfg.routines.size)
+        assertEquals(1439, noisyCfg.routines[0].triggerMinutes)
+
+        // encodeCachedFaces / decodeCachedFaces round-trip & sanitization
+        val cached = listOf(
+            WatchfaceRotation.CachedFace("80", "Cyber | Deck"),
+            WatchfaceRotation.CachedFace("80", "Duplicate"),
+            WatchfaceRotation.CachedFace("", "Blank"),
+            WatchfaceRotation.CachedFace("81", ""),
+        )
+        val encodedFaces = WatchfaceRotation.encodeCachedFaces(cached)
+        val decodedFaces = WatchfaceRotation.decodeCachedFaces(encodedFaces + "\nmalformed\n|noid\n")
+        assertEquals(2, decodedFaces.size)
+        assertEquals(WatchfaceRotation.CachedFace("80", "Cyber   Deck"), decodedFaces[0])
+        assertEquals(WatchfaceRotation.CachedFace("81", "Watchface 81"), decodedFaces[1])
+        assertTrue(WatchfaceRotation.decodeCachedFaces("  ").isEmpty())
+    }
+
+    @Test
+    fun watchfaceRotationDynamicSlotProtectionEvictionAndStudioRefs() {
+        // Studio ref helpers
+        assertFalse(WatchfaceRotation.isStudioRef("80"))
+        assertFalse(WatchfaceRotation.isStudioRef("studio:"))
+        assertTrue(WatchfaceRotation.isStudioRef("studio:wf_123"))
+        assertEquals("studio:wf_abc", WatchfaceRotation.studioRef(" wf_abc "))
+        assertEquals("wf_123", WatchfaceRotation.extractStudioId("studio:wf_123"))
+        assertNull(WatchfaceRotation.extractStudioId("80"))
+        assertNull(WatchfaceRotation.extractStudioId("studio:"))
+
+        val romFace = WatchfaceRotation.BandFaceSnapshot("1", "Xiaomi ROM", isCurrent = false, canRemove = false)
+        val totpById = WatchfaceRotation.BandFaceSnapshot("78", "Meu Relogio", isCurrent = false, canRemove = true)
+        val totpByName2fa = WatchfaceRotation.BandFaceSnapshot("85", "Custom 2FA Vault", isCurrent = false, canRemove = true)
+        val totpByNameTotp = WatchfaceRotation.BandFaceSnapshot("86", "My totp codes", isCurrent = false, canRemove = true)
+        val pinnedFace = WatchfaceRotation.BandFaceSnapshot("80", "Favorita", isCurrent = false, canRemove = true)
+        val inRoutineFace = WatchfaceRotation.BandFaceSnapshot("81", "Na Rotina", isCurrent = false, canRemove = true)
+        val spareInactive = WatchfaceRotation.BandFaceSnapshot("82", "Avulsa 1", isCurrent = false, canRemove = true)
+        val spareActive = WatchfaceRotation.BandFaceSnapshot("83", "Avulsa 2", isCurrent = true, canRemove = true)
+        val dynActive = WatchfaceRotation.BandFaceSnapshot("96", "Studio Slot", isCurrent = true, canRemove = true)
+        val dynInactive = WatchfaceRotation.BandFaceSnapshot("96", "Studio Slot", isCurrent = false, canRemove = true)
+
+        val dynCfg = WatchfaceRotation.Config(
+            enabled = true,
+            mode = WatchfaceRotation.Mode.CYCLE,
+            cycleFaceIds = listOf("81", WatchfaceRotation.studioRef("wf_a"), WatchfaceRotation.studioRef("wf_b")),
+            autoFreeSlot = true,
+            protectedFaceIds = setOf("80"),
+        )
+        assertTrue(WatchfaceRotation.usesDynamicSlot(dynCfg))
+        assertFalse(WatchfaceRotation.usesDynamicSlot(dynCfg.copy(cycleFaceIds = listOf("80", "81"))))
+
+        // Protection matrix
+        assertTrue(WatchfaceRotation.isProtectedBandFace(romFace, dynCfg))
+        assertTrue(WatchfaceRotation.isProtectedBandFace(totpById, dynCfg))
+        assertTrue(WatchfaceRotation.isProtectedBandFace(totpByName2fa, dynCfg))
+        assertTrue(WatchfaceRotation.isProtectedBandFace(totpByNameTotp, dynCfg))
+        assertTrue(WatchfaceRotation.isProtectedBandFace(pinnedFace, dynCfg))
+        assertTrue(WatchfaceRotation.isProtectedBandFace(inRoutineFace, dynCfg))
+        assertFalse(WatchfaceRotation.isProtectedBandFace(spareInactive, dynCfg))
+        assertFalse(WatchfaceRotation.isProtectedBandFace(spareActive, dynCfg))
+
+        // pickAnchorFaceId: prefers non-removable ROM face, falls back to another face, null when alone
+        assertEquals("1", WatchfaceRotation.pickAnchorFaceId(listOf(spareActive, romFace, dynActive), "96"))
+        assertEquals("83", WatchfaceRotation.pickAnchorFaceId(listOf(spareActive, dynActive), "96"))
+        assertNull(WatchfaceRotation.pickAnchorFaceId(listOf(dynActive), "96"))
+
+        // planDynamicSlotSwap: invalid empty target
+        assertTrue(WatchfaceRotation.planDynamicSlotSwap("  ", listOf(romFace), dynCfg, "") is WatchfaceRotation.DynamicSwapPlan.Blocked)
+
+        // Slot 96 already holds target Studio face -> AlreadyActive or ActivateExistingSlot (zero upload!)
+        assertEquals(
+            WatchfaceRotation.DynamicSwapPlan.AlreadyActive,
+            WatchfaceRotation.planDynamicSlotSwap("wf_a", listOf(romFace, dynActive), dynCfg, lastDynamicStudioId = "wf_a"),
+        )
+        assertEquals(
+            WatchfaceRotation.DynamicSwapPlan.ActivateExistingSlot("96"),
+            WatchfaceRotation.planDynamicSlotSwap("wf_a", listOf(romFace, dynInactive), dynCfg, lastDynamicStudioId = "wf_a"),
+        )
+
+        // Slot 96 holds DIFFERENT Studio face: switches to ROM anchor if active, deletes 96, uploads 96
+        assertEquals(
+            WatchfaceRotation.DynamicSwapPlan.UploadToSlot("96", anchorFaceId = "1", deleteFaceId = "96"),
+            WatchfaceRotation.planDynamicSlotSwap("wf_b", listOf(romFace, totpById, dynActive), dynCfg, lastDynamicStudioId = "wf_a"),
+        )
+        assertEquals(
+            WatchfaceRotation.DynamicSwapPlan.UploadToSlot("96", anchorFaceId = null, deleteFaceId = "96"),
+            WatchfaceRotation.planDynamicSlotSwap("wf_b", listOf(romFace, totpById, dynInactive), dynCfg, lastDynamicStudioId = "wf_a"),
+        )
+        // Slot 96 active with no other face at all -> Blocked
+        assertTrue(
+            WatchfaceRotation.planDynamicSlotSwap("wf_b", listOf(dynActive), dynCfg, lastDynamicStudioId = "wf_a")
+                is WatchfaceRotation.DynamicSwapPlan.Blocked,
+        )
+
+        // Slot 96 absent & assumeBandFull=false -> direct upload without deleting anything
+        assertEquals(
+            WatchfaceRotation.DynamicSwapPlan.UploadToSlot("96", anchorFaceId = null, deleteFaceId = null),
+            WatchfaceRotation.planDynamicSlotSwap("wf_a", listOf(romFace, totpById, pinnedFace, spareInactive), dynCfg, "", assumeBandFull = false),
+        )
+
+        // Slot 96 absent & assumeBandFull=true & autoFreeSlot=false -> Blocked
+        assertTrue(
+            WatchfaceRotation.planDynamicSlotSwap("wf_a", listOf(romFace, spareInactive), dynCfg.copy(autoFreeSlot = false), "", assumeBandFull = true)
+                is WatchfaceRotation.DynamicSwapPlan.Blocked,
+        )
+
+        // Slot 96 absent & assumeBandFull=true & all removable faces protected -> Blocked (never touches ROM/2FA/pinned/routine!)
+        assertTrue(
+            WatchfaceRotation.planDynamicSlotSwap(
+                "wf_a",
+                listOf(romFace, totpById, totpByName2fa, pinnedFace, inRoutineFace),
+                dynCfg,
+                "",
+                assumeBandFull = true,
+            ) is WatchfaceRotation.DynamicSwapPlan.Blocked,
+        )
+
+        // Slot 96 absent & assumeBandFull=true & inactive spare exists -> evicts inactive spare (no anchor needed!)
+        assertEquals(
+            WatchfaceRotation.DynamicSwapPlan.UploadToSlot("96", anchorFaceId = null, deleteFaceId = "82"),
+            WatchfaceRotation.planDynamicSlotSwap(
+                "wf_a",
+                listOf(romFace, totpById, spareActive, spareInactive),
+                dynCfg,
+                "",
+                assumeBandFull = true,
+            ),
+        )
+
+        // Slot 96 absent & assumeBandFull=true & only unprotected face is active -> switches to ROM anchor then evicts it
+        assertEquals(
+            WatchfaceRotation.DynamicSwapPlan.UploadToSlot("96", anchorFaceId = "1", deleteFaceId = "83"),
+            WatchfaceRotation.planDynamicSlotSwap(
+                "wf_a",
+                listOf(romFace, totpById, pinnedFace, spareActive),
+                dynCfg,
+                "",
+                assumeBandFull = true,
+            ),
+        )
+        // Active victim alone on band -> Blocked
+        assertTrue(
+            WatchfaceRotation.planDynamicSlotSwap("wf_a", listOf(spareActive), dynCfg, "", assumeBandFull = true)
+                is WatchfaceRotation.DynamicSwapPlan.Blocked,
+        )
+
+        // CYCLE resolves Slot 96 + lastDynamicStudioId as currentActiveRef so it advances past currently displayed Studio face!
+        val mon0800 = GregorianCalendar(2026, Calendar.MAY, 4, 8, 0)
+        val studioOnlyCycle = WatchfaceRotation.Config(
+            enabled = true,
+            mode = WatchfaceRotation.Mode.CYCLE,
+            cycleFaceIds = listOf(WatchfaceRotation.studioRef("wf_a"), WatchfaceRotation.studioRef("wf_b")),
+            cycleMinutes = 7 * 60,
+        )
+        val stateWithDyn = WatchfaceRotation.RuntimeState(lastPoolIndex = -1, lastDynamicStudioId = "wf_a")
+        val dec = WatchfaceRotation.evaluate(
+            config = studioOnlyCycle,
+            state = stateWithDyn,
+            installedIds = setOf("1", "96", WatchfaceRotation.studioRef("wf_a"), WatchfaceRotation.studioRef("wf_b")),
+            currentActiveFaceId = "96",
+            nowCal = mon0800,
+        )
+        assertNotNull(dec)
+        assertEquals(WatchfaceRotation.studioRef("wf_b"), dec!!.targetFaceId)
+
+        // encodeConfig / decodeConfig preserves autoFreeSlot=false, protectedFaceIds, and studio:<id> refs
+        val encDyn = WatchfaceRotation.encodeConfig(dynCfg.copy(autoFreeSlot = false, protectedFaceIds = setOf("80", "85")))
+        val decDyn = WatchfaceRotation.decodeConfig(encDyn)
+        assertFalse(decDyn.autoFreeSlot)
+        assertEquals(setOf("80", "85"), decDyn.protectedFaceIds)
+        assertEquals(dynCfg.cycleFaceIds, decDyn.cycleFaceIds)
     }
 
     @Test

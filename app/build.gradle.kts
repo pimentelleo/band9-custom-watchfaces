@@ -10,8 +10,8 @@ android {
         applicationId = "com.pimentel.band9uploader"
         minSdk = 33
         targetSdk = 36
-        versionCode = 73
-        versionName = "2.22.0"
+        versionCode = 74
+        versionName = "2.23.0"
     }
 
     // Required by IzzyOnDroid / F-Droid for clean, reproducible APKs without Google's encrypted dependency block
@@ -78,6 +78,8 @@ val corePitestTargetClasses = listOf(
     "com.pimentel.band9uploader.features.PcBridgeClient*",
     "com.pimentel.band9uploader.features.NotificationSchedule*",
     "com.pimentel.band9uploader.features.NotificationKeywords*",
+    "com.pimentel.band9uploader.features.WatchfaceRotation",
+    "com.pimentel.band9uploader.features.WatchfaceRotation\$*",
     "com.pimentel.band9uploader.n69.N69Watchface*",
 )
 

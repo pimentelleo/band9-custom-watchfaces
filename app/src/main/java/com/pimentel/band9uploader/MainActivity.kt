@@ -52,6 +52,9 @@ import com.pimentel.band9uploader.features.ChronoDialogs
 import com.pimentel.band9uploader.features.ConfigBackup
 import com.pimentel.band9uploader.features.NotificationSchedule
 import com.pimentel.band9uploader.features.ReleaseLinks
+import com.pimentel.band9uploader.features.WatchfaceRotation
+import com.pimentel.band9uploader.features.WatchfaceRotationDialog
+import com.pimentel.band9uploader.features.WatchfaceRotationManager
 import com.pimentel.band9uploader.features.WeatherClient
 import com.pimentel.band9uploader.n69.N69Watchface
 import com.pimentel.band9uploader.protocol.Band9BleClient
@@ -173,6 +176,13 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
 
     // Tab 2 — Watchfaces
     private lateinit var btnOpenStudio: MaterialButton
+    private lateinit var badgeWfRotationStatus: TextView
+    private lateinit var swWfRotationEnabled: MaterialSwitch
+    private lateinit var tvWfRotationSummary: TextView
+    private lateinit var tvWfRotationNext: TextView
+    private lateinit var btnConfigureWfRotation: MaterialButton
+    private lateinit var btnRotateWfNow: MaterialButton
+    private var hydratingWfRotation = false
     private lateinit var btnManageTotp: MaterialButton
     private lateinit var tvTotpSummary: TextView
     private lateinit var btnPickBin: MaterialButton
@@ -289,6 +299,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
                 ?: error("Arquivo vazio.")
             val snap = ConfigBackup.fromJson(json)
             ConfigBackup.applyToPrefs(snap, prefs)
+            WatchfaceRotationManager.rescheduleNextAlarm(this, prefs)
             hydrateSavedPrefs()
             service?.refreshPermissionsDependentBridges()
             refreshAllUi()
@@ -514,6 +525,12 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         btnBandMaxBattery = findViewById(R.id.btnBandMaxBattery)
 
         btnOpenStudio = findViewById(R.id.btnOpenStudio)
+        badgeWfRotationStatus = findViewById(R.id.badgeWfRotationStatus)
+        swWfRotationEnabled = findViewById(R.id.swWfRotationEnabled)
+        tvWfRotationSummary = findViewById(R.id.tvWfRotationSummary)
+        tvWfRotationNext = findViewById(R.id.tvWfRotationNext)
+        btnConfigureWfRotation = findViewById(R.id.btnConfigureWfRotation)
+        btnRotateWfNow = findViewById(R.id.btnRotateWfNow)
         btnManageTotp = findViewById(R.id.btnManageTotp)
         tvTotpSummary = findViewById(R.id.tvTotpSummary)
         btnPickBin = findViewById(R.id.btnPickBin)
@@ -634,6 +651,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         updateNotifScheduleLabel()
         updateWeatherLabel()
         updateCalendarLabel()
+        updateWatchfaceRotationCard()
     }
 
     private fun setupListeners() {
@@ -1105,6 +1123,40 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         btnOpenStudio.setOnClickListener {
             startActivity(Intent(this, WatchfaceStudioActivity::class.java))
         }
+        swWfRotationEnabled.setOnCheckedChangeListener { _, checked ->
+            if (hydratingWfRotation) return@setOnCheckedChangeListener
+            val cur = prefs.getWatchfaceRotationConfig()
+            val updated = cur.copy(enabled = checked)
+            prefs.setWatchfaceRotationConfig(updated)
+            WatchfaceRotationManager.rescheduleNextAlarm(this, prefs)
+            service?.onWatchfaceRotationConfigChanged()
+            updateWatchfaceRotationCard()
+            if (checked && !WatchfaceRotation.hasConfiguredTargets(updated)) {
+                toast("Configure ao menos uma watchface na rotina para começar.")
+                WatchfaceRotationDialog.show(this, prefs, service?.installedWatchfaces.orEmpty()) {
+                    service?.onWatchfaceRotationConfigChanged()
+                    refreshAllUi()
+                }
+            } else {
+                toast(if (checked) "Rotação automática ativada ✓" else "Rotação automática pausada.")
+            }
+        }
+        btnConfigureWfRotation.setOnClickListener {
+            WatchfaceRotationDialog.show(this, prefs, service?.installedWatchfaces.orEmpty()) {
+                service?.onWatchfaceRotationConfigChanged()
+                refreshAllUi()
+            }
+        }
+        btnRotateWfNow.setOnClickListener {
+            val svc = service
+            if (svc == null || !svc.bleClient.isAuthenticated) {
+                toast("Conecte a Band 9 Active primeiro.")
+                return@setOnClickListener
+            }
+            val msg = svc.evaluateWatchfaceRotation(forceNow = true)
+            if (!msg.isNullOrBlank()) toast(msg)
+            updateWatchfaceRotationCard()
+        }
         fun refreshTotpCard(count: Int = com.pimentel.band9uploader.features.TotpVault.loadAccounts(this).size) {
             btnManageTotp.text = if (count > 0) {
                 "Gerenciar Contas ($count/8) & Instalar 2FA"
@@ -1163,9 +1215,10 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         }
         btnPickBin.setOnClickListener { pickFileLauncher.launch(arrayOf("*/*")) }
         btnRandomId.setOnClickListener {
-            val used = service?.installedWatchfaces.orEmpty().mapNotNull { it.id.toIntOrNull() }.toSet()
+            val reserved = WatchfaceRotation.DYNAMIC_SLOT_FACE_ID.toInt()
+            val used = service?.installedWatchfaces.orEmpty().mapNotNull { it.id.toIntOrNull() }.toSet() + reserved
             val avail = (80..99).filter { it !in used }
-            val nextId = if (avail.isNotEmpty()) avail.random() else (80..99).random()
+            val nextId = if (avail.isNotEmpty()) avail.random() else (80..99).filter { it != reserved }.random()
             etFaceId.setText(nextId.toString())
             cbPatchId.isChecked = true
         }
@@ -1806,9 +1859,56 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
 
         updateWeatherLabel()
         updateCalendarLabel()
+        updateWatchfaceRotationCard()
         renderAlarms(s?.installedAlarms.orEmpty())
         renderBandNativeSettings(s)
         renderWatchfaces(s?.installedWatchfaces.orEmpty())
+    }
+
+    private fun updateWatchfaceRotationCard() {
+        val cfg = prefs.getWatchfaceRotationConfig()
+        val state = prefs.getWatchfaceRotationState()
+        val live = service?.installedWatchfaces.orEmpty()
+        val options = WatchfaceRotationDialog.buildFaceOptions(this, live, prefs.getCachedWatchfaces())
+        val faceNames = options.associate { it.id to it.name }
+        val availableRefs = options.map { it.id }.toSet()
+        val ready = service?.connectionState == Band9BleClient.State.READY
+        val hasTargets = WatchfaceRotation.hasConfiguredTargets(cfg)
+
+        hydratingWfRotation = true
+        swWfRotationEnabled.isChecked = cfg.enabled
+        hydratingWfRotation = false
+
+        when {
+            !cfg.enabled -> setPill(badgeWfRotationStatus, "● PAUSADA", 0xFF1D242C.toInt(), 0xFF8E9BA8.toInt())
+            !hasTargets -> setPill(badgeWfRotationStatus, "⚠ CONFIGURAR", 0xFF332713.toInt(), 0xFFF5C156.toInt())
+            else -> setPill(badgeWfRotationStatus, "● ATIVA", 0xFF153021.toInt(), 0xFF5CE08C.toInt())
+        }
+
+        val dynTag = if (WatchfaceRotation.usesDynamicSlot(cfg)) " · Slot ${WatchfaceRotation.DYNAMIC_SLOT_FACE_ID}" else ""
+        tvWfRotationSummary.text = WatchfaceRotation.formatConfigSummary(cfg, faceNames) + dynTag
+        val statusNote = service?.lastRotationStatusNote.orEmpty()
+        if (statusNote.isNotBlank()) {
+            tvWfRotationNext.text = statusNote
+            val isWarn = statusNote.contains("cheia", ignoreCase = true) ||
+                statusNote.contains("Limite", ignoreCase = true) ||
+                statusNote.contains("Erro", ignoreCase = true) ||
+                statusNote.contains("Falha", ignoreCase = true) ||
+                statusNote.contains("baixa", ignoreCase = true)
+            tvWfRotationNext.setTextColor(
+                ContextCompat.getColor(this, if (isWarn) R.color.brand_brass else R.color.brand_mint)
+            )
+        } else {
+            tvWfRotationNext.text = WatchfaceRotation.formatNextTriggerSummary(
+                config = cfg,
+                state = state,
+                installedIds = availableRefs,
+                faceNames = faceNames,
+                nowCal = java.util.Calendar.getInstance(),
+            )
+            tvWfRotationNext.setTextColor(ContextCompat.getColor(this, R.color.brand_mint))
+        }
+        btnRotateWfNow.isEnabled = ready && hasTargets
     }
 
     private fun renderAlarms(alarms: List<XiaomiProto.BandAlarm>) {
@@ -1939,12 +2039,24 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
             })
             return
         }
+        val rotCfg = prefs.getWatchfaceRotationConfig()
+        val rotIds = if (rotCfg.enabled) WatchfaceRotation.referencedFaceIds(rotCfg) else emptySet()
+        val usesDyn = rotCfg.enabled && WatchfaceRotation.usesDynamicSlot(rotCfg)
         val inflater = LayoutInflater.from(this)
         for (wf in items) {
             val row = inflater.inflate(R.layout.item_watchface_row, containerFaces, false)
             if (wf.isCurrent) row.setBackgroundResource(R.drawable.bg_list_row_featured)
             row.findViewById<TextView>(R.id.tvFaceName).text = wf.name.ifBlank { "(Sem nome)" }
-            row.findViewById<TextView>(R.id.tvFaceId).text = "ID ${wf.id}"
+            val extraTag = when {
+                wf.id == WatchfaceRotation.DYNAMIC_SLOT_FACE_ID -> " · ↻ Slot Dinâmico"
+                wf.id in rotIds -> " · ↻ Na rotina"
+                usesDyn && WatchfaceRotation.isProtectedBandFace(
+                    WatchfaceRotation.BandFaceSnapshot(wf.id, wf.name, wf.isCurrent, wf.canRemove),
+                    rotCfg,
+                ) && wf.canRemove -> " · 🔒 Protegida"
+                else -> ""
+            }
+            row.findViewById<TextView>(R.id.tvFaceId).text = "ID ${wf.id}$extraTag"
             val badge = row.findViewById<TextView>(R.id.badgeFaceActive)
             if (wf.isCurrent) {
                 badge.visibility = View.VISIBLE

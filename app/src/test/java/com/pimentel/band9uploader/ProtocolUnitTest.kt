@@ -321,6 +321,27 @@ class ProtocolUnitTest {
             calendarEnabled = true,
             calendarSlot1Minutes = 0,
             calendarSlot2Minutes = 18 * 60,
+            watchfaceRotation = com.pimentel.band9uploader.features.WatchfaceRotation.Config(
+                enabled = true,
+                mode = com.pimentel.band9uploader.features.WatchfaceRotation.Mode.WEEKLY,
+                cycleFaceIds = listOf("80", "studio:wf_cyber"),
+                cycleDaysMask = com.pimentel.band9uploader.features.NotificationSchedule.WEEKDAYS,
+                cycleMinutes = 7 * 60 + 30,
+                cycleShuffle = true,
+                weeklyMinutes = 8 * 60,
+                weeklyMap = mapOf(java.util.Calendar.MONDAY to "80", java.util.Calendar.SATURDAY to "studio:wf_cyber"),
+                routines = listOf(
+                    com.pimentel.band9uploader.features.WatchfaceRotation.RoutineSlot(
+                        id = "r1",
+                        faceId = "studio:wf_cyber",
+                        daysMask = com.pimentel.band9uploader.features.NotificationSchedule.WEEKDAYS,
+                        triggerMinutes = 9 * 60,
+                        enabled = true,
+                    ),
+                ),
+                autoFreeSlot = false,
+                protectedFaceIds = setOf("80", "82"),
+            ),
             studioFavorites = listOf(
                 com.pimentel.band9uploader.features.ConfigBackup.StudioFavorite(
                     id = "CASSETTE_80S:k7_walkman:MIX-90",
@@ -347,6 +368,7 @@ class ProtocolUnitTest {
         assertEquals(backupSnap.weatherCity, restored.weatherCity)
         assertEquals(backupSnap.weatherLat, restored.weatherLat, 0.0001)
         assertEquals("ecmwf_ifs025", restored.weatherModel)
+        assertEquals(backupSnap.watchfaceRotation, restored.watchfaceRotation)
         assertEquals(1, restored.studioFavorites.size)
         assertEquals("MIX \"90\"", restored.studioFavorites[0].title)
         assertTrue(restored.studioFavorites[0].anim)
@@ -356,6 +378,7 @@ class ProtocolUnitTest {
         assertEquals("", legacyRestored.weatherModel)
         assertEquals(com.pimentel.band9uploader.features.NotificationSchedule.ALL_DAYS, legacyRestored.notifDaysMask)
         assertTrue(legacyRestored.notifAppSchedules.isEmpty())
+        assertEquals(com.pimentel.band9uploader.features.WatchfaceRotation.Config(), legacyRestored.watchfaceRotation)
 
         // 8a-2. Open-Meteo WeatherModel parsing & forecast URL generation
         assertEquals(
