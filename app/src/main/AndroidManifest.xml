@@ -88,7 +88,7 @@
         <activity
             android:name=".WatchfaceStudioActivity"
             android:exported="true"
-            android:label="Band 9 Studio"
+            android:label="BandKit Studio"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
@@ -125,7 +125,7 @@
             android:name=".service.PcBridgeTileService"
             android:exported="true"
             android:icon="@drawable/ic_stat_band"
-            android:label="Band 9 PC"
+            android:label="BandKit PC"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />

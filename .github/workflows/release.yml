@@ -56,8 +56,8 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
 
-      - name: Run unit tests
-        run: ./gradlew --no-daemon testDebugUnitTest
+      - name: Run unit tests (GitHub & Play flavors)
+        run: ./gradlew --no-daemon testGithubDebugUnitTest testPlayDebugUnitTest
 
       - name: Run Band 9 PC Bridge Go tests
         working-directory: pc-bridge
@@ -166,30 +166,47 @@ jobs:
           echo "$KEYSTORE_BASE64" | base64 --decode > "${{ runner.temp }}/release.jks"
           echo "keystore_path=${{ runner.temp }}/release.jks" >> "$GITHUB_OUTPUT"
 
-      - name: Build signed release APK
+      - name: Build signed release APK (GitHub / Obtainium) & AAB (Google Play)
         if: steps.version.outputs.should_release == 'true'
         env:
           KEYSTORE_PATH: ${{ steps.sign.outputs.keystore_path }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew --no-daemon assembleRelease
+        run: ./gradlew --no-daemon assembleGithubRelease bundlePlayRelease
 
       - name: Verify APK signature and prepare release assets
         id: asset
         if: steps.version.outputs.should_release == 'true'
         run: |
           TAG="${{ steps.version.outputs.tag }}"
-          SRC="app/build/outputs/apk/release/app-release.apk"
+          SRC="app/build/outputs/apk/github/release/app-github-release.apk"
           OUT="band9-companion-${TAG}.apk"
           cp "$SRC" "$OUT"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)"
           "$APKSIGNER" verify --print-certs "$OUT"
           sha256sum "$OUT" > "${OUT}.sha256"
 
+          AAB_SRC="app/build/outputs/bundle/playRelease/app-play-release.aab"
+          AAB_OUT="bandkit-play-${TAG}.aab"
+          cp "$AAB_SRC" "$AAB_OUT"
+          sha256sum "$AAB_OUT" > "${AAB_OUT}.sha256"
+
           # Verify APK signature and checksum (Windows MSIX is built in the windows-latest job below)
           echo "apk=$OUT" >> "$GITHUB_OUTPUT"
           echo "sha=${OUT}.sha256" >> "$GITHUB_OUTPUT"
+          echo "aab=$AAB_OUT" >> "$GITHUB_OUTPUT"
+          echo "aab_sha=${AAB_OUT}.sha256" >> "$GITHUB_OUTPUT"
+
+      - name: Upload signed Google Play AAB artifact
+        if: steps.version.outputs.should_release == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: bandkit-play-bundle-${{ steps.version.outputs.tag }}
+          path: |
+            ${{ steps.asset.outputs.aab }}
+            ${{ steps.asset.outputs.aab_sha }}
+          retention-days: 30
 
       - name: Clean up temporary keystore
         if: always()

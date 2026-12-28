@@ -1,11 +1,17 @@
-A lightweight, open-source Android utility built specifically to upload custom N69 (.bin) watchfaces directly to the Smart Band 9 Active over Bluetooth Low Energy — without the official vendor app and without background battery drain.
+BandKit is an independent, open-source, privacy-first companion utility for the Xiaomi Smart Band 9 Active — communicating directly over local encrypted Bluetooth Low Energy (BLE) with no cloud account, no trackers, no ads, and zero idle battery polling.
 
-Features:
-• Direct BLE V2 protocol (service 0xFE95) with HMAC-SHA256 + AES-CCM + AES-CTR authentication using your 32-hex Auth Key
-• Native support for Smart Band 9 Active N69 watchfaces (CD AB 34 12 container, e.g. built with n69face-editor)
-• Built-in Face ID patcher (offset 0x74) to generate a unique ID and avoid cached-face collisions on the band
-• List, activate, and remove installed watchfaces right from the app
-• Live BLE protocol log for easy troubleshooting
-• Zero INTERNET permission, zero background services, zero WakeLocks, zero trackers
+KEY FEATURES
+• Watchface Studio (55 original themes & 222 palettes): build custom dials with live widgets, custom TTF/OTF fonts, gallery photos, and animated GIFs.
+• Automatic Watchface Rotation: rotate watchfaces on a schedule, per weekday, or via custom day+time routines — including unlimited Watchface Studio Library dials using a dedicated Dynamic Slot (ID 96) with automatic protection for ROM faces, 2FA, and pinned dials.
+• Smart Notifications: filter by app, blocked keywords, screen-off mode, global weekday schedules, and per-app custom time & weekday overrides.
+• Calls, Media & VoIP Controls: incoming caller ID & call rejection on your band, music controls, and VoIP microphone mute toggle.
+• Weather (Open-Meteo) with forecast model selector (Best Match, ECMWF, ICON, GFS, GEM) and 7-day Calendar sync.
+• Offline 2FA Authenticator (TOTP): generate 6-digit RFC 6238 codes directly on the watch with zero phone dependency.
+• Native Band Settings: alarms, app list ordering, raise-to-wake, step goals, bidirectional Do Not Disturb sync, health sensor toggles, and Bluetooth HID camera shutter.
+• Optional Windows PC Bridge (Local LAN): control PC mic mute/volume and mirror desktop notifications over your own Wi-Fi network.
 
-Unofficial community project, not affiliated with Xiaomi. Use at your own risk.
+SETUP NOTE
+Direct local BLE connection requires your band's MAC address and 32-character hex Auth Key (step-by-step instructions are included inside the app).
+
+DISCLAIMER
+BandKit is an independent open-source project (GPL-3.0) and is not affiliated with, sponsored by, or endorsed by Xiaomi Inc.

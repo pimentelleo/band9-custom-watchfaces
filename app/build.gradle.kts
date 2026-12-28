@@ -10,8 +10,26 @@ android {
         applicationId = "com.pimentel.band9uploader"
         minSdk = 33
         targetSdk = 36
-        versionCode = 74
-        versionName = "2.23.0"
+        versionCode = 75
+        versionName = "2.24.0"
+    }
+
+    buildFeatures {
+        buildConfig = true
+    }
+
+    flavorDimensions += "distribution"
+    productFlavors {
+        create("github") {
+            dimension = "distribution"
+            applicationId = "com.pimentel.band9uploader"
+            buildConfigField("boolean", "IS_PLAY_STORE", "false")
+        }
+        create("play") {
+            dimension = "distribution"
+            applicationId = "com.pimentel.bandkit"
+            buildConfigField("boolean", "IS_PLAY_STORE", "true")
+        }
     }
 
     // Required by IzzyOnDroid / F-Droid for clean, reproducible APKs without Google's encrypted dependency block
@@ -106,11 +124,11 @@ fun registerPitestTask(
     group = "verification"
     description = taskDescription
     dependsOn(
-        "compileDebugKotlin",
-        "compileDebugJavaWithJavac",
-        "compileDebugUnitTestKotlin",
-        "compileDebugUnitTestJavaWithJavac",
-        "processDebugUnitTestJavaRes",
+        "compileGithubDebugKotlin",
+        "compileGithubDebugJavaWithJavac",
+        "compileGithubDebugUnitTestKotlin",
+        "compileGithubDebugUnitTestJavaWithJavac",
+        "processGithubDebugUnitTestJavaRes",
     )
     mainClass.set("org.pitest.mutationtest.commandline.MutationCoverageReport")
     classpath = pitest
@@ -129,7 +147,7 @@ fun registerPitestTask(
         .orElse(defaultTestStrengthThreshold.toString())
 
     doFirst {
-        val testTask = tasks.named<Test>("testDebugUnitTest").get()
+        val testTask = tasks.named<Test>("testGithubDebugUnitTest").get()
         val unitTestCp = testTask.classpath.files.filter { it.exists() }
         val testClassDirs = testTask.testClassesDirs.files.toSet()
         val buildDirPath = layout.buildDirectory.get().asFile.toPath().normalize()
@@ -140,7 +158,7 @@ fun registerPitestTask(
                 !p.toString().contains("UnitTest", ignoreCase = true) &&
                 (f.isDirectory || f.name.endsWith(".jar"))
         }.ifEmpty {
-            listOf(layout.buildDirectory.dir("intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes").get().asFile)
+            listOf(layout.buildDirectory.dir("intermediates/built_in_kotlinc/githubDebug/compileGithubDebugKotlin/classes").get().asFile)
                 .filter { it.exists() }
         }
 

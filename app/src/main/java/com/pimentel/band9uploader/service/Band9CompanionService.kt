@@ -2106,7 +2106,7 @@ class Band9CompanionService : Service(), Band9BleClient.Listener {
         }
         return NotificationCompat.Builder(this, CHANNEL_STATUS)
             .setSmallIcon(R.drawable.ic_stat_band)
-            .setContentTitle("Band 9 Companion")
+            .setContentTitle("BandKit")
             .setContentText(statusText)
             .setOngoing(true)
             .setSilent(true)

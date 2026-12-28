@@ -1,1 +1,1 @@
-Ultra-light BLE companion & N69 watchface uploader for Smart Band 9 Active.
+Offline companion, Watchface Studio, auto-rotation & 2FA for Band 9 Active.

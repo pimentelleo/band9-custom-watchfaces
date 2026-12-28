@@ -1,1 +1,1 @@
-Companion BLE leve com notificações, música, clima e watchfaces N69 para Band 9.
+Companion offline, Watchface Studio, rotação automática e 2FA para Band 9.

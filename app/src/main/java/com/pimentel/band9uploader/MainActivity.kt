@@ -208,10 +208,12 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
     private lateinit var btnExportBackup: MaterialButton
     private lateinit var btnImportBackup: MaterialButton
     private lateinit var tvDownloadsKicker: TextView
+    private lateinit var tvDownloadsDesc: TextView
     private lateinit var btnOpenObtainium: MaterialButton
     private lateinit var btnSettingsDownloadPcBridge: MaterialButton
     private lateinit var btnSettingsSharePcBridge: MaterialButton
     private lateinit var btnOpenGithubReleases: MaterialButton
+    private lateinit var btnPrivacyPolicy: MaterialButton
     private lateinit var tvNotifPermStatus: TextView
     private lateinit var btnOpenNotifSettings: MaterialButton
     private lateinit var btnCallPerms: MaterialButton
@@ -555,17 +557,25 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         btnExportBackup = findViewById(R.id.btnExportBackup)
         btnImportBackup = findViewById(R.id.btnImportBackup)
         tvDownloadsKicker = findViewById(R.id.tvDownloadsKicker)
+        tvDownloadsDesc = findViewById(R.id.tvDownloadsDesc)
         btnOpenObtainium = findViewById(R.id.btnOpenObtainium)
         btnSettingsDownloadPcBridge = findViewById(R.id.btnSettingsDownloadPcBridge)
         btnSettingsSharePcBridge = findViewById(R.id.btnSettingsSharePcBridge)
         btnOpenGithubReleases = findViewById(R.id.btnOpenGithubReleases)
+        btnPrivacyPolicy = findViewById(R.id.btnPrivacyPolicy)
         tvNotifPermStatus = findViewById(R.id.tvNotifPermStatus)
         val appVer = runCatching {
             @Suppress("DEPRECATION")
             packageManager.getPackageInfo(packageName, 0).versionName
         }.getOrNull().orEmpty()
-        if (appVer.isNotBlank()) {
-            tvDownloadsKicker.text = "DOWNLOADS & ATUALIZAÇÕES · v$appVer"
+        val verSuffix = if (appVer.isNotBlank()) " · v$appVer" else ""
+        if (BuildConfig.IS_PLAY_STORE) {
+            btnOpenObtainium.visibility = View.GONE
+            btnOpenGithubReleases.visibility = View.GONE
+            tvDownloadsKicker.text = "PC BRIDGE & SOBRE$verSuffix"
+            tvDownloadsDesc.text = "Baixe ou envie o PC Bridge (Windows) para controlar microfone, mídia e notificações do computador pela pulseira."
+        } else if (appVer.isNotBlank()) {
+            tvDownloadsKicker.text = "DOWNLOADS & ATUALIZAÇÕES$verSuffix"
         }
         btnOpenNotifSettings = findViewById(R.id.btnOpenNotifSettings)
         btnCallPerms = findViewById(R.id.btnCallPerms)
@@ -1285,7 +1295,7 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         }
 
         btnExportBackup.setOnClickListener {
-            exportBackupLauncher.launch("band9-companion-backup.json")
+            exportBackupLauncher.launch("bandkit-backup.json")
         }
         btnImportBackup.setOnClickListener {
             importBackupLauncher.launch(arrayOf("application/json", "*/*"))
@@ -1300,6 +1310,9 @@ class MainActivity : AppCompatActivity(), Band9CompanionService.UiObserver {
         }
         btnOpenGithubReleases.setOnClickListener {
             openExternalUrl(ReleaseLinks.LATEST_RELEASE_PAGE_URL)
+        }
+        btnPrivacyPolicy.setOnClickListener {
+            openExternalUrl(ReleaseLinks.PRIVACY_POLICY_URL)
         }
 
         btnOpenNotifSettings.setOnClickListener {

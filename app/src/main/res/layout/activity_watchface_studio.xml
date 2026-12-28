@@ -49,7 +49,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:letterSpacing="0.08"
-                android:text="44 TEMAS · 178 PALETAS · ENGINE ARM v4"
+                android:text="55 TEMAS · 222 PALETAS · ENGINE ARM v4"
                 android:textColor="@color/brand_mint"
                 android:textSize="9sp"
                 android:textStyle="bold" />

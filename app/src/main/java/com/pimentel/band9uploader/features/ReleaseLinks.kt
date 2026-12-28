@@ -14,6 +14,7 @@ object ReleaseLinks {
     const val REPO_OWNER = "pimentelleo"
     const val REPO_NAME = "band9-custom-watchfaces"
     const val REPO_URL = "https://github.com/$REPO_OWNER/$REPO_NAME"
+    const val PRIVACY_POLICY_URL = "$REPO_URL/blob/main/PRIVACY.md"
     const val LATEST_RELEASE_PAGE_URL = "$REPO_URL/releases/latest"
     const val LATEST_RELEASE_API_URL = "https://api.github.com/repos/$REPO_OWNER/$REPO_NAME/releases/latest"
 
